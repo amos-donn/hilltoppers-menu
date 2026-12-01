@@ -1,15 +1,14 @@
 {
-  "updatedAt": "2026-11-30T09:08:36.115Z",
+  "updatedAt": "2026-12-01T11:00:56.779Z",
   "source": "menus.tenkites.com",
-  "menuDate": "2026-11-30",
+  "menuDate": "2026-12-01",
   "menus": {
     "breakfast": {
       "globalFare": [
-        "Fresh Blueberries",
-        "Potato Hashbrown Patty",
+        "Cinnamon French Toast Homemade",
+        "Corned Beef Hash",
         "Scrambled Eggs",
-        "Pork Sausage Patty",
-        "Blueberry Pancakes"
+        "Oven Roasted Red Bliss Potatoes"
       ],
       "classicKitchen": [
         "Mild Shredded Cheddar Cheese",
@@ -25,36 +24,37 @@
     },
     "lunch": {
       "globalFare": [
-        "Brown Rice Royale",
-        "Chicken & Broccoli Asian",
-        "Broccoli & Mushroom Vegetarian Stir Fry",
-        "Asian Marinated Tofu"
+        "Buffalo Chicken Bites",
+        "Brown Rice",
+        "Fresh Steamed Baby Carrots",
+        "Roasted Buffalo Cauliflower"
       ],
       "classicKitchen": [
-        "Ham Diced",
-        "Macaroni & Cheese",
-        "Broccoli",
-        "Bacon Bits",
-        "Cheese Sauce"
+        "Swedish Meatballs",
+        "Parslied Noodles",
+        "Peas & Mushrooms"
       ]
     },
     "dinner": {
       "globalFare": [
-        "Pork Belly",
-        "Asian Marinated Tofu",
+        "Vegetarian Chili",
+        "Nacho Bar",
+        "Refried Beans",
+        "Tortilla Chips",
         "Seasoned White Rice",
-        "Steamed Broccoli",
-        "Shredded Carrots",
-        "Sauteed Mushrooms"
+        "Corn with Peppers and Onions",
+        "Chili Con Carne",
+        "Nacho Cheese Sauce"
       ],
       "classicKitchen": [
-        "Chicken Parmesan",
-        "Capellini",
-        "Carrot Baby Cut"
+        "Crabcakes with Lemon Cream Sauce",
+        "Sundried Tomato Fettuccine",
+        "Garlic Shrimp",
+        "Fresh Roasted Broccoli & Cauliflower"
       ]
     }
   },
-  "daysUpdatedAt": "2026-11-30T09:08:36.115Z",
+  "daysUpdatedAt": "2026-12-01T11:00:56.779Z",
   "days": {
     "2026-09-25": {
       "breakfast": {
@@ -3291,6 +3291,63 @@
           "Mashed Potatoes",
           "Seasoned Corn on the Cob",
           "Broccoli Salad"
+        ]
+      }
+    },
+    "2026-12-08": {
+      "breakfast": {
+        "globalFare": [
+          "Cinnamon French Toast Homemade",
+          "Corned Beef Hash",
+          "Scrambled Eggs",
+          "Home Fried Potatoes"
+        ],
+        "classicKitchen": [
+          "Mild Shredded Cheddar Cheese",
+          "Fresh Green Bell Pepper",
+          "Fresh Clipped Spinach",
+          "Cheese Omelet",
+          "Sliced Smoked Ham",
+          "Sliced Mushrooms",
+          "Fresh Red Onion",
+          "Bacon Bits",
+          "Shredded Mozzarella Cheese",
+          "Fresh Red Bell Pepper(s)"
+        ]
+      },
+      "lunch": {
+        "globalFare": [
+          "Grilled Chicken with Pineapple Salsa",
+          "Brown Rice",
+          "Black Refried Beans",
+          "Corn with Peppers and Onions",
+          "Cheese Queso Hatch"
+        ],
+        "classicKitchen": [
+          "Noodles Ramen Vegetarian Miso",
+          "Pork Belly",
+          "Ramen Noodles",
+          "Broccoli",
+          "Sauteed Button Mushrooms",
+          "Shredded Carrots"
+        ]
+      },
+      "dinner": {
+        "globalFare": [
+          "Chicken Rice Bowl",
+          "Asian Marinated Tofu",
+          "Shredded Napa Cabbage",
+          "Shredded Carrots",
+          "Sliced Mushrooms",
+          "Fresh Sugar Snap Peas"
+        ],
+        "classicKitchen": [
+          "Meatball",
+          "Garden Primavera with Cheese",
+          "Caprese Salad",
+          "Fresh Roasted Broccoli & Cauliflower",
+          "Alfredo Sauce",
+          "Marinara Sauce"
         ]
       }
     }
