@@ -1,16 +1,16 @@
 {
-  "updatedAt": "2026-12-02T08:31:47.676Z",
+  "updatedAt": "2026-12-03T10:33:56.809Z",
   "source": "menus.tenkites.com",
-  "menuDate": "2026-12-02",
+  "menuDate": "2026-12-03",
   "menus": {
     "breakfast": {
       "globalFare": [
+        "Pork Bacon",
         "Scrambled Eggs",
-        "Chicken Sausage Patty",
-        "Pancakes",
-        "Tater Tots",
-        "Banana",
-        "Toasted Pecans"
+        "Black Forest Ham",
+        "Breakfast Quesadilla",
+        "Home Fried Potatoes",
+        "Bacon Bits"
       ],
       "classicKitchen": [
         "Mild Shredded Cheddar Cheese",
@@ -26,40 +26,36 @@
     },
     "lunch": {
       "globalFare": [
-        "Jerk Pork Loin",
-        "Blackened Tofu",
-        "Cornbread Muffin",
-        "Sweet Potato Waffle Fries",
-        "Red Peppers",
-        "Sauteed Squash & Zucchini"
+        "Halal Chicken Sausage",
+        "Scrambled Eggs with Cheese",
+        "Pancakes",
+        "Oven Roasted Red Potatoes"
       ],
       "classicKitchen": [
-        "Grilled Chicken Breast",
-        "Baked Ham",
-        "Honey Wheat Dinner Roll",
-        "Steamed Potatoes",
-        "Buttered Corn",
-        "Peas & Carrots",
-        "Corn Chowder"
+        "BBQ Chicken",
+        "Vegan Chorizo",
+        "Sautéed Garden Fresh Green Beans",
+        "Seasoned French Fries"
       ]
     },
     "dinner": {
       "globalFare": [
-        "Chicken & Broccoli Stir Fry",
-        "Tofu Vegetable Stir Fry",
-        "Jasmine Rice",
-        "Stir Fry Vegetables"
+        "Citrus Herb Salmon Filet BW",
+        "Lemon White Rice",
+        "Fresh Roasted Broccoli",
+        "Lemon Pepper Peas with Dill"
       ],
       "classicKitchen": [
-        "Stuffing Mix",
-        "Cajun Turkey Cutlet",
-        "Mashed Sweet Potatoes",
-        "Cornbread Stuffing",
-        "Green Beans"
+        "Country Style Braised Beef Tips",
+        "BLT Chopped Salad",
+        "Vegetarian Hamburger Steak",
+        "Roasted Potato Wedges",
+        "Roasted Cauliflower",
+        "Carrot Charred"
       ]
     }
   },
-  "daysUpdatedAt": "2026-12-02T08:31:47.676Z",
+  "daysUpdatedAt": "2026-12-03T10:33:56.809Z",
   "days": {
     "2026-09-25": {
       "breakfast": {
@@ -3241,10 +3237,10 @@
           "Seasoned White Rice"
         ],
         "classicKitchen": [
-          "Bbq Flank Steak",
-          "BBQ Cauliflower",
-          "Brabant Potatoes",
-          "Sautéed Garden Fresh Green Beans"
+          "Black Bean Burger Patty on a Bun",
+          "Swiss Burger on Pretzel Bun",
+          "Roasted Brussel Sprouts",
+          "Garlic Parmesan Potato Fingers"
         ]
       }
     },
@@ -3406,6 +3402,55 @@
           "Lentils with Vegetables",
           "Red Skin Mashed Potatoes",
           "Mixed Vegetables"
+        ]
+      }
+    },
+    "2026-12-10": {
+      "breakfast": {
+        "globalFare": [
+          "Scrambled Eggs",
+          "Breakfast Quesadilla",
+          "Home Fried Potatoes",
+          "Bacon"
+        ],
+        "classicKitchen": [
+          "Mild Shredded Cheddar Cheese",
+          "Fresh Green Bell Pepper",
+          "Fresh Clipped Spinach",
+          "Cheese Omelet",
+          "Sliced Smoked Ham",
+          "Sliced Mushrooms",
+          "Fresh Red Onion",
+          "Bacon Bits",
+          "Shredded Mozzarella Cheese",
+          "Fresh Red Bell Pepper(s)"
+        ]
+      },
+      "lunch": {
+        "globalFare": [
+          "Whole Grain Breaded Fish Stick",
+          "Crispy Roasted Tofu",
+          "Sweet Potato Fries"
+        ],
+        "classicKitchen": [
+          "Smothered Chicken",
+          "Grilled Maple Sriracha Tofu",
+          "Oven Roasted Red Potatoes",
+          "Steamed Green Beans and Carrots"
+        ]
+      },
+      "dinner": {
+        "globalFare": [
+          "Potato Cheddar Onion Pierogies",
+          "Kielbasa",
+          "Harvard Beets",
+          "Sauerkraut"
+        ],
+        "classicKitchen": [
+          "Grilled Chicken Breast",
+          "Herb Infused Couscous",
+          "Oven Roasted Cauliflower with Turmeric",
+          "Roasted Chickpeas"
         ]
       }
     }
