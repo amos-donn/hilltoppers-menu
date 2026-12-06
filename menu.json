@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-05T12:42:34.693Z",
+  "updatedAt": "2026-12-06T09:41:39.353Z",
   "source": "menus.tenkites.com",
-  "menuDate": "2026-12-05",
+  "menuDate": "2026-12-06",
   "menus": {
     "breakfast": {
       "classicKitchen": [],
@@ -9,36 +9,36 @@
     },
     "lunch": {
       "globalFare": [
+        "Cinnamon French Toast Homemade",
         "Scrambled Eggs",
-        "Buttermilk Pancake(s)",
         "Sandwich Egg & Cheese English Muffin",
         "Egg Bacon and Cheese English Muffin",
         "Ham Egg & Cheese English Muffin Sandwich",
-        "Sausage Patty 2 Oz",
-        "Hashbrown Patty"
+        "Home Fried Potatoes",
+        "Bacon"
       ],
       "classicKitchen": [
-        "Ham Club Baguette Sandwich",
-        "Loaded Bacon Ranch Fries",
-        "Mixed Vegetables"
+        "Chipotle Chicken Breast",
+        "Flour Tortilla",
+        "Cilantro Lime Rice",
+        "Cumin Black Beans",
+        "Corn with Peppers and Onions"
       ]
     },
     "dinner": {
       "globalFare": [
-        "Chicken Marsala",
-        "Creamy Basil & Sun Dried Tomatoes Pasta",
-        "Sauteed Mushrooms",
-        "Sauteed Zucchini"
+        "Fried Chicken Tenders",
+        "Seasoned White Rice"
       ],
       "classicKitchen": [
-        "Cajun Honey Roast Pork Loin",
-        "Stuffed Pepper",
-        "Red Beans & Rice",
-        "Butternut Squash"
+        "Black Bean Burger Patty on a Bun",
+        "Swiss Burger on Pretzel Bun",
+        "Roasted Brussel Sprouts",
+        "Garlic Parmesan Potato Fingers"
       ]
     }
   },
-  "daysUpdatedAt": "2026-12-05T12:42:34.693Z",
+  "daysUpdatedAt": "2026-12-06T09:41:39.353Z",
   "days": {
     "2026-09-25": {
       "breakfast": {
@@ -3511,6 +3511,37 @@
           "Stewed Chickpea",
           "Red Skin Mashed Potatoes",
           "Honey-Glazed Roasted Root Vegetables"
+        ]
+      }
+    },
+    "2026-12-13": {
+      "breakfast": {
+        "classicKitchen": [],
+        "globalFare": []
+      },
+      "lunch": {
+        "globalFare": [],
+        "classicKitchen": [
+          "Seasoned Tater Tots",
+          "Plant-Based Chik'n Tenders",
+          "Buttered Corn",
+          "Chicken Waffle Sandwich"
+        ]
+      },
+      "dinner": {
+        "globalFare": [
+          "BBQ Chicken Wings",
+          "Sweet & Sour Chicken Wings",
+          "Beer Battered French Fries",
+          "Baked Beans",
+          "Seasoned Corn on the Cob",
+          "Cheese Queso Hatch",
+          "Jalapeno Poppers"
+        ],
+        "classicKitchen": [
+          "Chicken Breast Florentine",
+          "Manicotti W/ Florentine Sauce",
+          "Green Peas"
         ]
       }
     }
