@@ -928,6 +928,13 @@
         .dash .card:nth-child(n + 4) {
           border-top: 1px solid var(--line);
         }
+
+        /* Five figures do not fill three columns, so the last one takes the
+           whole of the remaining row instead of leaving a blank cell inside
+           the strip's border. */
+        .dash .card:last-child {
+          grid-column: span 2;
+        }
       }
 
       @media (max-width: 620px) {
@@ -946,11 +953,16 @@
         .dash .card:nth-child(n + 3) {
           border-top: 1px solid var(--line);
         }
+
+        .dash .card:last-child {
+          grid-column: 1 / -1;
+        }
       }
 
       /* The empty-state card spans the row instead of sitting in one cell. */
       .dash .card.wide {
         grid-column: 1 / -1;
+        display: block;
       }
 
       /* The cards are cells of the strip, so they carry no border of their own
@@ -961,6 +973,11 @@
         border-right: 1px solid var(--line);
         padding: 9px 13px;
         min-width: 0;
+        /* The two cards with stars carry a line the plain figures do not, so
+           each cell is a column and the label sits on the row's floor rather
+           than a line higher than its neighbours'. */
+        display: flex;
+        flex-direction: column;
       }
 
       .dash .card:last-child {
@@ -976,7 +993,7 @@
       .dash .card .label {
         color: var(--text-muted);
         font-size: 11px;
-        margin-top: 1px;
+        margin-top: auto;
       }
 
       .dash .card .stars {
