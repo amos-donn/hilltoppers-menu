@@ -227,7 +227,8 @@ and keeps the fixed layout until a valid one arrives.
 
 1. **Set the cron interval.** `.github/workflows/update-menu.yml` runs every 5 minutes. Shorten it if you want tighter latency; it is the single biggest lever on how fast a new menu reaches users.
 2. **Keep the ratings Worker deployed.** `RATINGS_API` in `index.html` points at the deployed Worker (`https://hilltoppers-menu-ratings.amos-donn.workers.dev`). If that Worker is ever removed, clear `RATINGS_API` to fall back to per-browser ratings rather than leaving the widget pointing at a dead URL.
-3. **Confirm Pages serves from the repository root (`/`).**
+3. **Set the menu ingest token.** Run `cd worker && npx wrangler secret put MENU_INGEST_TOKEN` (paste a long random value), then add the same value as a repository secret named `MENU_INGEST_TOKEN` (Settings → Secrets and variables → Actions). Until both exist, `/api/menu/ingest` answers 503, D1 stays empty, and the widget shows the menu from `menu.json` without nutrition. Once they exist, the next scheduled run fills D1 — including the archived history.
+4. **Confirm Pages serves from the repository root (`/`).**
 
 ## Development
 
