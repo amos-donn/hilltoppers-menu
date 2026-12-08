@@ -190,15 +190,27 @@
         color: var(--green);
       }
 
-      /* The inline stars are a read-only summary of the dish's average; the
-         whole row is the button that opens the rating dialog. */
-      .dish-rating {
+      /* The stars, the info icon and the score text share one row. The stars
+         are the button that opens the rating dialog; the score text sits beside
+         them and is still clickable. */
+      .dish-meta {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 4px 6px;
+        gap: 2px 6px;
         margin-top: 3px;
-        padding: 3px 6px 3px 3px;
+        min-width: 0;
+      }
+
+      /* The hover zone is the stars alone: a rectangle around the star row. The
+         border is always there (transparent at rest), so hovering moves nothing.
+         The padding keeps it a comfortable target on a phone. */
+      .dish-rating {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        margin-left: -4px;
+        padding: 5px 8px 5px 7px;
         border: 1px solid transparent;
         border-radius: 6px;
         background: none;
@@ -216,6 +228,103 @@
         background: rgba(17, 17, 17, 0.05);
         border-color: rgba(17, 17, 17, 0.12);
         outline: none;
+      }
+
+      /* A small grey circled "i", inline beside the stars. Fixed size, so a row
+         with nutrition and a row without look the same. */
+      .dish-info {
+        flex: 0 0 auto;
+        width: 16px;
+        height: 16px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(17, 17, 17, 0.3);
+        border-radius: 50%;
+        background: none;
+        color: var(--text-muted);
+        font: inherit;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        transition: color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .dish-info:hover {
+        color: #161b22;
+        border-color: rgba(17, 17, 17, 0.5);
+      }
+
+      .dish-info:focus-visible {
+        outline: 2px solid rgba(26, 127, 55, 0.55);
+        outline-offset: 2px;
+      }
+
+      /* The nutrition panel is fixed to the viewport, so it cannot be clipped by
+         a card or push the layout around. It is placed in JS and flipped when it
+         would leave the screen. */
+      .nutrition-panel {
+        position: fixed;
+        z-index: 80;
+        width: 244px;
+        max-width: calc(100vw - 16px);
+        padding: 10px 12px 11px;
+        background: #fbfcff;
+        border: 1px solid rgba(17, 17, 17, 0.16);
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(17, 17, 17, 0.1);
+        color: #161b22;
+        font-size: 11px;
+        line-height: 1.4;
+        text-align: left;
+      }
+
+      .nutrition-panel[hidden] {
+        display: none;
+      }
+
+      .nutrition-title {
+        margin: 0 0 2px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .nutrition-portion {
+        margin: 0 0 6px;
+        color: var(--text-muted);
+      }
+
+      .nutrition-list {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 10px;
+      }
+
+      .nutrition-list dt {
+        margin: 0;
+        color: var(--text-muted);
+      }
+
+      .nutrition-list dd {
+        margin: 0;
+        text-align: right;
+        font-weight: 600;
+      }
+
+      .nutrition-labels {
+        margin: 6px 0 0;
+        color: var(--text-muted);
+      }
+
+      .nutrition-empty {
+        margin: 0;
+        color: var(--text-muted);
       }
 
       .stars {
@@ -672,9 +781,22 @@
         padding: 2px 0;
       }
 
-      body.combined:not(.embed) .dish-rating {
+      body.combined:not(.embed) .dish-meta {
         margin-top: 0;
-        padding: 0 6px 0 3px;
+      }
+
+      body.combined:not(.embed) .dish-rating {
+        margin-left: -5px;
+        padding: 0 6px 0 5px;
+      }
+
+      /* On a phone the stars keep the roomier box, so the hover zone and the tap
+         target stay comfortable. */
+      @media (max-width: 720px) {
+        body.combined:not(.embed) .dish-rating {
+          margin-left: -7px;
+          padding: 3px 7px;
+        }
       }
 
       body.combined:not(.embed) .dining-divider {
@@ -2052,7 +2174,8 @@
           star.classList.toggle('filled', Number(star.dataset.value) <= filled);
         });
 
-        const summary = el.querySelector('.rating-summary');
+        const summary = el.querySelector('.rating-summary')
+          || el.closest('.dish-meta')?.querySelector('.rating-summary');
         if (!count) {
           summary.textContent = 'No ratings yet';
         } else {
@@ -2320,15 +2443,226 @@
         }
       });
 
-      // Opening the dialog: the whole rating row is the button.
+      // Opening the dialog: the stars, or the score text beside them. The info
+      // icon has its own handler and must not open the dialog.
       menuDisplay.addEventListener('click', (event) => {
-        const row = event.target.closest('.dish-rating');
+        if (event.target.closest('.dish-info')) return;
+        const row = event.target.closest('.dish-meta');
         if (!row || !menuDisplay.contains(row)) return;
-        const id = row.dataset.dishId;
+        const id = row.querySelector('.dish-rating')?.dataset.dishId;
         if (!id) return;
         const nameEl = row.closest('.dining-item')?.querySelector('.dining-item-name');
         openRatingDialog(id, nameEl ? nameEl.textContent : id);
       });
+
+      /* ---------- nutrition panel ---------- */
+
+      // One panel for the whole page, fixed to the viewport. It is filled and
+      // placed when it opens, so it never takes space in the menu.
+      const nutritionPanel = document.createElement('div');
+      nutritionPanel.className = 'nutrition-panel';
+      nutritionPanel.id = 'nutritionPanel';
+      nutritionPanel.hidden = true;
+      nutritionPanel.setAttribute('role', 'tooltip');
+      document.body.appendChild(nutritionPanel);
+
+      let nutritionOwner = null;
+      let nutritionCloseTimer = null;
+
+      // A tap makes the browser echo mouse pointer events. Those must not act as
+      // a hover, or a tap would open the panel and the echo would close it again.
+      let lastTouchAt = 0;
+      let lastPointerDownAt = 0;
+      const pointerIsTouchEcho = () => Date.now() - lastTouchAt < 800;
+      // A pointer press moves focus, so a blur that follows one is part of a tap,
+      // not a keyboard user moving on. The tap itself decides whether to close.
+      const pointerJustPressed = () => Date.now() - lastPointerDownAt < 500;
+
+      document.addEventListener(
+        'pointerdown',
+        (event) => {
+          lastPointerDownAt = Date.now();
+          if (event.pointerType === 'touch') lastTouchAt = Date.now();
+        },
+        true
+      );
+
+      // The short list a reader wants, in order. Calories leads.
+      const NUTRIENT_ROWS = ['Calories', 'Total Fat', 'Sodium', 'Carbs', 'Protein', 'Sugars'];
+      const DIET_LABELS = new Set(['vegetarian', 'vegan', 'bewell']);
+
+      function dishDetail(name) {
+        const map = menuData && menuData.dishes;
+        if (!map || typeof map !== 'object') return null;
+        return map[name] || null;
+      }
+
+      function nutrientValue(detail, label) {
+        const wanted = label.toLowerCase();
+        const row = (detail.nutrients || []).find(
+          (entry) => String(entry[0]).toLowerCase() === wanted
+        );
+        return row ? String(row[1] || '').trim() : '';
+      }
+
+      function nutritionHtml(name) {
+        const detail = dishDetail(name);
+        const title = `<p class="nutrition-title">${escapeHtml(name)}</p>`;
+        if (!detail || !Array.isArray(detail.nutrients) || detail.nutrients.length === 0) {
+          return `${title}<p class="nutrition-empty">Nutrition not available.</p>`;
+        }
+
+        const rows = NUTRIENT_ROWS.map((label) => {
+          const value = nutrientValue(detail, label);
+          if (!value) return '';
+          return `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`;
+        }).join('');
+
+        const labels = Array.isArray(detail.labels) ? detail.labels : [];
+        const diets = labels
+          .filter((entry) => DIET_LABELS.has(String(entry[1]).toLowerCase()))
+          .map((entry) => entry[1]);
+        const allergens = labels
+          .filter((entry) => !DIET_LABELS.has(String(entry[1]).toLowerCase()))
+          .map((entry) => entry[1]);
+
+        return `${title}
+          ${detail.portion ? `<p class="nutrition-portion">${escapeHtml(detail.portion)}</p>` : ''}
+          <dl class="nutrition-list">${rows}</dl>
+          ${diets.length ? `<p class="nutrition-labels">Suitable for ${escapeHtml(diets.join(', ').toLowerCase())}</p>` : ''}
+          ${allergens.length ? `<p class="nutrition-labels">Contains: ${escapeHtml(allergens.join(', '))}</p>` : ''}`;
+      }
+
+      // Below the icon when there is room, above it otherwise. Left-aligned
+      // with the icon, flipped to its left edge when the panel would run off.
+      function placeNutritionPanel(anchor) {
+        nutritionPanel.style.left = '0px';
+        nutritionPanel.style.top = '0px';
+        nutritionPanel.hidden = false;
+
+        const rect = anchor.getBoundingClientRect();
+        const panel = nutritionPanel.getBoundingClientRect();
+        const margin = 8;
+
+        let left = rect.left;
+        if (left + panel.width + margin > window.innerWidth) left = rect.right - panel.width;
+        left = Math.max(margin, Math.min(left, window.innerWidth - panel.width - margin));
+
+        let top = rect.bottom + 6;
+        if (top + panel.height + margin > window.innerHeight) {
+          const above = rect.top - panel.height - 6;
+          top = above >= margin ? above : Math.max(margin, window.innerHeight - panel.height - margin);
+        }
+
+        nutritionPanel.style.left = `${Math.round(left)}px`;
+        nutritionPanel.style.top = `${Math.round(top)}px`;
+      }
+
+      function setNutritionExpanded(button, open) {
+        button.setAttribute('aria-expanded', String(open));
+      }
+
+      function openNutrition(button) {
+        if (nutritionOwner && nutritionOwner !== button) {
+          setNutritionExpanded(nutritionOwner, false);
+        }
+        nutritionOwner = button;
+        nutritionPanel.innerHTML = nutritionHtml(button.dataset.dishName || '');
+        setNutritionExpanded(button, true);
+        placeNutritionPanel(button);
+      }
+
+      function closeNutrition() {
+        if (nutritionCloseTimer) {
+          clearTimeout(nutritionCloseTimer);
+          nutritionCloseTimer = null;
+        }
+        if (nutritionOwner) setNutritionExpanded(nutritionOwner, false);
+        nutritionOwner = null;
+        nutritionPanel.hidden = true;
+      }
+
+      // A mouse crossing the small gap between the icon and the panel must not
+      // close it, so a leaving pointer only arms a short delay.
+      function scheduleNutritionClose() {
+        if (nutritionCloseTimer) clearTimeout(nutritionCloseTimer);
+        nutritionCloseTimer = setTimeout(() => {
+          nutritionCloseTimer = null;
+          if (nutritionOwner) closeNutrition();
+        }, 140);
+      }
+
+      // Tap or click opens it. A click on the open icon leaves it open; the way
+      // to close is to tap elsewhere or press Escape.
+      menuDisplay.addEventListener('click', (event) => {
+        const button = event.target.closest('.dish-info');
+        if (!button) return;
+        if (nutritionOwner !== button) openNutrition(button);
+      });
+
+      // Mouse users get it on hover; a touch pointer, and the mouse echo a tap
+      // leaves behind, are ignored here.
+      menuDisplay.addEventListener('pointerover', (event) => {
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        if (pointerIsTouchEcho()) return;
+        const button = event.target.closest('.dish-info');
+        if (button && button !== nutritionOwner) openNutrition(button);
+      });
+
+      menuDisplay.addEventListener('pointerout', (event) => {
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        if (pointerIsTouchEcho()) return;
+        const button = event.target.closest('.dish-info');
+        if (!button || button !== nutritionOwner) return;
+        if (event.relatedTarget && nutritionPanel.contains(event.relatedTarget)) return;
+        scheduleNutritionClose();
+      });
+
+      // Keeping the panel open while the pointer is over it also keeps it from
+      // flickering away as the pointer crosses the gap.
+      nutritionPanel.addEventListener('pointerenter', (event) => {
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        if (pointerIsTouchEcho()) return;
+        if (nutritionCloseTimer) {
+          clearTimeout(nutritionCloseTimer);
+          nutritionCloseTimer = null;
+        }
+      });
+
+      nutritionPanel.addEventListener('pointerleave', (event) => {
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        if (pointerIsTouchEcho()) return;
+        if (nutritionOwner) scheduleNutritionClose();
+      });
+
+      // Keyboard: focus opens it, and the focus ring stays on the icon.
+      menuDisplay.addEventListener('focusin', (event) => {
+        const button = event.target.closest('.dish-info');
+        if (button) openNutrition(button);
+      });
+
+      menuDisplay.addEventListener('focusout', (event) => {
+        const button = event.target.closest('.dish-info');
+        if (!button || button !== nutritionOwner) return;
+        if (pointerJustPressed()) return;
+        if (event.relatedTarget && nutritionPanel.contains(event.relatedTarget)) return;
+        closeNutrition();
+      });
+
+      // Tap or click anywhere else closes it, as does Escape.
+      document.addEventListener('pointerdown', (event) => {
+        if (!nutritionOwner) return;
+        if (nutritionPanel.contains(event.target)) return;
+        if (event.target.closest('.dish-info')) return;
+        closeNutrition();
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && nutritionOwner) closeNutrition();
+      });
+
+      window.addEventListener('resize', closeNutrition);
+      window.addEventListener('scroll', closeNutrition, true);
 
       /* ---------- rendering ---------- */
 
@@ -2376,10 +2710,13 @@
         return `
           <div class="dining-item">
             ${label}
-            <button type="button" class="dish-rating" data-dish-id="${escapeAttr(id)}" aria-haspopup="dialog" aria-label="Rate ${escapeAttr(name)}">
-              <span class="stars" aria-hidden="true">${stars}</span>
+            <div class="dish-meta">
+              <button type="button" class="dish-rating" data-dish-id="${escapeAttr(id)}" aria-haspopup="dialog" aria-label="Rate ${escapeAttr(name)}">
+                <span class="stars" aria-hidden="true">${stars}</span>
+              </button>
+              <button type="button" class="dish-info" data-dish-name="${escapeAttr(name)}" aria-label="Nutrition for ${escapeAttr(name)}" aria-expanded="false" aria-controls="nutritionPanel">i</button>
               <span class="rating-summary">No ratings yet</span>
-            </button>
+            </div>
           </div>
         `;
       }
@@ -2417,6 +2754,8 @@
       }
 
       function renderMenu({ allowPeriodFallback = false } = {}) {
+        // The panel points at a button that is about to be replaced.
+        closeNutrition();
         if (!menuData || !selectedDate) {
           menuDisplay.innerHTML = '<p class="dining-loading"><span class="dining-spinner"></span><span>Loading…</span></p>';
           return;
