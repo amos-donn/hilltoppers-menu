@@ -232,15 +232,13 @@
         outline: none;
       }
 
-      /* A small grey circled italic "i", inline beside the stars. Fixed size, so
-         a row with nutrition and a row without look the same. */
+      /* A small grey circled "i", inline beside the stars. Fixed size, so a row
+         with nutrition and a row without look the same. */
       .dish-info {
         flex: 0 0 auto;
         width: 16px;
         height: 16px;
-        /* Italic leans right, so a hair of room on that side keeps it centred;
-           the top padding drops the glyph onto the circle's centre. */
-        padding: 2px 1px 0 0;
+        padding: 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -248,13 +246,18 @@
         border-radius: 50%;
         background: none;
         color: var(--text-muted);
-        font: inherit;
-        font-size: 10px;
-        font-style: italic;
-        font-weight: 700;
-        line-height: 1;
         cursor: pointer;
         transition: color 0.15s ease, border-color 0.15s ease;
+      }
+
+      /* The letter is a drawn shape, not a font glyph: at 16px a font's italic
+         "i" is a thin sliver, while a path stays crisp at every pixel ratio and
+         cannot be clipped by font metrics or a fallback font. */
+      .dish-info-glyph {
+        width: 12px;
+        height: 12px;
+        display: block;
+        fill: currentColor;
       }
 
       .dish-info:hover {
@@ -2918,7 +2921,7 @@
               <button type="button" class="dish-rating" data-dish-id="${escapeAttr(id)}" aria-haspopup="dialog" aria-label="Rate ${escapeAttr(name)}">
                 <span class="stars" aria-hidden="true">${stars}</span>
               </button>
-              <button type="button" class="dish-info" data-dish-name="${escapeAttr(name)}" aria-label="Nutrition for ${escapeAttr(name)}" aria-expanded="false" aria-controls="nutritionPanel">i</button>
+              <button type="button" class="dish-info" data-dish-name="${escapeAttr(name)}" aria-label="Nutrition for ${escapeAttr(name)}" aria-expanded="false" aria-controls="nutritionPanel"><svg class="dish-info-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8.35" cy="4.75" r="1.45"/><path d="M7.3 7.5h1.7l-1.1 5.2H6.2z"/></svg></button>
               <span class="rating-summary">No ratings yet</span>
             </div>
           </div>
