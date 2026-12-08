@@ -232,13 +232,15 @@
         outline: none;
       }
 
-      /* A small grey circled "i", inline beside the stars. Fixed size, so a row
-         with nutrition and a row without look the same. */
+      /* A small grey circled italic "i", inline beside the stars. Fixed size, so
+         a row with nutrition and a row without look the same. */
       .dish-info {
         flex: 0 0 auto;
         width: 16px;
         height: 16px;
-        padding: 0;
+        /* Italic leans right, so a hair of room on that side keeps it centred;
+           the top padding drops the glyph onto the circle's centre. */
+        padding: 2px 1px 0 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -248,6 +250,7 @@
         color: var(--text-muted);
         font: inherit;
         font-size: 10px;
+        font-style: italic;
         font-weight: 700;
         line-height: 1;
         cursor: pointer;
@@ -390,18 +393,42 @@
       .nutrition-pills {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
         gap: 4px;
         margin: 6px 0 0;
+      }
+
+      .nutrition-pills + .nutrition-pills {
+        margin-top: 4px;
+      }
+
+      /* One pill for both groups; only the tone tells diet from allergen. */
+      .diet-pill,
+      .allergen-pill {
+        border-radius: 4px;
+        border: 1px solid transparent;
+        padding: 1px 6px;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.4;
       }
 
       .diet-pill {
         background: var(--green-bg);
         color: #1f6f2b;
-        border-radius: 4px;
-        padding: 1px 6px;
+      }
+
+      /* A pale, quiet orange: careful, not a warning siren. */
+      .allergen-pill {
+        background: #fdf1e4;
+        border-color: #eccaa5;
+        color: #9a5a1e;
+      }
+
+      /* Said once, in front of the orange group. */
+      .pills-label {
+        color: var(--text-muted);
         font-size: 10px;
-        font-weight: 600;
-        line-height: 1.4;
       }
 
       .nutrition-portion {
@@ -425,11 +452,6 @@
         margin: 0;
         text-align: right;
         font-weight: 600;
-      }
-
-      .nutrition-labels {
-        margin: 6px 0 0;
-        color: var(--text-muted);
       }
 
       .nutrition-empty {
@@ -2673,10 +2695,16 @@
           .filter((entry) => !DIET_LABELS.has(String(entry[1]).toLowerCase()))
           .map((entry) => entry[1]);
 
-        // The diet labels are pills with the word alone — no prefix, no icon.
+        // Green for preference first, then the allergens behind one grey
+        // "Contains" rather than a label in every pill.
         const dietPills = diets.length
           ? `<p class="nutrition-pills">${diets
               .map((diet) => `<span class="diet-pill">${escapeHtml(diet)}</span>`)
+              .join('')}</p>`
+          : '';
+        const allergenPills = allergens.length
+          ? `<p class="nutrition-pills"><span class="pills-label">Contains</span>${allergens
+              .map((allergen) => `<span class="allergen-pill">${escapeHtml(allergen)}</span>`)
               .join('')}</p>`
           : '';
 
@@ -2685,7 +2713,7 @@
           ${detail.portion ? `<p class="nutrition-portion">${escapeHtml(detail.portion)}</p>` : ''}
           <dl class="nutrition-list">${rows}</dl>
           ${dietPills}
-          ${allergens.length ? `<p class="nutrition-labels">Contains: ${escapeHtml(allergens.join(', '))}</p>` : ''}`;
+          ${allergenPills}`;
       }
 
       // Below the icon when there is room, above it otherwise. Left-aligned
