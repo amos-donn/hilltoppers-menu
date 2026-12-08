@@ -7,7 +7,8 @@ import {
   collectRecipeDetails,
   extractRecipeDetails,
   parseLabelNames,
-  pruneDishes
+  pruneDishes,
+  splitIngredients
 } from "../fetch-menu.mjs";
 
 const fixture = (name) =>
@@ -129,6 +130,48 @@ test("the payload carries the dishes and leaves the old keys alone", () => {
   assert.deepEqual(payload.menus, day);
   assert.deepEqual(payload.days["2026-12-08"].breakfast.classicKitchen, ["Eggs"]);
   assert.equal(payload.dishes.Eggs.name, "Eggs");
+});
+
+test("splits an ingredient list on the commas between components", () => {
+  const text = "Ingredients: Roll (Wheat Flour, Water, Salt), Beef, Cheese (Milk, Cultures, Salt)";
+  assert.deepEqual(splitIngredients(text), [
+    "Roll (Wheat Flour, Water, Salt)",
+    "Beef",
+    "Cheese (Milk, Cultures, Salt)"
+  ]);
+});
+
+test("drops the prefix, trims and drops empty entries", () => {
+  assert.deepEqual(splitIngredients(" ingredients:  A ,, B ,  "), ["A", "B"]);
+  assert.deepEqual(splitIngredients(""), []);
+  assert.deepEqual(splitIngredients(undefined), []);
+});
+
+test("reads a dish's ingredients from its own block", () => {
+  const dish = byName(extractRecipeDetails(mealPage), "Meatball Sub");
+  assert.ok(Array.isArray(dish.ingredients));
+  assert.equal(dish.ingredients.length, 3);
+  assert.match(dish.ingredients[0], /^Marinara Sauce Canned \(/);
+  assert.ok(dish.ingredients.every((entry) => !entry.startsWith("Ingredients")));
+  assert.ok(dish.ingredients.every((entry) => entry === entry.trim()));
+});
+
+test("every dish on the page carries its ingredient list", () => {
+  const dishes = extractRecipeDetails(mealPage);
+  const missing = dishes.filter((dish) => !dish.ingredients.length);
+  assert.deepEqual(missing.map((dish) => dish.name), []);
+});
+
+test("a dish with no ingredient block gets an empty list, not invented text", () => {
+  const html = `<html><body>
+    <div class="k10-course k10-course_level_1">
+      <div class="k10-course__name_level_1">Global Fare</div>
+      <div class="k10-recipe k10-recipe_menu-item" data-labels="">
+        <span class="k10-recipe__name">Plain Toast</span>
+      </div>
+    </div></body></html>`;
+  const [dish] = extractRecipeDetails(html);
+  assert.deepEqual(dish.ingredients, []);
 });
 
 test("pruning drops dishes no day mentions", () => {

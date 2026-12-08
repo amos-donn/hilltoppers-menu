@@ -200,6 +200,8 @@
         gap: 2px 6px;
         margin-top: 3px;
         min-width: 0;
+        /* Where the star glyphs start, so the score line below them lines up. */
+        --star-inset: 4px;
       }
 
       /* The hover zone is the stars alone: a rectangle around the star row. The
@@ -270,6 +272,8 @@
         z-index: 80;
         width: 244px;
         max-width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+        overflow: auto;
         padding: 10px 12px 11px;
         background: #fbfcff;
         border: 1px solid rgba(17, 17, 17, 0.16);
@@ -291,7 +295,113 @@
         font-weight: 700;
         letter-spacing: 0.05em;
         text-transform: uppercase;
+        /* The app's own green, used for a dish name on hover in the menu. */
+        color: var(--green);
+      }
+
+      /* Ingredients disclosure: a quiet label row with a small two-sided caret,
+         and a body that grows in height only. */
+      .ingredients-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 11px;
         color: var(--text-muted);
+        cursor: pointer;
+        transition: color 0.15s ease;
+      }
+
+      .ingredients-toggle:hover {
+        color: #161b22;
+      }
+
+      .ingredients-toggle:focus-visible {
+        color: #161b22;
+        outline: 2px solid rgba(26, 127, 55, 0.45);
+        outline-offset: 2px;
+      }
+
+      .ingredients-caret {
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-top: 4px solid currentColor;
+        transition: transform 0.16s ease;
+      }
+
+      .ingredients-toggle[aria-expanded='true'] .ingredients-caret {
+        transform: rotate(180deg);
+      }
+
+      .ingredients-body {
+        display: grid;
+        grid-template-rows: 0fr;
+        visibility: hidden;
+        transition: grid-template-rows 0.16s ease, visibility 0s linear 0.16s;
+      }
+
+      .ingredients-body.open {
+        grid-template-rows: 1fr;
+        visibility: visible;
+        transition: grid-template-rows 0.16s ease;
+      }
+
+      .ingredients-body > div {
+        overflow: hidden;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ingredients-body,
+        .ingredients-body.open,
+        .ingredients-caret {
+          transition: none;
+        }
+      }
+
+      .ingredient-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+        padding: 6px 0 2px;
+      }
+
+      /* A quiet neutral, smaller than the diet pills and never a warning colour. */
+      .ingredient-pill {
+        background: rgba(17, 17, 17, 0.06);
+        color: #59616c;
+        border-radius: 4px;
+        padding: 0 5px;
+        font-size: 9px;
+        line-height: 1.7;
+      }
+
+      .ingredients-empty {
+        margin: 0;
+        padding: 4px 0 2px;
+        color: var(--text-muted);
+      }
+
+      .nutrition-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 6px 0 0;
+      }
+
+      .diet-pill {
+        background: var(--green-bg);
+        color: #1f6f2b;
+        border-radius: 4px;
+        padding: 1px 6px;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.4;
       }
 
       .nutrition-portion {
@@ -351,7 +461,12 @@
         color: var(--star);
       }
 
+      /* The score sits on its own line under the stars, lined up with them. It
+         is outside the hover zone: only the stars dim. */
       .rating-summary {
+        flex: 0 0 100%;
+        margin-top: -1px;
+        padding-left: var(--star-inset);
         font-size: 11px;
         color: var(--text-muted);
         font-weight: 600;
@@ -783,6 +898,7 @@
 
       body.combined:not(.embed) .dish-meta {
         margin-top: 0;
+        --star-inset: 1px;
       }
 
       body.combined:not(.embed) .dish-rating {
@@ -2463,7 +2579,8 @@
       nutritionPanel.className = 'nutrition-panel';
       nutritionPanel.id = 'nutritionPanel';
       nutritionPanel.hidden = true;
-      nutritionPanel.setAttribute('role', 'tooltip');
+      nutritionPanel.setAttribute('role', 'group');
+      nutritionPanel.setAttribute('aria-label', 'Nutrition details');
       document.body.appendChild(nutritionPanel);
 
       let nutritionOwner = null;
@@ -2505,11 +2622,41 @@
         return row ? String(row[1] || '').trim() : '';
       }
 
+      // One pill per ingredient. The source nests a component's own list in
+      // brackets, so the pill shows the component name and keeps the full text
+      // on hover rather than printing a comma string.
+      function ingredientPills(ingredients) {
+        const items = (Array.isArray(ingredients) ? ingredients : [])
+          .map((entry) => String(entry).trim())
+          .filter(Boolean);
+        if (!items.length) return '';
+        return `<div class="ingredient-pills">${items
+          .map((entry) => {
+            const label = entry.replace(/\s*[([].*$/, '').trim() || entry;
+            return `<span class="ingredient-pill" title="${escapeAttr(entry)}">${escapeHtml(label)}</span>`;
+          })
+          .join('')}</div>`;
+      }
+
+      function ingredientsBlock(detail) {
+        const ingredients = detail && Array.isArray(detail.ingredients) ? detail.ingredients : [];
+        const body = ingredients.length
+          ? ingredientPills(ingredients)
+          : '<p class="ingredients-empty">Not listed</p>';
+        return `
+          <button type="button" class="ingredients-toggle" aria-expanded="false" aria-controls="nutritionIngredients">
+            <span>Ingredients</span>
+            <span class="ingredients-caret" aria-hidden="true"></span>
+          </button>
+          <div class="ingredients-body" id="nutritionIngredients"><div>${body}</div></div>`;
+      }
+
       function nutritionHtml(name) {
         const detail = dishDetail(name);
         const title = `<p class="nutrition-title">${escapeHtml(name)}</p>`;
+        const ingredients = ingredientsBlock(detail);
         if (!detail || !Array.isArray(detail.nutrients) || detail.nutrients.length === 0) {
-          return `${title}<p class="nutrition-empty">Nutrition not available.</p>`;
+          return `${title}${ingredients}<p class="nutrition-empty">Nutrition not available.</p>`;
         }
 
         const rows = NUTRIENT_ROWS.map((label) => {
@@ -2526,10 +2673,18 @@
           .filter((entry) => !DIET_LABELS.has(String(entry[1]).toLowerCase()))
           .map((entry) => entry[1]);
 
+        // The diet labels are pills with the word alone — no prefix, no icon.
+        const dietPills = diets.length
+          ? `<p class="nutrition-pills">${diets
+              .map((diet) => `<span class="diet-pill">${escapeHtml(diet)}</span>`)
+              .join('')}</p>`
+          : '';
+
         return `${title}
+          ${ingredients}
           ${detail.portion ? `<p class="nutrition-portion">${escapeHtml(detail.portion)}</p>` : ''}
           <dl class="nutrition-list">${rows}</dl>
-          ${diets.length ? `<p class="nutrition-labels">Suitable for ${escapeHtml(diets.join(', ').toLowerCase())}</p>` : ''}
+          ${dietPills}
           ${allergens.length ? `<p class="nutrition-labels">Contains: ${escapeHtml(allergens.join(', '))}</p>` : ''}`;
       }
 
@@ -2591,6 +2746,27 @@
           if (nutritionOwner) closeNutrition();
         }, 140);
       }
+
+      // The ingredients row toggles its body. It is a real button, so Enter and
+      // Space work; the card is re-placed because it just grew or shrank.
+      nutritionPanel.addEventListener('click', (event) => {
+        const toggle = event.target.closest('.ingredients-toggle');
+        if (!toggle) return;
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        const body = nutritionPanel.querySelector('.ingredients-body');
+        if (body) body.classList.toggle('open', open);
+        if (nutritionOwner) {
+          requestAnimationFrame(() => {
+            if (nutritionOwner) placeNutritionPanel(nutritionOwner);
+          });
+        }
+      });
+
+      nutritionPanel.addEventListener('transitionend', (event) => {
+        if (event.propertyName !== 'grid-template-rows') return;
+        if (nutritionOwner) placeNutritionPanel(nutritionOwner);
+      });
 
       // Tap or click opens it. A click on the open icon leaves it open; the way
       // to close is to tap elsewhere or press Escape.

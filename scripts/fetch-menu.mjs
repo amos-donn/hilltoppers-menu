@@ -133,9 +133,41 @@ function labelNameFromSrc(src) {
 }
 
 /**
- * Every dish on a meal page, with the nutrition table, portion text, label ids
- * and the section it is listed under. Nutrition rows come through as
- * [label, value, percentOfDailyValue] triples, in the order the page shows them.
+ * The source prints one comma-separated list, wrapped in parentheses for the
+ * sub-ingredients of each component. Commas inside those brackets stay with
+ * their component, so a split here yields whole ingredients rather than
+ * fragments like "Tomato Paste)". Empty entries are dropped.
+ */
+export function splitIngredients(text) {
+  const raw = String(text || "")
+    .replace(/^\s*ingredients?\s*:/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return [];
+
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const char of raw) {
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth = Math.max(0, depth - 1);
+
+    if (char === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  parts.push(current);
+
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * Every dish on a meal page, with the nutrition table, portion text, label ids,
+ * ingredient list and the section it is listed under. Nutrition rows come
+ * through as [label, value, percentOfDailyValue] triples, in page order.
  */
 export function extractRecipeDetails(html) {
   const $ = load(html);
@@ -152,6 +184,10 @@ export function extractRecipeDetails(html) {
       if (!name) return;
 
       const portion = $recipe.find(".k10-popover__recipe-portion-size").first().text().trim();
+
+      const ingredients = splitIngredients(
+        $recipe.find(".k10-popover__ingredients").first().text()
+      );
 
       const nutrients = [];
       $recipe.find(".k10-popover__nutrients-table__tr").each((___, rowEl) => {
@@ -181,7 +217,7 @@ export function extractRecipeDetails(html) {
         labels.push([id, name]);
       });
 
-      dishes.push({ name, section, portion, nutrients, labels });
+      dishes.push({ name, section, portion, nutrients, labels, ingredients });
     });
   });
 

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-08T22:39:49.003Z",
+  "updatedAt": "2026-12-08T22:47:41.584Z",
   "source": "menus.tenkites.com",
   "menuDate": "2026-12-08",
   "menus": {
@@ -59,7 +59,7 @@
       ]
     }
   },
-  "daysUpdatedAt": "2026-12-08T22:39:49.003Z",
+  "daysUpdatedAt": "2000-01-01T00:00:00.000Z",
   "days": {
     "2026-09-25": {
       "breakfast": {
@@ -3771,6 +3771,9 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Alfredo Sauce Mix (Modified Cornstarch, Maltodextrin, Soybean Oil, Whey, Palm Oil, Canola Oil, Parmesan, Cheddar, And Romano Cheese Solids (Pasteurized Milk, Cultures, Salt, Enzymes), Nonfat Dried Milk, Yeast Extract, Sodium Caseinate (A Milk Derivative), Whey Protein Concentrate, Salt, 2% Or Less Of Cellulose Gel, Enzyme Modified Cheddar Cheese, Enzyme Modified Cream, Sodium Phosphate, Sodium Citrate, Calcium Lactate, Enzyme Modified Milk Fat, Lactic Acid, Xanthan Gum, Dextrose, Sodium Alginate, Enzyme Modified Nonfat Milk, Butter (Cream, Salt), Natural Flavors, Annatto & Turmeric (Color), Hydrolyzed Casein, Disodium Inosinate, Spices, Calcium Alginate, Disodium Guanylate)."
       ]
     },
     "Amazing Crusted Chicken Breast": {
@@ -3983,6 +3986,13 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Extra Firm Tofu",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Sweet Chili Sauce (Water, Sugar, Red Wine Vinegar, Red Bell Peppers (Red Bell Peppers, Vinegar, Salt, Potassium Sorbate And Sodium Benzoate [Preservatives], Calcium Chloride), Jalapeno Peppers (Jalapeno Peppers, Water, Salt, Vinegar, Calcium Chloride, Potassium Sorbate [Preservative], Capsicum Oleoresin), Modified Cornstarch, 2% Or Less Of Spices, Garlic, Xanthan Gum, Salt)",
+        "Sesame Oil",
+        "Ground Ginger."
       ]
     },
     "Aztec Corn": {
@@ -4162,7 +4172,13 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Bnls Sknls Chicken Breast (Boneless, Skinless Chicken Breast With Rib Meat)",
+        "Fresh Yellow Onion",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper."
+      ]
     },
     "BBQ Chicken Wings": {
       "name": "BBQ Chicken Wings",
@@ -4342,6 +4358,19 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Grape Tomatoes",
+        "Fresh Avocado",
+        "Bibb Lettuce - cored & chopped",
+        "Feta Cheese Crumbles (Pasteurized Milk And Skim Milk, Salt, Enzymes And Vegetable Coagulant)",
+        "Whole Kernel Corn",
+        "Fresh Arugula",
+        "Bacon (Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite))",
+        "Lime Juice",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Bacon": {
@@ -4430,6 +4459,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite)."
       ]
     },
     "Bacon Bits": {
@@ -4518,6 +4550,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Smoke Flavoring Added Fully Cooked Bacon (Cured With Water, Salt, Sugar, Sodium Erythorbate, Sodium Nitrite. May also contain Smoke Flavoring, Dextrose, Sodium Phosphate, Potassium Chloride, Sodium Diacetate, Flavoring, Honey)."
       ]
     },
     "Bacon Grilled Cheese": {
@@ -4798,6 +4833,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Boneless Buffet Ham (Cured With Water, Dextrose, Salt, Corn Syrup, Potassium Lactate, Modified Potato Starch, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite, Sodium Diacetate)."
       ]
     },
     "Baked Sesame Tofu": {
@@ -5102,6 +5140,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Banana Fresh."
       ]
     },
     "Bean Burrito": {
@@ -5510,6 +5551,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Onion Ring Beer Battered Ovenable",
+        "ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added)."
       ]
     },
     "Bell Peppers": {
@@ -5606,6 +5651,10 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Green Bell Pepper",
+        "Fresh Red Bell Pepper(s)."
       ]
     },
     "Black Bean Burger Patty on a Bun": {
@@ -5710,6 +5759,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Black Bean Burger Patty (Burger Patty Black Bean Veg 3.4 Oz (Water, Cooked Black Beans (Black Beans, Water), Cooked Brown Rice (Water, Brown Rice), Soy Protein Concentrate, Onions, Whole Kernel Corn, Hydrated Bulgur Wheat (Water, Bulgur Wheat), Soy Protein Isolate, Green Chiles, Canola Oil, Contains Two Percent Or Less Of Salt, Spices, Red Bell Peppers, Black Bean Powder, Methylcellulose, Yeast Extract, Sugar, Onion Powder, Tomato Powder, Caramel Color, Natural Flavor, Garlic Powder, Paprika (Color), Turmeric (Color)))",
+        "Whole Grain Hamburger Bun (Whole White Wheat Flour, Water, Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamine Mononitrate, Riboflavin, Folic Acid), Sugar, Yeast, Wheat Gluten, Soybean Oil. Contains 2% Or Less Of The Following: Salt, Calcium Sulfate, Calcium Propionate (Preservative), Sodium Stearoyl Lactylate, Wheat Starch, Ascorbic Acid, Enzymes.)."
       ]
     },
     "Black Beans": {
@@ -5886,6 +5939,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Boneless Buffet Ham (Cured With Water, Dextrose, Salt, Corn Syrup, Potassium Lactate, Modified Potato Starch, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite, Sodium Diacetate)."
       ]
     },
     "Black Refried Beans": {
@@ -5974,6 +6030,20 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Beans Black (liquid reserved) (Dried Black Beans, Water)",
+        "Water",
+        "Water",
+        "Fresh Yellow Onion",
+        "Peppers Jalapeno Sliced",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Cilantro",
+        "Fresh Garlic",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Cumin (Cumin)",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Ground Coriander (Coriander)."
       ]
     },
     "Blackened Tofu": {
@@ -6062,6 +6132,10 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Extra Firm Tofu",
+        "Blackened Redfish Magic Seasoning (Salt, Spices, Paprika, Garlic, Onion, Tri-Calcium Phosphate (anti-caking agent))."
       ]
     },
     "Blueberry Pancake": {
@@ -6166,6 +6240,11 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Buttermilk Pancake Comp Mix (Enriched Bleached Flour (Bleached Wheat Flour, Niacinamide, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Sugar, Leavening (Baking Soda, Sodium Aluminum Phosphate, Monocalcium Phosphate), Dextrose, Buttermilk Powder, Palm Oil, Salt, Wheat Gluten, Corn Syrup Solids, Sodium Caseinate, Mono And Diglycerides, Dipotassium Phosphate, Lactic Acid, Tocopherols (To Preserve Freshness))",
+        "IQF Frozen Blueberries."
       ]
     },
     "Breakfast Quesadilla": {
@@ -6270,6 +6349,12 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Scrambled Eggs (Whole Liquid Eggs (Whole Egg, Citric Acid (To Preserve Color), 0.15% Water Added As A Carrier For Citric Acid), Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil))",
+        "Tortilla Flour 6\" (Tortilla Flour 6\" w/ Soy (Enriched Unbleached Flour (wheat flour, niacin, reduced iron, thiamine mononitrate, riboflavin, folic acid), Water, Vegetable Shortening (containes one or more of the following: palm oil and/or corn oil), Contains 2% or less of: Salt, Aluminum Free Leavening (sodium acid pyrophosphate, sodium bicarbonate, corn starch, monocalcium phosphate), Wheat Protein, Preservatives (calcium propionate, sorbic acid), Fumaric Acid, Gum Blend, Dough Conditioner (lecithin, mono- and diglycerides, sodium metabisulfate)))",
+        "Salsa (Tomato Puree (water, tomato paste), Tomatoes (tomatoes, tomato juice), Jalapeno Peppers, Onion, Dehydrated Onion, Contains less than 2% of: Distilled Vinegar, Salt, Dehydrated Garlic, Natural Flavor)",
+        "Shredded Mild Cheddar Cheese (Cheddar Cheese (Pasteurized Milk, Cheese Cultures, Salt, Enzymes, Annatto Color), Powdered Cellulose To Prevent Caking, Natamycin To Protect Flavor)."
       ]
     },
     "Broccoli": {
@@ -6366,6 +6451,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Broccoli raw."
       ]
     },
     "Broccoli & Carrots": {
@@ -6462,6 +6550,12 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Broccoli Florets Fresh",
+        "Fresh Carrots",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Seasoned Salt (Salt, Sugar, Spices (Including Paprika and Turmeric), Onion, Cornstarch, Garlic, Tricalcium Phosphate (Prevents Caking), Natural Flavor, Paprika Oleoresin (for Color))."
       ]
     },
     "Broccoli & Mushroom Vegetarian Stir Fry": {
@@ -6662,6 +6756,16 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Broccoli Florets Fresh",
+        "Oranges Mandarin Sections in Light Syrup (Mandarin Oranges, Water, Sugar, And Citric Acid)",
+        "Mayonnaise (Soybean Oil, Vinegar, Eggs, Water, Egg Yolks, Contains Less Than 2% Of Salt, Sugar, Natural Flavor (Contains Mustard), Lemon Juice Concentrate, Calcium Disodium Edta (To Protect Flavor))",
+        "Raisins",
+        "Fresh Red Onion",
+        "Sugar",
+        "Bacon (Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite))",
+        "White Vinegar (Distilled White Vinegar Diluted With Water To 5% (50 Grains) Acidity)."
       ]
     },
     "Brown Gravy": {
@@ -6846,6 +6950,10 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Brown Rice",
+        "Boiling Water."
       ]
     },
     "Buffalo Chicken Bites": {
@@ -6946,6 +7054,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Breaded Boneless Chicken Wings (Boneless Skinless Chicken Breast Chunks, Water, Chicken Flavor [Modified Rice Starch, Maltodextrin, Hydrolyzed Soy Protein, Flavor, Chicken Fat, Tapioca Dextrin, Onion Juice Concentrate, Autolyzed Yeast Extract, Salt, Contains Less Than 2% (Chicken Broth, Citric Acid, Dextrin, Disodium Guanylate, Disodium Inosinate, Disodium Phosphate, Dried Chicken, Lactic Acid, Modified Corn Starch, Pectin, Smoke Flavor, Succinic Acid, Sugar, Thiamine Hydrochloride)], Modified Food Starch, Vinegar, Sodium Phosphates, Salt. Breaded And Battered With: Wheat Flour, Water, Modified Corn Starch, Salt, Leavening (Sodium Acid Pyrophosphate, Sodium Bicarbonate), Soybean Oil (As A Processing Aid), Spices (Including Celery Seed), Soy Flour, Garlic Powder, Onion Powder, Extractives Of Paprika. Predusted With: Wheat Flour, Wheat Gluten, Salt, Soybean Oil (As A Processing Aid), Spices (Including Celery Seed), Soy Flour, Garlic Powder, Onion Powder, Extractives Of Paprika. Breading Set In Vegetable Oil)",
+        "Texas Pete Mild Buffalo Sauce."
       ]
     },
     "Buttered Corn": {
@@ -7038,6 +7150,10 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Frozen Whole Kernel Corn",
+        "Unsalted Butter (Pasteurized Cream, Natural Flavorings)."
       ]
     },
     "Buttered Pasta": {
@@ -7138,6 +7254,12 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Bow Tie Noodles (Semolina (Wheat), Durum Wheat Flour, Vitamin B3 (Niacin), Iron (Ferrous Sulfate), Vitamin B1 (Thiamine Mononitrate), Vitamin B2 (Riboflavin), Folic Acid)",
+        "Unsalted Butter (Pasteurized Cream, Natural Flavorings)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Water."
       ]
     },
     "Buttermilk Pancake(s)": {
@@ -7246,6 +7368,11 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Buttermilk Pancake Comp Mix (Enriched Bleached Flour (Bleached Wheat Flour, Niacinamide, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Sugar, Leavening (Baking Soda, Sodium Aluminum Phosphate, Monocalcium Phosphate), Dextrose, Buttermilk Powder, Palm Oil, Salt, Wheat Gluten, Corn Syrup Solids, Sodium Caseinate, Mono And Diglycerides, Dipotassium Phosphate, Lactic Acid, Tocopherols (To Preserve Freshness))",
+        "Buttermilk Pancake Comp Mix (Enriched Bleached Flour (Bleached Wheat Flour, Niacinamide, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Sugar, Leavening (Baking Soda, Sodium Aluminum Phosphate, Monocalcium Phosphate), Dextrose, Buttermilk Powder, Palm Oil, Salt, Wheat Gluten, Corn Syrup Solids, Sodium Caseinate, Mono And Diglycerides, Dipotassium Phosphate, Lactic Acid, Tocopherols (To Preserve Freshness))."
       ]
     },
     "Butternut Squash": {
@@ -7342,6 +7469,12 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Fresh Butternut Squash",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Light Brown Sugar",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)."
       ]
     },
     "Cajun Honey Roast Pork Loin": {
@@ -7430,6 +7563,15 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Pork Loin Boneless (Boneless Center Cut Pork Loin Contains Up to 12% Added Solution of Water, Potassium Lactate, Sodium Phosphates, Salt, Sodium Diacetate)",
+        "Cooking Sherry (Sherry Wine, Salt, Malic Acid, Caramel Color, Potassium Metabisulfite (Preservative))",
+        "Honey",
+        "Light Brown Sugar",
+        "Cajun Seasoning (Garlic, Salt, Onion, Paprika, Oregano, White Pepper, Red Pepper, and Spice)",
+        "Dijon Mustard (Distilled White Vinegar, Mustard Seed, Water, Salt, White Wine, Citric Acid, Tartaric Acid, Fruit Pectin, Sugar, Spices)",
+        "Liquid Smoke (Water, Natural Liquid Smoke, Polysorbate 80)."
       ]
     },
     "Cajun Shrimp Etouffee": {
@@ -7530,6 +7672,23 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Shrimp 70/90 Peeled Raw (Shrimp, Water, Salt, Sodium Tripolyphosphate (to retain moisture))",
+        "All Purpose Flour (Bleached Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid)",
+        "Green Onions",
+        "Yellow Onions",
+        "Fresh Celery",
+        "Fresh Green Bell Pepper",
+        "Seafood Soup Base",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Cayenne Pepper",
+        "Ground White Pepper",
+        "Ground Thyme (Thyme)",
+        "Ground Black Pepper",
+        "Dried Basil."
       ]
     },
     "Cajun Turkey Cutlet": {
@@ -7613,7 +7772,16 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Turkey Breast Boneless Raw Foil (Boneless Turkey Breasts Containing up to 32% of a solution of turkey broth, salt, sugar, sodium phosphates)",
+        "Ken's Fat Free Italian Dressing (Water, Distilled Vinegar, Sugar, Salt, Maltodextrin, Contains Less Than 2% Of Cellulose Gel And Gum, Xanthan Gum, Onion,* Garlic,* Potassium Sorbate And Sodium Benzoate (Preservatives), Carrageenan, Citric Acid, Red Bell Pepper,* Spice, Autolyzed Yeast Extract, Natural Flavor, Yellow 5, Yellow 6. *Dried)",
+        "Lemon Juice",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Cajun Seasoning (Garlic, Salt, Onion, Paprika, Oregano, White Pepper, Red Pepper, and Spice)",
+        "Cayenne Pepper",
+        "Fresh Yellow Onion."
+      ]
     },
     "Caprese Salad": {
       "name": "Caprese Salad",
@@ -7709,6 +7877,13 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Lettuce Spring Mix Sweet (Baby Leaf Lettuces May Contain Some Or The Following: Arugula, Green Chard, Green Leaf, Green Oak, Green Romaine, Mizuna, Red Chard, Red Leaf, Red Oak, Red Romaine, Baby Spinach, Tango, Lolla Rosa, Beet Tops, Red Mustard, Tat Soi. No Chicories.)",
+        "Fresh Ciliegine Mozzarella Cheese (Cultured Pasteurized Milk, Salt, Lactic Acid, Enzymes. / Latte Pastorizzato, Ottenuto Mediante Coltura, Enzimi, Sale)",
+        "Fresh Tomatoes",
+        "Roasted Red Peppers (Red Sweet Peppers, Water, Salt, Citric Acid)",
+        "Fresh Basil."
       ]
     },
     "Carrot Charred": {
@@ -7797,6 +7972,14 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Fresh Carrots",
+        "Seasoned Rice Vinegar",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Fresh Thyme",
+        "Crushed Red Pepper."
       ]
     },
     "Cheese Omelet": {
@@ -7893,6 +8076,9 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "IQF Cheese Omelet (Egg Patty: Whole Eggs, Whey, Nonfat Milk, Pasteurized Cream Cheese (Pasteurized Milk And Cream, Cheese Culture, Salt, Carob Bean Gum, Guar Gum And/Or Xanthan Gum), Contains 2% Or Less Of The Following:Vegetable Oil (Corn And/Or Soybean Oil), Modified Food Starch, Salt, Xanthan Gum, Guar Gum, Pepper, Natural Butter Flavor. Filling: Cheddar Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes), Water, Milkfat, Whey, Enzyme Modified Cheese (Pasteurized Milk, Water, Sodium Phosphate, Milkfat, Salt, Cheese Culture, Enzymes), Sodium Phosphate, Food Starch-Modified, Salt, Lactic Acid, Sodium Alginate, Sorbic Acid (As A Preservative), Apocarotenal (Color))."
       ]
     },
     "Cheese Queso Hatch": {
@@ -7981,6 +8167,21 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Cheddar Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes)",
+        "Cream",
+        "Hatch Green Chiles (Green Chiles, Citric Acid)",
+        "Green Bell Peppers",
+        "Salted Butter (Pasteurized Cream, Salt)",
+        "Contains Less Than 2% Of Modified Food Starch",
+        "Sodium Phosphates",
+        "Salt",
+        "Dehydrated Red Bell Peppers",
+        "Habanero Chile Paste (Water, Dried Habanero Chiles)",
+        "Dehydrated Garlic",
+        "Paprika Extract."
       ]
     },
     "Cheese Ravioli with Tomato Sauce": {
@@ -8081,6 +8282,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Sauce Spaghetti with Tomato Bit",
+        "Pasta Ravioli Cheese Squares (Cheese Blend [Ricotta Cheese (Milk, Whey, Skim Milk, and/or Cream, Vinegar, Salt, Xanthan Gum, Locust Bean Gum, Guar Gum), Romano Cheese (Cow’s and/or Sheep’s Milk, Cheese Culture, Salt, Enzymes)], Enriched Wheat Flour (Durum Flour, Niacin, Ferrous Sulfate, Thiamine Mononitrate, Riboflavin, Folic Acid), Water, Eggs and/or Egg Whites, Milk, Modified Food Starch, Dietary Fiber, Sea Salt, Light Cream, Parsley, Spices, Beta Carotene (Color), Stabilizers (Xanthan Gum, Locust Bean Gum, Guar Gum))."
       ]
     },
     "Chicken & Broccoli Stir Fry": {
@@ -8181,6 +8386,23 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Raw Unbreaded Chicken Tenders (Chicken Tenderloins Clipped, Jumbo)",
+        "Fresh Carrots",
+        "Chicken Broth (Water, Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid))",
+        "Fresh Broccoli Florets",
+        "Yellow Onion(s)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Cornstarch (Corn Starch)",
+        "Light Soy Sauce (Water, Hydrolyzed Soy Protein, Corn Syrup, Salt, Caramel Color, Lactic Acid, Potassium Sorbate (Preservative))",
+        "Water",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Garlic Powder",
+        "Black Pepper",
+        "Ground Ginger."
       ]
     },
     "Chicken Breast Florentine": {
@@ -8485,6 +8707,17 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Boneless Skinless Chicken Breast",
+        "Fresh Yellow Onion",
+        "Seasoned Flour (All Purpose Flour (Bleached Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate), Garlic Powder, Onion Powder, Ground Black Pepper)",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Chicken Stock (Hot Water, Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid))",
+        "Fresh Whole Mushrooms",
+        "Marsala Wine (Wine, Salt, High Fructose Corn Syrup, Contains 1% or less of: Malic Acid, Caramel Color, Natural Flavor, Potassium Metabisulfate (preservative))",
+        "Cornstarch Slurry (Cold Water, Cornstarch (Corn Starch))",
+        "Sauce Browning Kitchen Bouquet."
       ]
     },
     "Chicken Potstickers": {
@@ -8685,6 +8918,19 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Rice Jasmine Plain (Water, Jasmine Rice, Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid))",
+        "Sauce PAO (Seasoned Rice Vinegar, Tamari Soy Sauce (Water, Soybeans, Salt, Sugar.), Sauce Hoisin (Sugar, Water, Soybeans, Salt, Sweet Potato, Modified Corn Starch, Sesame Seeds, Garlic, Wheat Flour, Chili Peppers, Spices, Caramel Color, Acetic Acid, FD&C Red Color No. 40), Water, 90/10 Soybean and Olive Oil Blend, Sugar, Sauce Chili Sambal Oelek (Red Chili Peppers, Salt, Sugar, Acetic Acid, Potassium Sorbate (Preservative), Xantham Gum, Ascorbic Acid), Fresh Garlic, Green Onion, Cornstarch (Corn Starch), Fresh Ginger Root, Ground Black Pepper, Soup Base Vegetable Low Sodium GF (Sauteed Vegetable Puree Mix (Carrots, Onions, Celery), Corn Starch, Maltodextrin, Vegetable Oil (Corn And/Or Canola Oil), Hydrolyzed Corn Protein, Yeast Extract, Tomato Powder, Water, Onion Powder, 2% Or Less Of Disodium Inosinate And Disodium Guanylate, Salt, Garlic Powder, Paprika (Color), Natural Flavors, Lactic Acid, Natural Flavor, Modified Cornstarch, Citric Acid))",
+        "Chicken Thigh Meat",
+        "Fresh Carrots",
+        "Broccoli Florets Fresh",
+        "Fresh Red Onion",
+        "Sliced Bamboo Shoots (Bamboo Shoots, Water)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Red Bell Pepper(s)",
+        "Fresh Snow Peas",
+        "Baby Bok Choy."
       ]
     },
     "Chicken Sausage Patty": {
@@ -8768,7 +9014,10 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Patty Sausage Chicken Breakfast 1.5 Oz (Chicken, Water, Salt, Spices, Dextrose Flavoring, Turbinado Sugar, Lime Juice Concentrate)."
+      ]
     },
     "Chicken Stir Fry": {
       "name": "Chicken Stir Fry",
@@ -9143,7 +9392,21 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Ground Beef 81/19 (Beef)",
+        "Water",
+        "Kidney Beans Cnd Low Sodium (Prepared Kidney Beans, Water, Sugar, Dextrose, Salt, Calcium Chloride, and Disodium EDTA)",
+        "Canned Diced Tomatoes (Tomatoes, Tomato Juice, Less Than 2% Of: Salt, Calcium Chloride, Citric Acid)",
+        "Tomato Paste (Tomato Paste, less than 2% of: Spices, Natural Flavors, Citric Acid.)",
+        "Yellow Onion(s)",
+        "Cumin (Cumin)",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Granulated Garlic",
+        "Ground Paprika (Sweet Paprika)",
+        "Onion Powder",
+        "Ground Black Pepper."
+      ]
     },
     "Chili Dog": {
       "name": "Chili Dog",
@@ -9243,6 +9506,12 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "6 Inch 6x1 All Beef Frank (Beef, Water, Contains 2% or less of: Salt, Spice, Sodium Lactate, Paprika, Hydrolyzed Soy Protein, Garlic Powder, Sodium Diacetate, Sodium Erythorbate, Flavoring, Sodium Nitrite)",
+        "Hot Dog Bun (Whole White Wheat Flour, Water, Unbleached Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Sugar, Wheat Gluten, Soybean Oil, Yeast, Contains 2% or less of the following: Salt, Calcium Propionate (Preservative), Wheat Starch, Ascorbic Acid, Enzymes)",
+        "Chili con Carne (Ground Beef 81/19 (Halal Ground Beef), Canned Diced Tomatoes (Tomatoes, Tomato Juice, less than 2% of: Salt, Citric Acid, Calcium Chloride.), Tomato Paste (Tomato Paste, less than 2% of: Spices, Natural Flavors, Citric Acid.), Fresh Yellow Onion, Cumin (Cumin), Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic), Granulated Garlic, Ground Paprika (Sweet Paprika), Onion Powder, Ground Black Pepper, Water)",
+        "Shredded Mild Cheddar Cheese (Cheddar Cheese (Pasteurized Milk, Cheese Cultures, Salt, Enzymes, Annatto Color), Powdered Cellulose To Prevent Caking, Natamycin To Protect Flavor)."
       ]
     },
     "Chili con Carne": {
@@ -9326,7 +9595,20 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Ground Beef 81/19 (Halal Ground Beef)",
+        "Canned Diced Tomatoes (Tomatoes, Tomato Juice, less than 2% of: Salt, Citric Acid, Calcium Chloride.)",
+        "Tomato Paste (Tomato Paste, less than 2% of: Spices, Natural Flavors, Citric Acid.)",
+        "Fresh Yellow Onion",
+        "Cumin (Cumin)",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Granulated Garlic",
+        "Ground Paprika (Sweet Paprika)",
+        "Onion Powder",
+        "Ground Black Pepper",
+        "Water."
+      ]
     },
     "Chipotle Chicken Breast": {
       "name": "Chipotle Chicken Breast",
@@ -9419,6 +9701,16 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Bnls Sknls Chicken Breast (Boneless, Skinless Chicken Breast With Rib Meat)",
+        "Canned Crushed Tomatoes (Vine-Ripened Unpeeled Tomatoes , Tomato Puree, less than 2% of: Salt, Citric Acid)",
+        "Fresh Yellow Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Garlic",
+        "Water",
+        "Chipotle Pepper Adobo Sauce (Chipotle Peppers, Water, Tomato Paste, Salt, Sugar, Onion, Acetic Acid)",
+        "Cumin (Cumin)."
       ]
     },
     "Chocolate Chip Pancakes": {
@@ -9527,6 +9819,11 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Buttermilk Pancake Comp Mix (Enriched Bleached Flour (Bleached Wheat Flour, Niacinamide, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Sugar, Leavening (Baking Soda, Sodium Aluminum Phosphate, Monocalcium Phosphate), Dextrose, Buttermilk Powder, Palm Oil, Salt, Wheat Gluten, Corn Syrup Solids, Sodium Caseinate, Mono And Diglycerides, Dipotassium Phosphate, Lactic Acid, Tocopherols (To Preserve Freshness))",
+        "Semi-Sweet Chocolate Chips (Semi-Sweet Chocolate (Sugar, Chocolate, Cocoa Butter, Milk Fat, Lecithin (Soy), Natural Flavor))."
       ]
     },
     "Chopped Steak": {
@@ -9731,6 +10028,13 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Perfect Parboiled Rice",
+        "Water",
+        "Fresh Cilantro",
+        "Lime Juice",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)."
       ]
     },
     "Cinnamon French Toast Homemade": {
@@ -9839,6 +10143,17 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Bread Texas Toast Yellow 3/4\" Slice (Unbleached Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Water, High Fructose Corn Syrup, Yeast, Contains 2% or less of the following: Wheat Gluten, Soybean Oil, Salt, Wheat Flour, Spices (Turmeric and Paprika), Natural Flavor, Calcium Propionate (Preservative), Potassium Sorbate (Preservative), Wheat Starch, Enzymes, Ascorbic Acid. Allergens: Contains Wheat. Manufactured in a plant that handles Sesame (Not Made with BE Ingredients))",
+        "Whole Liquid Eggs (Whole Egg, Citric Acid (To Preserve Color), 0.15% Water Added As A Carrier For Citric Acid)",
+        "2% Milk (Grade A Reduced Fat Milk, Vitamin A Palmitate, Vitamin D3.)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Flavoring Vanilla Imitation (Water, Vanillin, Caramel Color, Ethyl Vanillin And 0.1% Potassium Sorbate (Added As A Preservative))",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Cinnamon (Cinnamon)",
+        "Ground Nutmeg",
+        "Allspice Ground (Anise Seed, Fennel, Cinnamon, Cloves, Black Peppercorn)."
       ]
     },
     "Citrus Herb Salmon Filet BW": {
@@ -9931,6 +10246,16 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "4 Oz Salmon Portion (Fish (Salmon), Color Added)",
+        "Fresh Squeezed Lemon Juice (Lemon Juice)",
+        "Lemon Zest (Lemon Zest)",
+        "Orange Zest Fresh (Orange Fresh 113 Ct)",
+        "Fresh Parsley",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Ground Black Pepper."
       ]
     },
     "Corn Chowder": {
@@ -10027,6 +10352,10 @@
           "78",
           "Wheat"
         ]
+      ],
+      "ingredients": [
+        "2% Milk (Grade A Reduced Fat Milk, Vitamin A Palmitate, Vitamin D3.)",
+        "Soup Corn Chowder Frozen."
       ]
     },
     "Corn with Peppers and Onions": {
@@ -10123,6 +10452,14 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Frozen Whole Kernel Corn",
+        "Fresh Yellow Onion",
+        "Fresh Green Bell Pepper",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Cornbread Muffin": {
@@ -10227,6 +10564,9 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Mini Cornbread Loaf (Enriched Flour (Wheat Flour, Niacin, Reduced Iron,Thiamin Mononitrate, Riboflavin, Folic Acid, Malted Barleyflour), Water, Sugar, Soybean/Canola Oil, Cornmeal, Egg,Dextrose, Milk Whey, Modified Corn Starch, Corn Syrup,Leavening (Sodium Aluminum Phosphate, Baking Soda), Salt,Calcium Acetate, Xanthan Gum, Soy Flour, Potassium Sorbate)."
       ]
     },
     "Cornbread Stuffing": {
@@ -10327,6 +10667,11 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Tradition Wht Brd Stuffing Mix (Bread Ingredients: Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Canola And/Or Sunflower Oil (With Rosemary Extract And Ascorbic Acid [To Preserve Freshness]), Sugar, Whole Wheat Flour, Yeast, Salt, Wheat Gluten, Honey, Caramel Color. Contains: Wheat. Seasoning Ingredients: Onion*, Salt, Hydrolyzed Soy Wheat Gluten Protein, Celery*, Spices, Parsley*, Chicken Broth*, Sugar, Rendered Chicken Fat, Cooked Chicken*, Caramel Color, Turmeric (Color), Disodium Inosinate, Disodium Guanylate, Natural Flavors, Citric Acid, Yeast Extract, Less Than 2% Silicon Dioxide (Anticaking Agent))",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)."
       ]
     },
     "Corned Beef Hash": {
@@ -10410,7 +10755,10 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Canned Corned Beef Hash (Beef And Cooked Corned Beef (Beef, Water, Salt, Sugar, Sodium Nitrite), Rehydrated Potatoes, Potatoes, Water, 2% Or Less Of Salt, Sugar, Dried Onions, Ascorbic Acid, Gum Arabic, Natural Flavor, Sodium Nitrite, Sulfiting Agents)."
+      ]
     },
     "Country Fried Steak": {
       "name": "Country Fried Steak",
@@ -10614,6 +10962,18 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Yellow Onions",
+        "Beef Round Inside Top (Beef)",
+        "Fresh Green Bell Pepper",
+        "Crushed Canned Tomatoes (Vine-Ripened Unpeeled Tomatoes , Tomato Puree, less than 2% of: Salt, Citric Acid)",
+        "Light Brown Roux (Unsalted Butter (Pasteurized Cream, Natural Flavorings), All Purpose Flour (Bleached Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Low Sodium Beef Soup Base (Roasted Beef and Concentrated Beef Stock, Maltodextrin, Autolyzed Yeast Extract, Corn Starch, Hydrolyzed Corn Protein, Carrot Purée, Natural Flavors, 2% Or Less Of Disodium Inosinate And Disodium Guanylate, Caramel Color, Corn Oil, Spices And Coloring, Potato Starch, Dextrose, Salt, Lactic Acid)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Black Pepper",
+        "Water."
       ]
     },
     "Crabcakes with Lemon Cream Sauce": {
@@ -10726,6 +11086,13 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Crab Cake Imitation Breaded 3 Oz (Imitation Crab (Alaska Pollock, Water, Snow Crabmeat, Sugar, Wheat Starch, Corn Starch, Contains 2% Or Less Of: Soybean Oil, Modified Potato Starch, Sorbitol, Salt, Mirin Wine [Sake, Sugar, Salt, Water, Yeast Extract], Natural And Artificial Crab Flavoring [Snow Crab, Blue Crab, Jonah Crab And/Or Red Crab, Corn Syrup, Yeast Extract, Hydrolyzed Corn Gluten, Maltodextrin], Carrageenan, Sodium Tripolyphosphate, Tetrasodium Pyrophosphate, Citric Acid, Carmine, Paprika Oleoresin, Color Added), Bleached Wheat Flour, Vegetable Oil (Soybean And/Or Canola), Imitation Crab (Alaska Pollock, Water, Snow Crabmeat, Sugar, Wheat Starch, Sorbitol, Mirin Wine [Sake, Sugar, Salt, Water, Yeast Extract], Contains 2% Or Less Of: Modified Corn Starch, Potato Starch, Egg Whites, Salt, Calcium Carbonate, Natural And Artificial Crab Flavor [Snow Crab, Blue Crab, Jonah Crab And/Or Red Crab, Yeast Extract, Hydrolyzed Corn Gluten, Maltodextrin, Corn Syrup], Soy Protein Isolate, Soybean Oil, Sodium Tripolyphosphate, Tetrasodium Pyrophosphate, Carmine, Paprika Oleoresin, Color Added), Water, Mayonnaise (Soybean Oil, Water, Corn Syrup, Egg Yolks, Distilled Vinegar, Salt, Mustard Seed, Calcium Disodium Edta [To Protect Flavor]), White Onion, Yellow Corn Flour, Enriched Wheat Flour (Wheat Flour, Niacin, Ferrous Sulfate, Thiamine Mononitrate, Riboflavin, Folic Acid), Contains 2% Or Less Of: Dijon Mustard (Mustard Seeds, Water, Alcohol Vinegar, White Wine 5% , Salt, Sodium Bisulphite [Preservative]), Soy Protein, Modified Food Starch, Enriched Bleached Wheat Flour (Wheat Flour, Niacin, Ferrous Sulfate, Thiamine Mononitrate, Riboflavin, Folic Acid), Vital Wheat Gluten, Autolyzed Yeast Extract, Celery, Green Onion, Red Bell Pepper, Salt, Onion And Garlic Powder, Eggs, Worcestershire Sauce (Distilled White Vinegar, Molasses, Sugar, Water, Salt, Onions, Anchovies, Garlic, Cloves, Tamarind Extract, Natural Flavorings, Chili Pepper Extract), Natural And Artificial Flavors, Garlic Powder, Yeast, Spice, Dextrose, Sugar, Corn Syrup, Parsley, Whey, Enriched Yellow Corn Flour (Yellow Corn Flour, Niacin, Ferrous Sulfate, Thiamine Mononitrate, Riboflavin, Folic Acid), Iodized Salt, Water, Canola Oil, Yeast Extract, Cayenne Pepper, Datem, Leavening (Sodium Acid Pyrophosphate, Baking Soda), Silicon Dioxide, L-Cysteine Hydrochloride, Sodium Silicoaluminate, Natural Extractives Of Onion)",
+        "Half and Half (Milk, Cream, Sodium Citrate)",
+        "Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid)",
+        "Cornstarch (Corn Starch)",
+        "Fersh Lemon."
       ]
     },
     "Cream of Tomato Basil Soup": {
@@ -10934,6 +11301,19 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "10\" Fettuccine Noodles (Semolina (Wheat), Durum Wheat Flour, Vitamin B3 (Niacin), Iron (Ferrous Sulfate), Vitamin B1 (Thiamine Mononitrate), Vitamin B2 (Riboflavin), Folic Acid)",
+        "Evaporated Milk (Milk, Dipotassium Phosphate, Carrageenan, Vitamin D3)",
+        "Cottage Cheese Tub (Cultured Pasteurized Skim Milk, Milk, Cream, Salt, Grade A Whey, Gradea Lactose, Guar Gum, Carrageenan, Locust Bean Gum, Citric Acid, Lactic Acid, Phosphoric Acid,Natural Flavoring, Cultured Grade A Skim Milk, Vitamin D3, Enzymes)",
+        "Grated Parmesan Cheese (Pasteurized Part-Skim Milk, Cheese Culture, Salt And Enzymes (Powdered Cellulose Added To Prevent Caking))",
+        "Fresh Basil",
+        "Sundried Tomatoes (California Sun Dried Tomatoes, Canola Oil, Extra Virgin Olive Oil, Garlic Salt, Citric Acid, Spices, Dehydrated Garlic & Sulfur Dioxide Used In The Drying Process)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper",
+        "Crushed Red Pepper."
       ]
     },
     "Crispy Chicken Bacon Ranch Wrap": {
@@ -11154,6 +11534,14 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "4 Oz Fried Chicken Filet (Breaded Homestyle Chicken Breast Filet (Containing up to 15% of a Solution of Water, Starch, Salt, Sodium Phosphate, and Chicken Broth. Predusted, Battered, and Breaded With: Water, Bleached Wheat Flour, Salt, Spice, Wheat Gluten, Leavening (Sodium Acid Pyrophosphate, Sodium Bicarbonate, Monosodium Phosphate), Soybean Oil (As a Processing Aid), Corn Starch, Onion Powder, Paprika), ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added))",
+        "BUN BRIOCHE EVERYTHING 4.5INSL (Unbleached Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Water, Sugar, Yeast, High Fructose Corn Syrup, Soybean Oil, Contains 2% or less of the following: Oat Flour, Wheat Gluten, Wheat Protein Isolate, Potato Flakes, Salt, Sesame Seeds, Dried Onions, Black Sesame Seeds, Flax Seeds, Poppy Seeds, Natural & Artificial Flavors, Calcium Propionate (Preservative), Spices (Turmeric & Paprika), Potassium Sorbate (Preservative), Wheat Starch, Sodium Alginate, Sunflower Lecithin, Sunflower and/or Canola Oil, Pea Protein, Potato Protein, Fava Bean Protein, Dextrose, Maltodextrins,Cornstarch, Enzymes, Ascorbic Acid.)",
+        "Sliced Tomatoes 1/4\" (Fresh Tomatoes)",
+        "Lettuce Leaf (Lettuce Green Leaf)",
+        "Mayonnaise (Soybean Oil, Vinegar, Eggs, Water, Egg Yolks, Contains Less Than 2% Of Salt, Sugar, Natural Flavor (Contains Mustard), Lemon Juice Concentrate, Calcium Disodium Edta (To Protect Flavor))",
+        "Pickle Dill Sliced 3/16\" (Cucumbers, Distilled Vinegar, Salt, Alum, Turmeric, Spices, 1/10 Of 1% Sodium Benzoate (As Preservative) And Polysorbate 80)."
       ]
     },
     "Crispy Roasted Tofu": {
@@ -11262,6 +11650,14 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Extra Firm Tofu",
+        "Light Soy Sauce (Water, Hydrolyzed Soy Protein, Corn Syrup, Salt, Caramel Color, Lactic Acid, Potassium Sorbate (Preservative))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Cornstarch (Corn Starch)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper."
       ]
     },
     "Cumin Black Beans": {
@@ -11350,6 +11746,14 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Black Beans (LS Black Beans (Prepared Black Beans, Water, Salt, and Calcium Chloride (Firming Agent)))",
+        "Low Sodium Vegetable Stock (Water, Low Sodium Vegetable Soup Base (Sauteed Vegetable Puree Mix (Carrots, Onions, Celery), Corn Starch, Maltodextrin, Vegetable Oil (Corn And/Or Canola Oil), Hydrolyzed Corn Protein, Yeast Extract, Tomato Powder, Water, Onion Powder, 2% Or Less Of Disodium Inosinate And Disodium Guanylate, Salt, Garlic Powder, Paprika (Color), Natural Flavors, Lactic Acid, Natural Flavor, Modified Cornstarch, Citric Acid))",
+        "Fresh Red Onion",
+        "Cilantro Leaves",
+        "Chopped",
+        "Cumin (Cumin)."
       ]
     },
     "Egg Bacon and Cheese English Muffin": {
@@ -11458,6 +11862,12 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "2 Oz English Muffins (Enriched Wheat Flour [Flour, Malted Barley Flour, Reduced Iron, Niacin, Thiamin Mononitrate (Vitamin B1), Riboflavin (Vitamin B2), Folic Acid], Water, Farina, Yeast, Salt, Sugar, Calcium Propionate And Sorbic Acid (To Preserve Freshness), Vegetable Oil (Soybean), Wheat Gluten, Grain Vinegar, Soy Lecithin, Soy, Whey)",
+        "Egg Patty (Whole Eggs, Whey, Nonfat Milk, Vegetable Oil (Canola And/Or Soybean Oil), Contains 2% Or Less Of The Following: Salt, Xanthan Gum, Citric Acid, White Pepper, Natural Butter Flavor)",
+        "Pork Bacon (Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite))",
+        "Sharp Cheddar Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes, Annatto (Vegetable Color))."
       ]
     },
     "Fajita Vegetables": {
@@ -11750,6 +12160,9 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "10\" Flour Tortilla (Enriched Bleached Flour (Flour, Niacin, Reduced Iron, Thiamine Mononitrate, Riboflavin, Folic Acid), Water, Vegetable Shortening (Interesterified and Hydrogenated Soybean Oils), Corn Masa Flour, contains 2% or less of: Salt, Baking Soda, Fumaric Acid, and Calcium Propionate and Sorbic Acid (to maintain freshness))."
       ]
     },
     "Fortune Cookie": {
@@ -12035,6 +12448,9 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Spinach raw."
       ]
     },
     "Fresh Green Bell Pepper": {
@@ -12118,7 +12534,10 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Peppers sweet green raw."
+      ]
     },
     "Fresh Red Bell Pepper(s)": {
       "name": "Fresh Red Bell Pepper(s)",
@@ -12210,6 +12629,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Peppers sweet red raw."
       ]
     },
     "Fresh Red Onion": {
@@ -12293,7 +12715,10 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Onions mature raw red onions."
+      ]
     },
     "Fresh Roasted Broccoli": {
       "name": "Fresh Roasted Broccoli",
@@ -12389,6 +12814,12 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Broccoli",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Black Pepper."
       ]
     },
     "Fresh Roasted Broccoli & Cauliflower": {
@@ -12485,6 +12916,15 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Cauliflower Floret Fresh",
+        "Broccoli Florets Fresh",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Crushed Red Pepper",
+        "Ground Black Pepper."
       ]
     },
     "Fresh Roasted Green Beans": {
@@ -12677,6 +13117,11 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Carrot Baby Cut",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)."
       ]
     },
     "Fresh Sugar Snap Peas": {
@@ -12765,7 +13210,10 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Removed: Sugar Snap Peas No Sauce Simple Steam Green Giant."
+      ]
     },
     "Fried Chicken Drumsticks": {
       "name": "Fried Chicken Drumsticks",
@@ -12965,6 +13413,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Chicken Tender Fritter No Antibiotics (Portioned Chicken Tenders With Rib Meat, Water, Seasoning [Maltodextrin, Salt, Sugar, Flavors, Vegetable Stock (Carrot, Onion, Celery), Carrot Powder And Garlic Powder], Sodium Phosphates, Salt, Modified Food Starch. BREADED WITH: Wheat Flour, Water, Salt, Contains 2% Or Less Of The Following: Dextrose, Disodium Inosinate And Disodium Guanylate, Extractives Of Paprika And Turmeric, Garlic Powder, Leavening (Sodium Bicarbonate, Sodium Acid Pyrophosphate, Sodium Aluminum Phosphate, Monocalcium Phosphate), Leavening (Sodium Bicarbonate, Sodium Aluminum Phosphate, Monocalcium Phosphate), Onion Powder, Spices, Wheat Gluten. Breading Set In Vegetable Oil)",
+        "ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added)."
       ]
     },
     "Full O'Beans Chili": {
@@ -13061,6 +13513,22 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Canned Diced Tomatoes (Tomatoes, Tomato Juice, Less Than 2% Of: Salt, Calcium Chloride, Citric Acid)",
+        "Black Beans (LS Black Beans (Prepared Black Beans, Water, Salt, and Calcium Chloride (Firming Agent)))",
+        "Garbanzo Beans (Low Sodium Canned Garbanzo Beans (Prepared Chick Peas, Water, Salt, Calcium Chloride (Firming Agent), Disodium EDTA (Promotes Color Retention)))",
+        "Beans Lima Baby Frozen",
+        "Kidney Beans Cnd Low Sodium (Prepared Kidney Beans, Water, Sugar, Dextrose, Salt, Calcium Chloride, and Disodium EDTA)",
+        "Water",
+        "Diced Green Bell Peppers (Fresh Green Bell Pepper)",
+        "Red Wine Vinegar (Red Wine Vinegar, Diluted With Water To 5% Acidity)",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Cumin (Cumin)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Cayenne Pepper."
       ]
     },
     "Furikake": {
@@ -13253,6 +13721,26 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Noodles Rotini Tri-Color (Semolina (Wheat), Durum Wheat Flour, Vitamin B3 (Niacin), Iron (Ferrous Sulfate), Vitamin B1 (Thiamine Mononitrate), Vitamin B2 (Riboflavin), Folic Acid)",
+        "Shredded Parmesan Cheese (Pasteurized Part Skim Cow's Milk, Cheese Culture, Salt, Enzymes and Cellulose (to prevent caking))",
+        "Diced Canned Tomatoes (Tomatoes, Tomato Juice, Less Than 2% Of: Salt, Calcium Chloride, Citric Acid)",
+        "Yellow Onions",
+        "Fresh Zucchini",
+        "Fresh Yellow Squash (Squash)",
+        "Fresh Mushrooms",
+        "Fresh Carrots",
+        "Green Onions",
+        "Fresh Green Cabbage",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Granulated Garlic",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Dried Basil",
+        "Gluten Free Vegetarian Soup Base (Vegetables (Celery, Carrots, Onions), Salt, Sugar, Dehydrated Potato (Potatoes, Mono and Diglycerides, Sodium Acid Pyrophosphate, Citric Acid), Dextrose, Seasoning (Hydrolyzed Corn Protein, Yeast Extract), Flavoring, Disodium Inosinate, Disodium Guanylate, Beet Powder.)",
+        "Black Pepper",
+        "Water",
+        "Water."
       ]
     },
     "Garlic Mashed Potatoes": {
@@ -13445,6 +13933,14 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Size A Red Potatoes",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Grated Parmesan Cheese (Pasteurized Part-Skim Milk, Cheese Culture, Salt And Enzymes (Powdered Cellulose Added To Prevent Caking))",
+        "Granulated Garlic",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Garlic Shrimp": {
@@ -13537,6 +14033,11 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Shrimp 70/90 Peeled Raw (Shrimp, Water, Salt, Sodium Tripolyphosphate (to retain moisture))",
+        "Fresh Garlic",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)."
       ]
     },
     "Glazed Baked Ham": {
@@ -13721,6 +14222,13 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Frozen Cut Green Beans",
+        "Yellow Onion(s)",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Green Beans with Oregano": {
@@ -14084,6 +14592,13 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Boneless Skinless Chicken Breast",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Granulated Garlic",
+        "Ground Black Pepper",
+        "Ground Paprika (Sweet Paprika)."
       ]
     },
     "Grilled Chicken with Pineapple Salsa": {
@@ -14172,6 +14687,17 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Salsa Verde (Fresh Tomatillos, Water, Fresh Red Onion, Fresh Jalapeno Pepper(s), Fresh Squeezed Lime Juice (Lime Juice), Fresh Cilantro, Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate))",
+        "Fresh Pineapple",
+        "Bnls Sknls Chicken Breast (Boneless, Skinless Chicken Breast With Rib Meat)",
+        "Fresh Yellow Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Squeezed Lime Juice (Lime Juice)",
+        "Fresh Cilantro",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper."
       ]
     },
     "Grilled Ham & Cheese": {
@@ -14471,7 +14997,17 @@
           "4%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Halal Chicken",
+        "Water",
+        "Paprika",
+        "Salt",
+        "Cayenne Pepper",
+        "Granulated Garlic",
+        "Pepper",
+        "Spices (Coriander, Marjoram, Cumin, Nutmeg, Caraway, Allspice). Encased in Natural Lamb Casing."
+      ]
     },
     "Ham Club Baguette Sandwich": {
       "name": "Ham Club Baguette Sandwich",
@@ -14583,6 +15119,15 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Bread Baguette French Demi 4.5 Oz (Unbleached Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Reduced Iron, Thiamine Mononitrate, Riboflavin, Folic Acid), Water, Sour Culture, Salt, Yeast, Semolina.)",
+        "1 Oz Sliced Smoked Ham (Cured with Water, Salt, Sugar, Dextrose, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite.)",
+        "Mayonnaise (Soybean Oil, Vinegar, Eggs, Water, Egg Yolks, Contains Less Than 2% Of Salt, Sugar, Natural Flavor (Contains Mustard), Lemon Juice Concentrate, Calcium Disodium Edta (To Protect Flavor))",
+        "Provolone Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes, Natural Smoke Flavor)",
+        "Lettuce Leaf (Lettuce Green Leaf)",
+        "Fresh Tomatoes",
+        "Pork Bacon (Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite))."
       ]
     },
     "Ham Egg & Cheese English Muffin Sandwich": {
@@ -14691,6 +15236,12 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "2 Oz English Muffins (Enriched Wheat Flour [Flour, Malted Barley Flour, Reduced Iron, Niacin, Thiamin Mononitrate (Vitamin B1), Riboflavin (Vitamin B2), Folic Acid], Water, Farina, Yeast, Salt, Sugar, Calcium Propionate And Sorbic Acid (To Preserve Freshness), Vegetable Oil (Soybean), Wheat Gluten, Grain Vinegar, Soy Lecithin, Soy, Whey)",
+        "Egg Patty (Whole Eggs, Whey, Nonfat Milk, Vegetable Oil (Canola And/Or Soybean Oil), Contains 2% Or Less Of The Following: Salt, Xanthan Gum, Citric Acid, White Pepper, Natural Butter Flavor)",
+        "1 Oz Sliced Smoked Ham (Cured with Water, Salt, Sugar, Dextrose, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite.)",
+        "White American Cheese (American Cheese (Milk, Cheese Culture, Salt, Enzymes), Water, Cream, Potassium Citrate, Sodium Citrate, Sorbic Acid As A Preservative, Color Added, Sunflower Lecithin (Release Agent))."
       ]
     },
     "Harvard Beets": {
@@ -14875,6 +15426,9 @@
           "50",
           "Vegetarian"
         ]
+      ],
+      "ingredients": [
+        "Hash Brown Patty."
       ]
     },
     "Herb Baked Chicken Breast": {
@@ -14963,6 +15517,15 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "5 Oz Bnls Sknls Chicken Breast (Boneless Skinless Chicken Breast Containing Up To 4% Water)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Dried Basil",
+        "Ground Black Pepper",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Dried Parsley."
       ]
     },
     "Herb Infused Couscous": {
@@ -15151,6 +15714,12 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Russet Potato",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Honey Buttered Baby Carrots": {
@@ -15335,6 +15904,9 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "1.25 Oz Honey Wheat Roll."
       ]
     },
     "Honey-Glazed Roasted Root Vegetables": {
@@ -15707,6 +16279,10 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Jasmine Rice."
       ]
     },
     "Jerk Pork Loin": {
@@ -15799,6 +16375,21 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Pork Loin Boneless (Boneless Center Cut Pork Loin Contains Up to 12% Added Solution of Water, Potassium Lactate, Sodium Phosphates, Salt, Sodium Diacetate)",
+        "Green Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Apple Cider Vinegar (Distilled Vinegar From Grain, Natural Flavor With Caramel Color, Diluted With Water To A Uniform Pickling And Table Strength of 5% (50 Grains) Acidity)",
+        "Light Brown Sugar",
+        "Fresh Jalapeno Pepper",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Fresh Garlic",
+        "Ground Coriander (Coriander)",
+        "Thyme Leaves Dried (Thyme)",
+        "Allspice Ground (Anise Seed, Fennel, Cinnamon, Cloves, Black Peppercorn)",
+        "Ground Cinnamon (Cinnamon)",
+        "Ground Black Pepper."
       ]
     },
     "Kielbasa": {
@@ -15983,6 +16574,12 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Frozen Green Peas",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Lemon Pepper (Spices (including black pepper), Citric Acid, Onion, Sugar, Garlic, Calcium Stearate, Silicon Dioxide and Calcium Silicate (to make free flowing), Lemon Oil, Riboflavin (color))",
+        "Dill Weed."
       ]
     },
     "Lemon White Rice": {
@@ -16075,6 +16672,15 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Rice White Salt Margarine (Perfect Parboiled Rice, Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate), Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey), Water)",
+        "Lemon Juice",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Lemon Pepper (Spices (including black pepper), Citric Acid, Onion, Sugar, Garlic, Calcium Stearate, Silicon Dioxide and Calcium Silicate (to make free flowing), Lemon Oil, Riboflavin (color))",
+        "Lemon Zest Fresh (Fresh Lemon)",
+        "Oregano Leaves (Oregano)",
+        "Thyme Leaves Dried (Thyme)."
       ]
     },
     "Lentils with Vegetables": {
@@ -16367,6 +16973,13 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "French Fries Straight Cut (Potato French Fry 1/2\" Straight Natural (POTATOES, EXPELLER PRESSED CANOLA OIL, GLUCONIC ACID (TO PROMOTE COLOR RETENTION).), ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added))",
+        "Shredded Mild Cheddar Cheese (Cheddar Cheese (Pasteurized Milk, Cheese Cultures, Salt, Enzymes, Annatto Color), Powdered Cellulose To Prevent Caking, Natamycin To Protect Flavor)",
+        "Pork Bacon (Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite))",
+        "Dressing Ranch Buttermilk (Soybean Oil, Water, Buttermilk, Distilled Vinegar, Salt, Egg Yolk, Sugar, Whey Protein Concentrate, Garlic Juice, Monosodium Glutamate, Xanthan Gum, Natural Flavor, Onion*, Potassium Sorbate And Sodium Benzoate Added As Preservatives, Polysorbate 60, Garlic*, Spice, Phosphoric Acid, Lactic Acid, Calcium Disodium Edta Added To Protect Flavor. *Dehydrated)",
+        "Green Onion."
       ]
     },
     "Manicotti W/ Florentine Sauce": {
@@ -16550,7 +17163,20 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Marinara Sauce Canned (Tomato Puree (Water, Tomato Paste), Tomatoes, Onions, Less than 2% of: Brown Sugar, Extra Virgin Olive Oil, Salt, Calcium Chloride, Dried Basil, Garlic Powder, Dried Oregano, Onion Powder, Natural Flavor, Black Pepper, Dried Parsley, Ground Fennel, Ground Savory, Ground Thyme, Citric Acid*. *Naturally Derived)",
+        "Diced Tomatoes (Fresh Tomatoes)",
+        "Diced Red Bell Peppers (Fresh Red Bell Pepper(s))",
+        "Diced Yellow Onion (Fresh Yellow Onion)",
+        "Fresh 1/4\" Diced Green Bell Pepper",
+        "Sugar",
+        "Chopped Basil (Fresh Basil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Extra Virgin Olive Oil (Refined Olive Oil, Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Herb Parsley Fresh Minced (Fresh Parsley)."
+      ]
     },
     "Mashed Potatoes": {
       "name": "Mashed Potatoes",
@@ -16646,6 +17272,13 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Russet Potato",
+        "Whole Milk",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Water."
       ]
     },
     "Mashed Sweet Potatoes": {
@@ -16738,6 +17371,12 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Fresh Sweet Potatoes",
+        "Light Brown Sugar",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Ground Cinnamon (Cinnamon)."
       ]
     },
     "Meatball": {
@@ -16842,6 +17481,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "1 Oz Beef & Pork Italian Style Meatball."
       ]
     },
     "Meatballs TVP Vegan GF": {
@@ -16934,6 +17576,20 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Textured Vegetable Protein TVP",
+        "Gluten Free Vegetarian Soup Base (Vegetables (Celery, Carrots, Onions), Salt, Sugar, Dehydrated Potato (Potatoes, Mono and Diglycerides, Sodium Acid Pyrophosphate, Citric Acid), Dextrose, Seasoning (Hydrolyzed Corn Protein, Yeast Extract), Flavoring, Disodium Inosinate, Disodium Guanylate, Beet Powder.)",
+        "Tamari Soy Sauce (Water, Soybeans, Salt, Sugar.)",
+        "Gluten Free Panko Bread Crumbs (Rice Flour, Pea Protein, Dextrose)",
+        "Yeast Nutritional Bulk",
+        "Garlic Powder",
+        "Onion Powder",
+        "Italian Seasoning (Spices)",
+        "Porcini Mushroom Powder",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Meatloaf": {
@@ -17135,6 +17791,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Removed: SAUSAGE PORK LINK A/C CKD MILD."
       ]
     },
     "Mild Shredded Cheddar Cheese": {
@@ -17223,6 +17882,11 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Cheddar Cheese (Pasteurized Milk, Cheese Cultures, Salt, Enzymes, Annatto Color)",
+        "Powdered Cellulose To Prevent Caking",
+        "Natamycin To Protect Flavor."
       ]
     },
     "Mixed Vegetables": {
@@ -17232,18 +17896,18 @@
       "nutrients": [
         [
           "Calories",
-          "70 cal",
+          "60 cal",
           "3%"
         ],
         [
           "Total Fat",
-          "1.0 g",
-          "1%"
+          "0 g",
+          "0%"
         ],
         [
           "Saturated Fat",
           "0 g",
-          "2%"
+          "0%"
         ],
         [
           "Trans Fat",
@@ -17257,8 +17921,8 @@
         ],
         [
           "Sodium",
-          "180 mg",
-          "8%"
+          "30 mg",
+          "1%"
         ],
         [
           "Carbs",
@@ -17297,7 +17961,7 @@
         ],
         [
           "Potassium",
-          "150 mg",
+          "149 mg",
           "4%"
         ],
         [
@@ -17312,13 +17976,12 @@
           "Vegetarian"
         ],
         [
-          "11",
-          "Milk"
-        ],
-        [
-          "31",
-          "Soy"
+          "52",
+          "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Vegetable Mix Frozen."
       ]
     },
     "Mongolian Beef Stir Fry": {
@@ -17698,6 +18361,14 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Chili con Carne (Ground Beef 81/19 (Halal Ground Beef), Canned Diced Tomatoes (Tomatoes, Tomato Juice, less than 2% of: Salt, Citric Acid, Calcium Chloride.), Tomato Paste (Tomato Paste, less than 2% of: Spices, Natural Flavors, Citric Acid.), Fresh Yellow Onion, Cumin (Cumin), Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic), Granulated Garlic, Ground Paprika (Sweet Paprika), Onion Powder, Ground Black Pepper, Water)",
+        "Chip Tortilla Round Crispy Tostitos (Corn, Vegetable Oil (Corn, Canola, and/or Sunflower Oil), Salt)",
+        "Sauce Nacho Cheese (Water, Modified Corn Starch, Vegetable Oil (Contains One Or More Of Canola Oil, Soybean Oil, Sunflower Oil), Maltodextrin, Whey, Salt, Cheddar Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes, Annatto), Contains 1% Or Less Of Cornstarch, Vinegar, Cream, Sodium Phosphate, Monosodium Glutamate, Natural Flavor, Yeast Extract, Milkfat, MonoAnd Diglycerides, Sodium Stearoyl Lactylate, Lactic Acid, Citric Acid, Xanthan Gum, Acetic Acid, Yellow 6, Yellow 5)",
+        "Salsa (Tomato Puree (water, tomato paste), Tomatoes (tomatoes, tomato juice), Jalapeno Peppers, Onion, Dehydrated Onion, Contains less than 2% of: Distilled Vinegar, Salt, Dehydrated Garlic, Natural Flavor)",
+        "Sour Cream (Cultured Cream, Enzyme)",
+        "Peppers Jalapeno Sliced."
       ]
     },
     "Nacho Cheese Sauce": {
@@ -17790,6 +18461,9 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Sauce Nacho Cheese (Water, Modified Corn Starch, Vegetable Oil (Contains One Or More Of Canola Oil, Soybean Oil, Sunflower Oil), Maltodextrin, Whey, Salt, Cheddar Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes, Annatto), Contains 1% Or Less Of Cornstarch, Vinegar, Cream, Sodium Phosphate, Monosodium Glutamate, Natural Flavor, Yeast Extract, Milkfat, MonoAnd Diglycerides, Sodium Stearoyl Lactylate, Lactic Acid, Citric Acid, Xanthan Gum, Acetic Acid, Yellow 6, Yellow 5)."
       ]
     },
     "Noodles Ramen Vegetarian Miso": {
@@ -17883,6 +18557,9 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Noodles Ramen Vegetarian Miso."
       ]
     },
     "Oatmeal": {
@@ -17892,18 +18569,18 @@
       "nutrients": [
         [
           "Calories",
-          "310 cal",
-          "15%"
+          "150 cal",
+          "7%"
         ],
         [
           "Total Fat",
-          "6.0 g",
-          "8%"
+          "3.0 g",
+          "4%"
         ],
         [
           "Saturated Fat",
-          "1.0 g",
-          "5%"
+          "0.5 g",
+          "3%"
         ],
         [
           "Trans Fat",
@@ -17922,17 +18599,17 @@
         ],
         [
           "Carbs",
-          "55 g",
-          "18%"
+          "27 g",
+          "9%"
         ],
         [
           "Fiber",
-          "8 g",
-          "29%"
+          "4 g",
+          "14%"
         ],
         [
           "Sugars",
-          "2 g",
+          "1 g",
           "-"
         ],
         [
@@ -17942,23 +18619,23 @@
         ],
         [
           "Protein",
-          "10 g",
+          "5 g",
           "-"
         ],
         [
           "Calcium",
-          "41 mg",
-          "4%"
+          "20 mg",
+          "2%"
         ],
         [
           "Iron",
-          "3 mg",
-          "15%"
+          "2 mg",
+          "8%"
         ],
         [
           "Potassium",
-          "306 mg",
-          "6%"
+          "149 mg",
+          "4%"
         ],
         [
           "Vitamin D",
@@ -17976,13 +18653,13 @@
           "Vegan"
         ],
         [
-          "12",
-          "Gluten"
-        ],
-        [
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Quick Cooking Oats (Whole Grain Rolled Oats)",
+        "Water."
       ]
     },
     "Oven Roasted Cauliflower with Turmeric": {
@@ -18176,11 +18853,20 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Size A Red Potatoes",
+        "Water",
+        "Fresh Garlic",
+        "Extra Virgin Olive Oil (Refined Olive Oil, Extra Virgin Olive Oil)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Chopped Parsley (Fresh Parsley)",
+        "Coarse Ground Black Pepper."
       ]
     },
     "Oven Roasted Red Potatoes": {
       "name": "Oven Roasted Red Potatoes",
-      "section": "Classic Kitchen",
+      "section": "Global Fare",
       "portion": "1/2 Cup per portion",
       "nutrients": [
         [
@@ -18272,6 +18958,14 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Size A Red Potatoes",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Ground Black Pepper",
+        "Ground Paprika (Sweet Paprika)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Dried Parsley."
       ]
     },
     "Oven Roasted Turkey Breast": {
@@ -18468,6 +19162,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Sweet Cream Pancake Mix (Enriched Bleached Flour (Wheat Flour, Niacin, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid, Malted Barley Flour, Enzymes, Ascorbic Acid), Sugar, Soybean Oil, Soy Flour, Baking Soda, Dextrose. Less Than 2% Of: Nonfat Milk, Buttermilk, Sodium Aluminum Phosphate, Monocalcium Phosphate, Salt, Natural And Artificial Flavors (Contains Milk Derivatives), Yellow 5, Yellow 5 Lake, Yellow 6, Yellow 6 Lake)",
+        "Water."
       ]
     },
     "Parmesan Polenta": {
@@ -18560,6 +19258,14 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Water",
+        "Cornmeal Yellow (Degerminated Yellow Corn Meal, Niacin, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid)",
+        "Grated Parmesan Cheese (Pasteurized Part-Skim Milk, Cheese Culture, Salt And Enzymes (Powdered Cellulose Added To Prevent Caking))",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Dried Parsley."
       ]
     },
     "Parslied Noodles": {
@@ -18668,6 +19374,14 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Noodles Egg Wide 1/2\"",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Dried Parsley",
+        "Water."
       ]
     },
     "Peas & Carrots": {
@@ -18678,17 +19392,17 @@
         [
           "Calories",
           "70 cal",
-          "3%"
+          "4%"
         ],
         [
           "Total Fat",
-          "3.0 g",
-          "4%"
+          "2.5 g",
+          "3%"
         ],
         [
           "Saturated Fat",
           "1.0 g",
-          "6%"
+          "4%"
         ],
         [
           "Trans Fat",
@@ -18702,22 +19416,22 @@
         ],
         [
           "Sodium",
-          "90 mg",
+          "95 mg",
           "4%"
         ],
         [
           "Carbs",
-          "9 g",
-          "3%"
+          "12 g",
+          "4%"
         ],
         [
           "Fiber",
-          "3 g",
-          "10%"
+          "4 g",
+          "13%"
         ],
         [
           "Sugars",
-          "4 g",
+          "5 g",
           "-"
         ],
         [
@@ -18727,22 +19441,22 @@
         ],
         [
           "Protein",
-          "3 g",
+          "4 g",
           "-"
         ],
         [
           "Calcium",
-          "21 mg",
+          "26 mg",
           "2%"
         ],
         [
           "Iron",
           "1 mg",
-          "4%"
+          "6%"
         ],
         [
           "Potassium",
-          "142 mg",
+          "181 mg",
           "4%"
         ],
         [
@@ -18753,6 +19467,10 @@
       ],
       "labels": [
         [
+          "50",
+          "Vegetarian"
+        ],
+        [
           "11",
           "Milk"
         ],
@@ -18760,6 +19478,10 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Peas & Carrots Frozen",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)."
       ]
     },
     "Peas & Mushrooms": {
@@ -18856,6 +19578,14 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Frozen Green Peas",
+        "Sliced Mushrooms",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground White Pepper."
       ]
     },
     "Peas and Carrots": {
@@ -18952,6 +19682,10 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Peas & Carrots Frozen",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)."
       ]
     },
     "Pinto Beans w/Pizzazz": {
@@ -19044,6 +19778,9 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Beans Pinto Canned Low Sodium (Prepared Pinto Beans, Water, Salt, Calcium Chloride (Firming agent), Disodium EDTA (to promote color retention), Salsa (Tomato Puree (water, tomato paste), Tomatoes (tomatoes, tomato juice), Jalapeno Peppers, Onion, Dehydrated Onion, Contains less than 2% of: Distilled Vinegar, Salt, Dehydrated Garlic, Natural Flavor), Yellow Onions, Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey), Ground Black Pepper, Garlic Powder, Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)."
       ]
     },
     "Plant-Based Chik'n Tenders": {
@@ -19236,6 +19973,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Pork Bacon (Cured With: Water, Salt, Sugar, Sodium Phosphates, Sodium Erythorbate, Sodium Nitrite)."
       ]
     },
     "Pork Belly": {
@@ -19324,6 +20064,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Pork Belly Skinless Fz."
       ]
     },
     "Pork With Orange & Ginger": {
@@ -19928,6 +20671,10 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Ramen Noodles (Wheat Flour Blend (Enriched Unbleached Wheat Flour (Wheat Flour, Niacin, Reduced Iron, Thiamine Mononitrate, Riboflavin, Folic Acid), Wheat Flour), Water, Wheat Gluten, Salt, Kansui (Sodium Carbonate, Potassium Carbonate), Dried Whole Eggs, Propylene Glycol, Riboflavin, Cornstarch)",
+        "Water."
       ]
     },
     "Red Beans & Rice": {
@@ -20011,7 +20758,21 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Vegetable Stock (Water, Gluten Free Vegetarian Soup Base (Vegetables (Celery, Carrots, Onions), Salt, Sugar, Dehydrated Potato (Potatoes, Mono and Diglycerides, Sodium Acid Pyrophosphate, Citric Acid), Dextrose, Seasoning (Hydrolyzed Corn Protein, Yeast Extract), Flavoring, Disodium Inosinate, Disodium Guanylate, Beet Powder.))",
+        "Canned Crushed Tomatoes (Vine-Ripened Unpeeled Tomatoes , Tomato Puree, less than 2% of: Salt, Citric Acid)",
+        "Kidney Beans Cnd Low Sodium (Prepared Kidney Beans, Water, Sugar, Dextrose, Salt, Calcium Chloride, and Disodium EDTA)",
+        "Perfect Parboiled Rice",
+        "Fresh Yellow Onion",
+        "Fresh Green Bell Pepper",
+        "Sugar",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Ground White Pepper",
+        "Celery Seed (Celery Seed)."
+      ]
     },
     "Red Onions": {
       "name": "Red Onions",
@@ -20107,6 +20868,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Red Onion."
       ]
     },
     "Red Peppers": {
@@ -20203,6 +20967,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Red Bell Pepper(s)."
       ]
     },
     "Red Quinoa & Garbanzo Beans": {
@@ -20303,7 +21070,7 @@
     },
     "Red Skin Mashed Potatoes": {
       "name": "Red Skin Mashed Potatoes",
-      "section": "Classic Kitchen",
+      "section": "Global Fare",
       "portion": "per portion",
       "nutrients": [
         [
@@ -20400,6 +21167,12 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Size A Red Potatoes",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Skim Milk Gallon (Fat Free Milk, Vitamin A Palmitate And Vitamin D3.)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)."
       ]
     },
     "Refried Beans": {
@@ -20488,6 +21261,10 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Beans Refried Vegetarian Canned (Cooked Beans, Water, Less than 2% of: Canola Oil, Salt, Distilled Vinegar, Potassium Salt, Sea Salt, Chili Pepper, Onion Powder, Spices, Natural Flavor, Garlic Powder)",
+        "Water."
       ]
     },
     "Rice Brown Spanish": {
@@ -20580,6 +21357,20 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Rice Brown Seasoned Reg (Brown Rice Parboiled Whole Grain, Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey), Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate), Water)",
+        "Canned Diced Tomatoes (Tomatoes, Tomato Juice, Less Than 2% Of: Salt, Calcium Chloride, Citric Acid)",
+        "Peppers Jalapeno Sliced",
+        "Chicken Broth (Water, Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid))",
+        "Tomato Sauce (Tomato Puree (Water, Tomato Paste), Water, Less than 2% of: Salt, Onion Powder, Garlic Powder, Red Pepper, Citric Acid)",
+        "Fresh Colossal Yellow Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Fresh Garlic",
+        "Cumin (Cumin)",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Ground Black Pepper."
       ]
     },
     "Rice Pilaf": {
@@ -20772,6 +21563,11 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Frozen Brussel Sprouts",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)."
       ]
     },
     "Roasted Buffalo Cauliflower": {
@@ -20872,6 +21668,12 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Fresh Cauliflower",
+        "cut into 1\" florets",
+        "Buffalo Ranch Dressing (Texas Pete Mild Buffalo Sauce, Dressing Ranch Buttermilk (Soybean Oil, Water, Buttermilk, Distilled Vinegar, Salt, Egg Yolk, Sugar, Whey Protein Concentrate, Garlic Juice, Monosodium Glutamate, Xanthan Gum, Natural Flavor, Onion*, Potassium Sorbate And Sodium Benzoate Added As Preservatives, Polysorbate 60, Garlic*, Spice, Phosphoric Acid, Lactic Acid, Calcium Disodium Edta Added To Protect Flavor. *Dehydrated))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)."
       ]
     },
     "Roasted Cauliflower": {
@@ -20968,6 +21770,12 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Cauliflower Floret Fresh",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Dried Parsley."
       ]
     },
     "Roasted Chickpeas": {
@@ -21152,6 +21960,15 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Whole Kernel Corn",
+        "Fresh Yellow Onion",
+        "Water",
+        "Fresh Green Bell Pepper",
+        "Fresh Red Bell Pepper(s)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Cumin (Cumin)."
       ]
     },
     "Roasted Pork Loin": {
@@ -21332,6 +22149,13 @@
           "50",
           "Vegetarian"
         ]
+      ],
+      "ingredients": [
+        "Russet Potato",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Paprika (Sweet Paprika)",
+        "Ground Black Pepper."
       ]
     },
     "Roasted Red Pepper Hummus": {
@@ -21424,6 +22248,18 @@
           "20",
           "Sesame Seeds"
         ]
+      ],
+      "ingredients": [
+        "Cooked Chickpeas (Water, Chickpeas)",
+        "Water",
+        "Tahini (Ground Sesame)",
+        "Soybean Oil",
+        "Red Bell Pepper",
+        "Garlic",
+        "Salt",
+        "Citric Acid",
+        "Potassium Sorbate To Maintain Freshness",
+        "Natural Flavors."
       ]
     },
     "Roasted Tomatoes & Zucchini": {
@@ -21711,6 +22547,11 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "2 Oz English Muffins (Enriched Wheat Flour [Flour, Malted Barley Flour, Reduced Iron, Niacin, Thiamin Mononitrate (Vitamin B1), Riboflavin (Vitamin B2), Folic Acid], Water, Farina, Yeast, Salt, Sugar, Calcium Propionate And Sorbic Acid (To Preserve Freshness), Vegetable Oil (Soybean), Wheat Gluten, Grain Vinegar, Soy Lecithin, Soy, Whey)",
+        "Egg Patty (Whole Eggs, Whey, Nonfat Milk, Vegetable Oil (Canola And/Or Soybean Oil), Contains 2% Or Less Of The Following: Salt, Xanthan Gum, Citric Acid, White Pepper, Natural Butter Flavor)",
+        "White American Cheese (American Cheese (Milk, Cheese Culture, Salt, Enzymes), Water, Cream, Potassium Citrate, Sodium Citrate, Sorbic Acid As A Preservative, Color Added, Sunflower Lecithin (Release Agent))."
       ]
     },
     "Sauerkraut": {
@@ -21882,6 +22723,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Pork Sausage Patty Ckd Mild (Pork, Water, Contains 2% Or Less: Salt, Dextrose, Spices, Sugar, Natural Flavor)."
       ]
     },
     "Sausage Patty 2 Oz": {
@@ -21970,6 +22814,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "2 Oz Raw Pork Sausage Patty-No MSG (Pork, Water, Contains 2% or less of: Salt, Dextrose, Spices, BHT, Citric Acid)."
       ]
     },
     "Saute Breaded Pork Chops": {
@@ -22082,6 +22929,21 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Pork Loins-5oz (Boneless Center Cut Pork Loin Contains Up to 12% Added Solution of Water, Potassium Lactate, Sodium Phosphates, Salt, Sodium Diacetate)",
+        "Egg Extra Large",
+        "Butter (Pasteurized Cream, Natural Flavorings)",
+        "Bread Crumbs (Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Reduced Iron, Thiamin Mononitrate [Vitamin B1], Riboflavin [Vitamin B2], Folic Acid), Water, High Fructose Corn Syrup, Yeast, Salt, Vegetable Oil (Soybean, Cottonseed And/Or Canola), Sugar, May Contain 2% Or Less Of The Following: Wheat Gluten, Dextrose, Soy Flour, Whey, Calcium Propionate (Preservative), Sodium Stearoyl Lactylate (Dough Conditioner), Mono- And Diglycerides, Soy Lecithin, Molasses, Honey, Whole Wheat Flour, Corn Flour, Cornmeal, Citric Acid, Grain Vinegar, Wheat Starch, Corn Starch, Potato Flour, Rice Flour, Wheat Bran, Oat Fiber, Calcium Sulfate, Datem, Potassium Iodate, Guar Gum, Calcium Phosphate, Enrichment (Vitamin E Acetate, Vitamin A Palmitate, Vitamin D3), Lactic Acid, Ascorbic Acid (Dough Conditioner), Spice & Coloring, Natural And Artificial Flavor, Sesame Seeds)",
+        "Cheese Parmesan (Pasteurized Part-Skim Milk, Cheese Culture, Salt And Enzymes (Powdered Cellulose Added To Prevent Caking))",
+        "Water",
+        "Flour (Bleached Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Fresh Cilantro",
+        "Serrano Peppers",
+        "Lime Juice",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Sauteed Broccolini": {
@@ -22266,6 +23128,10 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Mushrooms Button",
+        "Oil Canola."
       ]
     },
     "Sauteed Green Cabbage & Shallots": {
@@ -22362,6 +23228,13 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Green Cabbage",
+        "Fresh Shallots",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper."
       ]
     },
     "Sauteed Mushrooms": {
@@ -22450,6 +23323,15 @@
           "50",
           "Vegetarian"
         ]
+      ],
+      "ingredients": [
+        "Fresh Whole Mushrooms",
+        "Red Cooking Wine (Wine, Water, Neutral Spirits, Salt, Tartaric Acid, Citric Acid, Potassium Sorbate (Preservative), Potassium Metabisulfite (Preservative), Caramel Color.)",
+        "Onions",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Sauteed Peppers & Onions": {
@@ -22542,6 +23424,13 @@
           "52",
           "Vegan"
         ]
+      ],
+      "ingredients": [
+        "Fresh Yellow Onion",
+        "Fresh Green Bell Pepper",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper."
       ]
     },
     "Sauteed Squash & Zucchini": {
@@ -22638,6 +23527,15 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Yellow Squash (Squash)",
+        "Fresh Zucchini Squash",
+        "Fresh Yellow Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Ground Black Pepper."
       ]
     },
     "Sauteed Zucchini": {
@@ -22734,6 +23632,13 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Zucchini Squash",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
       ]
     },
     "Sauteed Zucchini and Squash": {
@@ -22817,7 +23722,16 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Fresh Yellow Squash",
+        "Fresh Zucchini Squash",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Yellow Onion",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Ground Black Pepper."
+      ]
     },
     "Sautéed Corn and Onions": {
       "name": "Sautéed Corn and Onions",
@@ -23009,6 +23923,14 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Trimmed Green Beans (//)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Granulated Garlic",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Granulated Onion",
+        "Ground Black Pepper."
       ]
     },
     "Sautéed Garlic Kale": {
@@ -23301,6 +24223,10 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Whole Liquid Eggs",
+        "Ground Black Pepper."
       ]
     },
     "Scrambled Eggs with Cheese": {
@@ -23393,11 +24319,15 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Fresh Liquid Scrambled Eggs (Whole Eggs, Whey, Skim Milk, Citric Acid, .12% water added as carrier for citric acid, Xanthan Gum (Citric Acid added to Preserve Color))",
+        "Shredded Mild Cheddar Cheese (Cheddar Cheese (Pasteurized Milk, Cheese Cultures, Salt, Enzymes, Annatto Color), Powdered Cellulose To Prevent Caking, Natamycin To Protect Flavor)."
       ]
     },
     "Seasoned Corn on the Cob": {
       "name": "Seasoned Corn on the Cob",
-      "section": "Global Fare",
+      "section": "Classic Kitchen",
       "portion": "Each per portion",
       "nutrients": [
         [
@@ -23489,11 +24419,16 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "3 Inch Corn on the Cob",
+        "Original Blend Mrs Dash Seasoning (Onion, Spices (black pepper, parsley, celery seed, basil, bay, marjoram, oregano, savory, thyme, cayenne pepper, coriander, cumin, mustard rosemary), Garlic, Carrot, Orange Peel, Tomato, Lemon Juice Powder, Citric Acid, Oil of Lemon)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)."
       ]
     },
     "Seasoned French Fries": {
       "name": "Seasoned French Fries",
-      "section": "Global Fare",
+      "section": "Classic Kitchen",
       "portion": "3 Oz per portion",
       "nutrients": [
         [
@@ -23585,6 +24520,11 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "French Fries (Potatoes, Vegetable Oil (Contains One Or More Of The Following Oils: Canola, Soybean, Cottonseed, Sunflower, Corn). Contains 2% or less of Dextrose, Sodium Acid Pyrophosphate Added To Maintain Color)",
+        "ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added)",
+        "Seasoned Salt (Salt, Sugar, Spices (Including Paprika and Turmeric), Onion, Cornstarch, Garlic, Tricalcium Phosphate (Prevents Caking), Natural Flavor, Paprika Oleoresin (for Color))."
       ]
     },
     "Seasoned Ground Beef": {
@@ -23945,6 +24885,13 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Perfect Parboiled Rice",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper",
+        "Water."
       ]
     },
     "Shredded Carrots": {
@@ -24041,6 +24988,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Matchstick Fresh Carrots."
       ]
     },
     "Shredded Mozzarella Cheese": {
@@ -24129,6 +25079,13 @@
           "11",
           "Milk"
         ]
+      ],
+      "ingredients": [
+        "Pasteurized Milk",
+        "Cheese Culture",
+        "Salt",
+        "Enzymes. Potato Starch",
+        "Powdered Cellulose Added To Prevent Caking."
       ]
     },
     "Shredded Napa Cabbage": {
@@ -24225,6 +25182,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Napa Cabbage."
       ]
     },
     "Sliced Mushrooms": {
@@ -24326,6 +25286,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Mushrooms white raw."
       ]
     },
     "Sliced Smoked Ham": {
@@ -24414,6 +25377,9 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Removed: Ham sliced smoked reduced sodium."
       ]
     },
     "Smothered Chicken": {
@@ -24698,6 +25664,12 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "81/19 Fine Ground Beef (Beef)",
+        "Tortilla Flour 6\" w/ Soy (Enriched Unbleached Flour (wheat flour, niacin, reduced iron, thiamine mononitrate, riboflavin, folic acid), Water, Vegetable Shortening (containes one or more of the following: palm oil and/or corn oil), Contains 2% or less of: Salt, Aluminum Free Leavening (sodium acid pyrophosphate, sodium bicarbonate, corn starch, monocalcium phosphate), Wheat Protein, Preservatives (calcium propionate, sorbic acid), Fumaric Acid, Gum Blend, Dough Conditioner (lecithin, mono- and diglycerides, sodium metabisulfate))",
+        "Seasoning Taco No MSG Gluten Free (Dextrose, Salt, Corn Flour, Chili Pepper, Cumin, Onion Powder, Garlic Powder, Oregano, Citric Acid, Silicon Dioxide (as anticaking agent), Extractives of Paprika)",
+        "Tap Water."
       ]
     },
     "Steamed Green Beans and Carrots": {
@@ -24873,7 +25845,12 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Russet Potato",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
+      ]
     },
     "Stewed Chickpea": {
       "name": "Stewed Chickpea",
@@ -25081,6 +26058,14 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Fresh Zucchini Squash",
+        "Fresh Yellow Squash (Squash)",
+        "Fresh Carrots",
+        "Teriyaki Sauce (Water, Soy Sauce (Water, Soybeans, Wheat, Salt), Sugar, Sherry Wine, Molasses, Modified Cornstarch, 2% Or Less Of Soybean Oil, Sesame Oil, Dried Onions, Citric Acid, Salt, Natural Flavors, Sulfiting Agents)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Garlic."
       ]
     },
     "Stuffed Pepper": {
@@ -25177,6 +26162,19 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Brown Rice Parboiled Whole Grain",
+        "Marinara Sauce Canned (Tomato Puree (Water, Tomato Paste), Tomatoes, Onions, Less than 2% of: Brown Sugar, Extra Virgin Olive Oil, Salt, Calcium Chloride, Dried Basil, Garlic Powder, Dried Oregano, Onion Powder, Natural Flavor, Black Pepper, Dried Parsley, Ground Fennel, Ground Savory, Ground Thyme, Citric Acid*. *Naturally Derived)",
+        "Water",
+        "Fresh Green Bell Pepper",
+        "Tomato Juice (Water, Concentrated Tomato Juice, Salt and Ascorbic Acid (Vitamin C))",
+        "Sliced Mushrooms",
+        "Fresh Yellow Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground White Pepper",
+        "Poultry Seasoning (Thyme, Sage, Marjoram, Rosemary, Black Pepper, And Nutmeg)."
       ]
     },
     "Stuffing Mix": {
@@ -25273,6 +26271,30 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Bread Crumbs (Enriched Flour (Wheat Flour, Niacin, Iron, Thiamine Mononitrate, Riboflavin, Folic Acid), High Fructose Corn Syrup, Contains 2% or Less of each of the following: Partially Hydrogenated Vegetable Oil (Soybean and/or Cottonseed Oil), Salt, Color (Caramel), Natural Flavor, Yeast, Preservative (Calcium Propionate), SOy Lecithin, Soy Flour)",
+        "Soybean Oil",
+        "Hydrolyzed Soy and Corn and Wheat Protein",
+        "Slat",
+        "Dehydrated Celery",
+        "Maltodextrin",
+        "Sugar",
+        "Spice",
+        "Dehydrated Onion",
+        "Monosodium Glutamate",
+        "Corn Starch",
+        "Dehydrated Chicken",
+        "Dehydrated Garlic",
+        "Soy Flour",
+        "Color (Turmeric Extract)",
+        "Chicken Fat",
+        "Disodium Inosinate",
+        "Disodium Guanylate",
+        "Chicken Broth",
+        "Modified Corn Starch",
+        "Natural Flavor",
+        "Gelatin."
       ]
     },
     "Sugar Snap Peas with Red Peppers": {
@@ -25465,6 +26487,19 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "10\" Fettuccine Noodles (Semolina (Wheat), Durum Wheat Flour, Vitamin B3 (Niacin), Iron (Ferrous Sulfate), Vitamin B1 (Thiamine Mononitrate), Vitamin B2 (Riboflavin), Folic Acid)",
+        "Evaporated Milk (Milk, Dipotassium Phosphate, Carrageenan, Vitamin D3)",
+        "Cottage Cheese Tub (Cultured Pasteurized Skim Milk, Milk, Cream, Salt, Grade A Whey, Gradea Lactose, Guar Gum, Carrageenan, Locust Bean Gum, Citric Acid, Lactic Acid, Phosphoric Acid,Natural Flavoring, Cultured Grade A Skim Milk, Vitamin D3, Enzymes)",
+        "Grated Parmesan Cheese (Pasteurized Part-Skim Milk, Cheese Culture, Salt And Enzymes (Powdered Cellulose Added To Prevent Caking))",
+        "Fresh Basil",
+        "Sundried Tomatoes (California Sun Dried Tomatoes, Canola Oil, Extra Virgin Olive Oil, Garlic Salt, Citric Acid, Spices, Dehydrated Garlic & Sulfur Dioxide Used In The Drying Process)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper",
+        "Crushed Red Pepper."
       ]
     },
     "Swedish Meatballs": {
@@ -25569,6 +26604,11 @@
           "997",
           "Pork"
         ]
+      ],
+      "ingredients": [
+        "Italian Style Beef/pork Meatball .5 Oz (Pork, Beef, Water, Seasoning [bread crumbs(wheat flour, salt, yeast), parmesan/romano cheese (pasteurized milk, cheese cultures, salt, enyzmes), salt, dried onion, dried celery, malt extract, garlic powder, spices, rice flour], Textured Soy Protein Concentrate [soy protein concentrate, caramel color, zinc oxide, niacinamide, ferrous sulfate, copper gluconate, vitamin A palmitate, calcium pantothenate, thiamine mononitrate, pyridoxine hydrochloride, riboflavin, and cyanocobalarnin], Soy Protein Concentrate, and Tomato Paste.)",
+        "Milk 1% Gal",
+        "Healthy Request Cream of Mushroom."
       ]
     },
     "Sweet & Sour Chicken Wings": {
@@ -25933,6 +26973,10 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Cut Sweet Potato Waffle Fries (Sweet Potatoes, Vegetable Oil (Contains One Or More Of The Following Oils: Canola, Soybean, Cottonseed, Sunflower, Corn), Corn Starch - Modified, Potato Starch - Modified. Contains 2% or less of Corn Fiber, Dextrin, Extractive of Paprika (color), Extractive of Turmeric (color), Leavening (Sodium Acid Pyrophosphate, Sodium Bicarbonate), Molasses Powder (Refiners Syrup, Molasses), Pea Fiber, Rice Flour, Salt, Sodium Acid Pyrophosphate Added To Maintain Color, Sugar, Xanthan Gum)",
+        "ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added)."
       ]
     },
     "Swiss Burger on Pretzel Bun": {
@@ -26033,6 +27077,11 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Vegan Pretzel Burger Bun (Enriched Wheat Flour (wheat flour, malted barley flour, niacin, reduced iron, thiamin mononitrate, riboflavin, folic acid), Water, Canola Oil and/or Sunflower Oil, Sugar, Contains less than 2% of the following: Yeast, Salt, Malted Barley Flour, Ascorbic Acid (dough conditioner), Enzymes)",
+        "80/20 3.2 Oz Ground Beef Patty (Beef)",
+        "Yellow American Cheese Slice 160 Ct (Milk, Cream, Water, Sodium Citrate, Salt, Cheese Culture, Sorbic Acid (preservative), Citric Acid, Enzymes, Soy Lecithin, Apo Carotenal and Beta Carotene (color))."
       ]
     },
     "Taco Meat": {
@@ -26116,7 +27165,17 @@
           "0%"
         ]
       ],
-      "labels": []
+      "labels": [],
+      "ingredients": [
+        "Ground Beef 81/19 (Beef)",
+        "Canned Crushed Tomatoes (Vine-Ripened Unpeeled Tomatoes , Tomato Puree, less than 2% of: Salt, Citric Acid)",
+        "Fresh Yellow Onion",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper",
+        "Garlic Powder",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Cumin (Cumin)."
+      ]
     },
     "Tater Tots": {
       "name": "Tater Tots",
@@ -26208,6 +27267,9 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Potato Tater Tots Frozen Ore Ida (Potatoes, Vegetable Oil (Contains One Or More Of The Following Oils: Canola, Soybean, Cottonseed, Sunflower, Corn). Contains 2% Or Less Of Dextrose, Natural Flavor, Salt, Sodium Acid Pyrophosphate Added To Maintain Natural Color)."
       ]
     },
     "Texas Grilled Cheese Sandwich": {
@@ -26412,6 +27474,9 @@
           "1010",
           "BeWell"
         ]
+      ],
+      "ingredients": [
+        "Medium Pecan Pieces."
       ]
     },
     "Tofu Extra Firm 4 Oz Square": {
@@ -26616,6 +27681,15 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Asian Vegetable Blend (Broccoli Florets Fresh, Carrot Baby Cut, Fresh Sugar Snap Peas, Fresh Yellow Onion, Fresh Green Bell Pepper, Fresh Red Bell Pepper(s), Sliced Mushrooms)",
+        "Tempura Tofu (Tempura Batter (Water, All Purpose Flour (Bleached Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Cornstarch (Corn Starch), Sugar, Kosher Salt (Salt, Yellow Prussiate of Soda), Baking Powder), Extra Firm Tofu, Cornstarch (Corn Starch), Oil for frying (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added))",
+        "Creamy Garlic Sauce (Sauce Soy Gallon Gluten Free (Water, Salt, Hydrolyzed Soy Protein, Corn Syrup, Caramel Color, Potassium Sorbate (Preservative)), Seasoned Rice Vinegar, Sugar, Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives)), Water, Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil), Cooking Sherry (Sherry Wine, Salt, Malic Acid, Caramel Color, Potassium Metabisulfite (Preservative)), Sweet Chili Sauce (Water, Sugar, Red Wine Vinegar, Red Bell Peppers (Red Bell Peppers, Vinegar, Salt, Potassium Sorbate And Sodium Benzoate [Preservatives], Calcium Chloride), Jalapeno Peppers (Jalapeno Peppers, Water, Salt, Vinegar, Calcium Chloride, Potassium Sorbate [Preservative], Capsicum Oleoresin), Modified Cornstarch, 2% Or Less Of Spices, Garlic, Xanthan Gum, Salt), Cornstarch (Corn Starch), Sesame Oil)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Chopped Green Onions (Green Onion)",
+        "Herb Ginger Root Fresh Minced (Fresh Ginger Root)."
       ]
     },
     "Tortilla Chips": {
@@ -26704,6 +27778,9 @@
           "50",
           "Vegetarian"
         ]
+      ],
+      "ingredients": [
+        "Chip Tortilla Round Crispy Tostitos (Corn, Vegetable Oil (Corn, Canola, and/or Sunflower Oil), Salt)."
       ]
     },
     "Vegan Chorizo": {
@@ -26800,6 +27877,10 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Vegan Chorizo Sausage (Water, Soy Flour, Corn Oil, Onions, Paprika. Contains 2% Or Less Of Garlic (Garlic, Water), Salt, Soy Protein Isolate, Spices, Citric Acid, Cooked Onion And Carrot Juice Concentrate, Garlic Powder, Vinegar Solids, Onion Powder, Sugar, Paprika Extract Color, Natural Flavor, Faba Bean Protein, Pea Protein)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)."
       ]
     },
     "Vegetable & Pork Potsticker": {
@@ -27104,6 +28185,19 @@
           "31",
           "Soy"
         ]
+      ],
+      "ingredients": [
+        "Beans Kidney LS (Kidney Beans Cnd Low Sodium (Prepared Kidney Beans, Water, Sugar, Dextrose, Salt, Calcium Chloride, and Disodium EDTA), Sugar, Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic), Cumin (Cumin), Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate), Ground Black Pepper, Water)",
+        "Canned Diced Tomatoes (Tomatoes, Tomato Juice, Less Than 2% Of: Salt, Calcium Chloride, Citric Acid)",
+        "Tomato Juice (Water, Concentrated Tomato Juice, Salt and Ascorbic Acid (Vitamin C))",
+        "Fresh Yellow Onion",
+        "Canned Diced Green Chili Peppers (Green Chile Peppers, Water, Salt, and Citric Acid)",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Granulated Garlic",
+        "Cumin (Cumin)",
+        "Dried Oregano Leaves (Oregano)",
+        "Bay Leaf."
       ]
     },
     "Vegetarian Hamburger Steak": {
@@ -27208,6 +28302,12 @@
           "12",
           "Gluten"
         ]
+      ],
+      "ingredients": [
+        "Gardenburger Veggie Burger Patty (Cooked Brown Rice (Long Grain Brown Rice, Water), Water, Mushrooms, Onions, Rolled Oats, Mozzarella Cheese (Pasteurized Part-Skim Milk, Cheese Cultures, Salt, Annatto For Color, Enzymes), Hydrated Bulgur Wheat (Water, Bulgur Wheat), Cheddar Cheese (Pasteurized Milk, Salt, Enzymes, Cultures, Annatto), Soy Protein Concentrate, Contains Two Percent Or Less Of Salt, Parsley, Modified Vegetable Gum, Wheat Gluten, Garlic Powder, Yeast Extract, Autolyzed Yeast Extract, Spices, Citric Acid, Malted Barley, Natural Flavors, Annatto Color, Whey, Maltodextrin, Malted Barley Flour, Dehydrated Onion, Dehydrated Mushrooms, Guar Gum, Turmeric Color)",
+        "Water",
+        "Fresh Yellow Onion",
+        "Instant Brown Gravy Mix (Modified Cornstarch, Maltodextrin, Wheat Flour, Salt, Soybean Oil, Beef Fat (Beef Fat, Tocopherol, Citric Acid), Dried Malted Barley Extract, Sugar, 2% Or Less Of Whey, Yeast Extract, Hydrolyzed Soy, Corn And Wheat Proteins, Potassium Chloride, Onion Powder, Disodium Inosinate, Spices, Lactic Acid, Corn Syrup Solids, Tapioca Starch, Disodium Guanylate, Natural Flavors, Beef Broth, Garlic Powder)."
       ]
     },
     "Whole Grain Breaded Fish Stick": {
