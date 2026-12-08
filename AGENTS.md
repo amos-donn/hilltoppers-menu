@@ -7,7 +7,7 @@ product and API docs.
 
 - `index.html` — the menu widget **and** the ratings dashboard: one page, two columns, with the widget on the left and the dashboard on the right. It is what GitHub Pages serves at the site root. Must stay iframe-safe — embedded in the extension it collapses to the widget alone (see *One page, two shapes* in `README.md`).
 - `dashboard.html` — a redirect to the site root. The dashboard is now the right-hand column of `index.html`; this page only exists so an old bookmark or link still lands somewhere.
-- `menu.json` — **generated**. Do not hand-edit. Produced by `.github/workflows/update-menu.yml` from the source dining site and changes several times a day.
+- `menu.json` — **generated**. Do not hand-edit. Produced by `.github/workflows/update-menu.yml` from the source dining site and changes several times a day. It holds **today only** (names, dish ids, station, meal); the record is D1 (see *The menu lives in D1* below).
 - `worker/` — Cloudflare Worker + D1 ratings backend (see `README.md`)
 
 ## Never regress `menu.json`
@@ -37,7 +37,19 @@ GIT_TERMINAL_PROMPT=0 git push -u origin <branch>
 git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 ```
 
-- Never echo, print, or commit the token. The Worker needs no secrets.
+- Never echo, print, or commit the token. The Worker's only secret is `MENU_INGEST_TOKEN` (the ingest path), which lives in Cloudflare and in the repo's Actions secrets — not in this environment.
+
+## The menu lives in D1
+
+`menu.json` is a one-day fallback. Today's menu, every dish's nutrition, allergens and ingredients, and the history are in D1 (`menu_dishes`, `menu_days`), read through `/api/menu/day`. The page tries the Worker first and falls back to the file on any error, a 4-second timeout, or an empty day.
+
+Consequences to keep in mind:
+
+- **A Worker deploy is needed for the menu detail.** Until `/api/menu/*` is live, the widget renders the day from `menu.json` and every card says "Nutrition not available." The menu itself still shows, so the site does not go dark.
+- The ingest needs the `MENU_INGEST_TOKEN` secret on the Worker *and* the same value in the repo's Actions secrets. Without it the scraper writes the file and skips the database.
+- The tables are created on demand, so there is no migration step. Replaying the old history is automatic on the first run against an empty database, or `node scripts/backfill-menu.mjs`.
+- Older days replayed from the archive have `legacy-<slug>` ids because the old file never stored the source id. Do not treat those ids as authoritative.
+- Ratings are still keyed by dish name (the ratings tables were left alone). A rename therefore starts a new rating history for that dish; keep names as the source gives them.
 
 ## The Worker does not deploy with the PR
 

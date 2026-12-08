@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import {
-  buildPayload,
   collectRecipeDetails,
   extractRecipeDetails,
   parseLabelNames,
-  pruneDishes,
   splitIngredients
 } from "../fetch-menu.mjs";
 
@@ -91,14 +89,21 @@ test("a dish with no nutrition table is kept, with no rows", () => {
   assert.deepEqual(dish.labels, []);
 });
 
-test("collecting a page keeps one entry per name, preferring the one with nutrition", () => {
+test("every dish keeps the source's own id", () => {
+  const dishes = extractRecipeDetails(mealPage);
+  assert.ok(dishes.every((dish) => /^[0-9a-f-]{20,}$/i.test(dish.id)), "the id is the source GUID");
+  const sub = byName(dishes, "Meatball Sub");
+  assert.equal(sub.id, "db65b6f1-d847-4762-80ff-acbc05e77784");
+});
+
+test("collecting a page keys by dish id, preferring the one with nutrition", () => {
   const html = `<html><body>
     <div class="k10-course k10-course_level_1">
       <div class="k10-course__name_level_1">Classic Kitchen</div>
-      <div class="k10-recipe k10-recipe_menu-item" data-labels="">
+      <div class="k10-recipe k10-recipe_menu-item" data-recipe-identifier="soup-id" data-labels="">
         <span class="k10-recipe__name">Soup</span>
       </div>
-      <div class="k10-recipe k10-recipe_menu-item" data-labels="">
+      <div class="k10-recipe k10-recipe_menu-item" data-recipe-identifier="soup-id" data-labels="">
         <span class="k10-recipe__name">Soup</span>
         <table class="k10-popover__nutrients-table">
           <tr class="k10-popover__nutrients-table__tr">
@@ -109,27 +114,21 @@ test("collecting a page keeps one entry per name, preferring the one with nutrit
     </div></body></html>`;
   const map = collectRecipeDetails(html);
   assert.equal(map.size, 1);
-  assert.equal(map.get("Soup").nutrients.length, 1);
+  assert.equal(map.get("soup-id").nutrients.length, 1);
 });
 
-test("the payload carries the dishes and leaves the old keys alone", () => {
-  const day = {
-    breakfast: { classicKitchen: ["Eggs"], globalFare: [] },
-    lunch: { classicKitchen: [], globalFare: [] },
-    dinner: { classicKitchen: [], globalFare: [] }
-  };
-  const dishes = { Eggs: { name: "Eggs", section: "Classic Kitchen", portion: "1 each", nutrients: [], labels: [] } };
-  const payload = buildPayload({
-    date: "2026-12-08",
-    todayMeals: day,
-    days: { "2026-12-08": day },
-    dishes,
-    refreshFuture: true,
-    daysUpdatedAt: null
-  });
-  assert.deepEqual(payload.menus, day);
-  assert.deepEqual(payload.days["2026-12-08"].breakfast.classicKitchen, ["Eggs"]);
-  assert.equal(payload.dishes.Eggs.name, "Eggs");
+test("a dish renamed by a later scrape keeps its id", () => {
+  const html = (name) => `<html><body>
+    <div class="k10-course k10-course_level_1">
+      <div class="k10-course__name_level_1">Classic Kitchen</div>
+      <div class="k10-recipe k10-recipe_menu-item" data-recipe-identifier="dish-1" data-labels="">
+        <span class="k10-recipe__name">${name}</span>
+      </div>
+    </div></body></html>`;
+  const before = extractRecipeDetails(html("Soup"))[0];
+  const after = extractRecipeDetails(html("Tomato Soup"))[0];
+  assert.equal(before.id, after.id);
+  assert.notEqual(before.name, after.name);
 });
 
 test("splits an ingredient list on the commas between components", () => {
@@ -174,15 +173,4 @@ test("a dish with no ingredient block gets an empty list, not invented text", ()
   assert.deepEqual(dish.ingredients, []);
 });
 
-test("pruning drops dishes no day mentions", () => {
-  const day = {
-    breakfast: { classicKitchen: ["Eggs"], globalFare: [] },
-    lunch: { classicKitchen: [], globalFare: [] },
-    dinner: { classicKitchen: [], globalFare: [] }
-  };
-  const pruned = pruneDishes(
-    { Eggs: { name: "Eggs" }, "Old Dish": { name: "Old Dish" } },
-    { "2026-12-08": day }
-  );
-  assert.deepEqual(Object.keys(pruned), ["Eggs"]);
-});
+

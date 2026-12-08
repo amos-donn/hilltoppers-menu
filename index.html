@@ -2075,18 +2075,18 @@
       <footer id="footnote"></footer>
 
       <script>
-      // This repo's own menu.json is refreshed by .github/workflows/update-menu.yml
-      // on a short schedule, so it is read first: it is same-origin (no CORS
-      // concerns) and usually the freshest. The reference project's published
-      // feed is the fallback.
+      // Today's menu now comes from the Worker, which serves the day and its
+      // dish detail from the database in one small response. These files are
+      // the fallback: this repo's menu.json is rewritten by
+      // .github/workflows/update-menu.yml and holds today's menu only, and the
+      // reference project's published feed is the last resort.
       const MENU_URLS = [
         './menu.json',
         'https://hilltoppers.pages.dev/menu.json'
       ];
       // The widget is meant to show new data almost immediately, so it polls
-      // often and also refreshes the moment the tab regains focus. Polling
-      // revalidates instead of downloading, so a poll with nothing new costs a
-      // 304 rather than the whole file.
+      // often and also refreshes the moment the tab regains focus. The poll
+      // revalidates the small Worker response instead of downloading a file.
       const MENU_POLL_MS = 15 * 1000;
       const RATINGS_POLL_MS = 20 * 1000;
 
@@ -2094,6 +2094,10 @@
       // stored in this browser only; set it to the deployed Worker URL to share
       // ratings between everyone.
       const RATINGS_API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
+      // The menu endpoints live on the same Worker. If the day cannot be read
+      // within this budget, the file is used so nobody waits on a dead host.
+      const MENU_API = RATINGS_API;
+      const MENU_API_TIMEOUT_MS = 4000;
       const RATER_ID_KEY = 'hilltoppers-rater-id';
       const LOCAL_RATINGS_KEY = 'hilltoppers-ratings-v1';
 
@@ -2129,6 +2133,8 @@
       let ratingsBusy = false;
       // Latest known aggregate per dish, so the dialog can preload your rating.
       const ratingsById = new Map();
+      // The Worker's stamp per day, sent back so an unchanged day is a tiny reply.
+      const menuStamps = new Map();
 
       const menuDisplay = document.getElementById('menuDisplay');
       const dayPickerEl = document.getElementById('dayPicker');
@@ -2157,13 +2163,17 @@
         return String(name).trim().toLowerCase().replace(/\s+/g, ' ');
       }
 
+      // The feed lists plain names in some days and {id, name} entries in
+      // others (the one-day file carries ids so a dish can be matched to its
+      // stored record). Both are reduced to names here, which is what the rest
+      // of the widget keys on.
       function normalizeItems(value) {
         if (!Array.isArray(value)) return [];
         const seen = new Set();
         const items = [];
         for (const item of value) {
-          if (typeof item !== 'string') continue;
-          const trimmed = item.trim();
+          const name = typeof item === 'string' ? item : item && typeof item.name === 'string' ? item.name : '';
+          const trimmed = name.trim();
           if (!trimmed) continue;
           const key = dishId(trimmed);
           if (!seen.has(key)) {
@@ -2897,9 +2907,15 @@
             if (nextIndex < 0 || nextIndex >= availableDates.length) return;
             selectedDate = availableDates[nextIndex];
             periodPinnedByUser = false;
-            renderMenu({ allowPeriodFallback: true });
-            catalogDishes();
-            refreshRatings();
+            // A day already read is drawn at once; one only the date list knows
+            // about is fetched first.
+            if (menuData && menuData.days && menuData.days[selectedDate]) {
+              renderMenu({ allowPeriodFallback: true });
+              catalogDishes();
+              refreshRatings();
+            } else {
+              loadMenu({ date: selectedDate });
+            }
           });
         });
       }
@@ -3026,14 +3042,69 @@
 
       /* ---------- data loading ---------- */
 
-      async function fetchMenuData() {
+      // Today's menu and its dish detail, from the Worker.
+      // `{ payload }` on new data, `{ unchanged: true }` when the day is the
+      // copy already held, and null on any error, timeout or empty day — the
+      // caller then falls back to the file.
+      async function fetchWorkerDay(date) {
+        if (!MENU_API) return null;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), MENU_API_TIMEOUT_MS);
+        try {
+          const offset = new Date().getTimezoneOffset();
+          const since = menuStamps.get(date);
+          const url = `${MENU_API}/api/menu/day?date=${encodeURIComponent(date)}&offset=${offset}`
+            + (since ? `&since=${since}` : '');
+          const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+          if (!response.ok) return null;
+          const data = await response.json();
+          if (data && data.unchanged) return { unchanged: true };
+          const day = data && data.days ? data.days[date] : null;
+          if (!day) return null;
+          const populated = Object.keys(day).some((period) => {
+            const entry = day[period] || {};
+            return normalizeItems(entry.globalFare).length > 0
+              || normalizeItems(entry.classicKitchen).length > 0;
+          });
+          if (!populated) return null;
+          if (data.stamp) menuStamps.set(date, data.stamp);
+          return { payload: data };
+        } catch (error) {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      /** The dates the day arrows can step through, or null when unreachable. */
+      async function fetchWorkerDates() {
+        if (!MENU_API) return null;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), MENU_API_TIMEOUT_MS);
+        try {
+          const response = await fetch(`${MENU_API}/api/menu/days`, {
+            cache: 'no-store',
+            signal: controller.signal
+          });
+          if (!response.ok) return null;
+          const data = await response.json();
+          return Array.isArray(data && data.days) ? data.days : null;
+        } catch (error) {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      // The one-day file. It carries no dish records, only names and ids.
+      async function fetchFileMenu() {
         let lastError = null;
         for (const base of MENU_URLS) {
           try {
             const response = await fetch(base, { cache: 'no-cache' });
             // 304 means the copy already held is current; nothing to redraw.
             if (response.status === 304) {
-              if (menuData) return menuData;
+              if (menuData) return null;
               throw new Error('not modified without a cached menu');
             }
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -3047,19 +3118,55 @@
         throw lastError || new Error('no menu source');
       }
 
-      async function loadMenu() {
+      // Days seen so far, from either source, are kept: a date already read
+      // stays browsable when a later poll falls back to the one-day file.
+      function mergeMenuPayload(payload) {
+        if (!payload || !payload.days || typeof payload.days !== 'object') return false;
+        const dates = Object.keys(payload.days);
+        if (!dates.length) return false;
+        if (!menuData) menuData = { updatedAt: null, days: {}, dishes: {} };
+        if (!menuData.days) menuData.days = {};
+        if (!menuData.dishes) menuData.dishes = {};
+        for (const date of dates) menuData.days[date] = payload.days[date];
+        if (payload.dishes && typeof payload.dishes === 'object') {
+          Object.assign(menuData.dishes, payload.dishes);
+        }
+        if (payload.updatedAt) menuData.updatedAt = payload.updatedAt;
+        return true;
+      }
+
+      async function loadMenu({ date = null } = {}) {
         try {
-          const data = await fetchMenuData();
-          menuData = data;
-          lastFetchTime = Date.now();
-          availableDates = listDates(menuData);
+          const today = todayKey();
+          const target = date || selectedDate || today;
+
+          const fromWorker = await fetchWorkerDay(target);
+          let payload = fromWorker && fromWorker.payload ? fromWorker.payload : null;
+          // A day the Worker says is unchanged needs no file fetch either.
+          if (!fromWorker) {
+            try {
+              payload = await fetchFileMenu();
+              if (payload && payload.menuDate) menuStamps.delete(payload.menuDate);
+            } catch (fileError) {
+              // Keep whatever is already on screen.
+              if (!menuData) throw fileError;
+              payload = null;
+            }
+          }
+
+          const merged = mergeMenuPayload(payload);
+          if (merged || menuData) lastFetchTime = Date.now();
+
+          const workerDates = await fetchWorkerDates();
+          const dates = new Set(listDates(menuData));
+          if (workerDates) workerDates.forEach((key) => dates.add(key));
+          availableDates = [...dates].sort();
 
           if (!availableDates.length) {
             menuDisplay.innerHTML = '<p class="dining-error"><svg class="dining-error-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M8 8l8 8M16 8l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>No menu dates available</span></p>';
             return;
           }
 
-          const today = todayKey();
           if (!selectedDate || !availableDates.includes(selectedDate)) {
             selectedDate = availableDates.includes(today)
               ? today
@@ -3096,9 +3203,14 @@
         }
       }
 
+      // Nothing is polled while the panel is hidden; coming back into view
+      // refreshes immediately instead.
       function scheduleMenuRefresh() {
         if (menuTimer) clearTimeout(menuTimer);
-        menuTimer = setTimeout(loadMenu, MENU_POLL_MS);
+        menuTimer = setTimeout(async () => {
+          if (document.visibilityState === 'visible') await loadMenu();
+          scheduleMenuRefresh();
+        }, MENU_POLL_MS);
       }
 
       function scheduleRatingsRefresh() {

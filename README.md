@@ -22,16 +22,16 @@ Standalone menu page for Saint Johnsbury Academy dining — designed for GitHub 
 The dashboard is a capped 1180px measure, so the charts (drawn on small SVG viewBoxes) are not stretched far beyond their drawing size. It has a scope toggle (all-time, or a single day chosen with a date picker) and a meal filter; five headline figures (ratings, dishes rated, rater IDs, average, and the scope's top-rated dish) drawn as one compact strip rather than five loose cards; and, behind a **Sections, trends & share** disclosure that is collapsed by default and remembers its open state in the hash, a row of per-section cards — the two daily kitchens and one featured static section (Sauce + Stone) on the first row, then Soupside, Greens and Sandwich — each with an all-time/day table and a trend graph that opens across the row and two donuts (share of ratings by section, and by meal); a ranked table with a search box and a sort control (average, lowest first, number of ratings, name) whose rows carry a **Rate** button that opens the rating dialog on the menu tab, and expand into the individual ratings behind the average plus a rating-over-time chart; and a ratings-per-day histogram with its own meal and category filters, which apply to that graph only. The dashboard refreshes itself every 30 seconds while it is visible, silently, and keeps its last good data if a poll fails. The old standalone `dashboard.html` is now a redirect to the site root, kept only so an old bookmark or link still lands somewhere.
 - **Site chrome:** a mark in the top-right — the logo (also the favicon) beside "Menu Ratings", with "menu / alt - a hilltoppers/alt project" beneath it.
 - **One page, two shapes:** embedded in the extension iframe (detected from the `host`/`session` params) the page is the widget alone — the tab bar and the dashboard pane are hidden, and the widget's footer keeps its "View stats" link, which opens the site's dashboard tab in a new tab.
-- **Live data:** the menu and the ratings refresh on their own, and again the moment the tab regains focus
+- **Live data:** the menu and the ratings refresh on their own, and again the moment the tab regains focus. Today's menu comes from the Worker (one small response per day, with every dish's nutrition, allergens and ingredients); `menu.json` is a one-day fallback used only when the Worker or the database cannot be reached.
 - **Iframe-safe:** all styles inline, no external dependencies
 
 ## How updates reach users
 
-Three things have to line up for a new menu to appear, and all three are handled:
+The menu is stored in D1; `menu.json` is only a fallback for the day.
 
-1. **`scripts/fetch-menu.mjs`** reads the dining site and writes `menu.json`. It only writes when the menu actually changed, so an idle run makes no commit.
+1. **`scripts/fetch-menu.mjs`** reads the dining site, writes the one-day `menu.json`, and sends the same read to the Worker's ingest endpoint (dish records plus each day's ordered dish ids). It only writes the file when it changed, so an idle run makes no commit.
 2. **`.github/workflows/update-menu.yml`** runs that script every 5 minutes and commits `menu.json` when it changed. This is the main lever on how fast new data lands — see *Keeping updates fast* below.
-3. **`index.html`** polls for the file (revalidating with an ETag, so a poll with nothing new costs a 304, not a download) and re-reads it on focus, visibility change, and reconnect.
+3. **`index.html`** fetches today's day from the Worker first (`/api/menu/day`), falls back to `menu.json` on any error, timeout or empty day, polls (only while visible) and re-reads on focus, visibility change and reconnect. The poll sends the stamp it already holds, so an unchanged day costs a small reply rather than the whole day again.
 
 ## Keeping updates fast
 
@@ -49,13 +49,33 @@ Ratings need shared storage, so they live in a Cloudflare Worker with a D1 datab
 
 ```
 worker/
-  schema.sql          tables: dishes, dish_days, dish_stations, dish_periods, dish_ratings, rater_writes
-  src/ratings.ts      the API: read, rate, catalogue
+  schema.sql          ratings: dishes, dish_days, dish_stations, dish_periods, dish_ratings, rater_writes
+                      menu:    menu_dishes, menu_days
+  src/ratings.ts      the ratings API: read, rate, catalogue
+  src/menu.ts         the menu API: one day, the date list, ingest, stats
   src/http.ts         CORS + JSON helpers
   src/index.ts        entry point
-  src/ratings.test.ts tests, run against a real D1 database
+  src/ratings.test.ts ratings tests, run against a real D1 database
+  src/menu.test.ts    menu tests, same way
   wrangler.toml       Worker + D1 binding
 ```
+
+### The menu store
+
+`menu_dishes` holds one row per dish, keyed by the source's own dish id (the GUID in `data-recipe-identifier`) — **never by name**, so a renamed dish updates its row and does not orphan anything. Each row carries the name, section, portion text, nutrition rows (`[label, value, %DV]`), label ids and names, the ingredient list, and `first_seen`/`last_seen`.
+
+`menu_days` holds one row per served day: the ordered dish ids per meal and station, as JSON. A day is rebuilt from those ids, so the widget's day arrows keep working. The `station`/`meal` columns on a dish record the last place it was served; the day payload is the record of what was where.
+
+### Menu endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/menu/day?date=&offset=` | One day's menu with every dish's detail, in a single response. `date` defaults to the caller's local day. `since=<stamp>` answers `{unchanged:true}` when that day is already current. |
+| `GET` | `/api/menu/days` | Every stored date, ascending — what the day arrows step through |
+| `POST` | `/api/menu/ingest` | Replace the given days; body `{ "dishes": [...], "days": [{ "date", "meals": { meal: { station: [id] } } }] }`. Needs the `X-Ingest-Token` header. Dishes are upserted by id. |
+| `GET` | `/api/menu/stats` | Dish and day counts, for the ingest run's log |
+
+A day is one row, so one ingest run costs a handful of writes rather than one per dish per day — far below the free tier's 100,000 writes a day. Reads: one row plus one `IN` query per day request.
 
 ### Endpoints
 
@@ -104,12 +124,29 @@ cd worker
 npm install
 npx wrangler d1 create hilltoppers-menu-ratings   # put the id in wrangler.toml
 npx wrangler d1 execute hilltoppers-menu-ratings --config wrangler.toml --file=schema.sql --remote
+npx wrangler secret put MENU_INGEST_TOKEN        # pick a long random value
 npm run deploy
 ```
 
-Then set `RATINGS_API` in `index.html` to the deployed Worker URL.
+Then set `RATINGS_API` in `index.html` to the deployed Worker URL, and add the same token to the repository's GitHub secrets as `MENU_INGEST_TOKEN` (Settings → Secrets and variables → Actions). The scheduled scraper sends it; without it, the scraper still writes `menu.json` and simply skips the database.
 
-The `dish_stations` table was added after the first deploy, and `dish_periods` after that. This Worker has no migration step and `wrangler deploy` does not apply `schema.sql`, so each is created on demand on the first catalogue call (and by `/api/stats`), which heals a database created before the per-side and per-meal breakdowns existed. Applying `schema.sql` by hand is still the cleanest option for a new database.
+The token is never printed, never committed, and is only checked on the ingest path. Generate one with `openssl rand -hex 32`.
+
+The `dish_stations` table was added after the first deploy, and `dish_periods` after that. This Worker has no migration step and `wrangler deploy` does not apply `schema.sql`, so each is created on demand on the first catalogue call (and by `/api/stats`), which heals a database created before the per-side and per-meal breakdowns existed. `menu_dishes` and `menu_days` are created the same way, on the first menu request or ingest, so **no migration step is needed** — applying `schema.sql` by hand is only the cleanest option for a brand-new database.
+
+Until the Worker is deployed, `/api/menu/*` 404s and the widget renders from `menu.json` — the full day, without nutrition. Deploy the Worker to restore the detail.
+
+### Backfilling the menu history
+
+The old 559 KB `menu.json` held 82 days of menus and every dish's nutrition. That content is saved in `scripts/archive/menu-history.json.gz`. The scheduled scraper replays it automatically the first time it finds the database empty (it checks `/api/menu/days` before writing today). To do it by hand:
+
+```bash
+cd ..
+MENU_INGEST_TOKEN=... node scripts/backfill-menu.mjs
+node scripts/backfill-menu.mjs --dry-run     # report only
+```
+
+The old file never stored the source dish id, so replayed days use a stable id derived from the dish name (`legacy-<slug>`). Days scraped from now on carry the real id.
 
 A dish served on both stations counts toward both, so the per-station figures are a per-side view and can add up to more than the overall totals. The per-meal figures work the same way: a dish served at both lunch and dinner counts toward both. Each station carries a `dishes` count — the distinct rated dishes on that side.
 
@@ -164,18 +201,16 @@ and keeps the fixed layout until a valid one arrives.
 
 ## Menu Data Format
 
-`menu.json` is generated; edit it only by hand as a stopgap. Structure:
+`menu.json` is generated; edit it only by hand as a stopgap. It holds **today only** — names, dish ids, station and meal, in order, and nothing else. The detail (nutrition, allergens, ingredients) and the history live in D1. Structure:
 
 ```json
 {
   "updatedAt": "ISO 8601 timestamp",
   "source": "menus.tenkites.com",
-  "menuDate": "YYYY-MM-DD (today; kept for older clients)",
-  "menus": { "breakfast": { ... }, "lunch": { ... }, "dinner": { ... } },
-  "daysUpdatedAt": "ISO 8601 timestamp",
+  "menuDate": "YYYY-MM-DD",
   "days": {
     "YYYY-MM-DD": {
-      "breakfast": { "globalFare": ["Item 1"], "classicKitchen": ["Item 2"] },
+      "breakfast": { "globalFare": [{ "id": "guid", "name": "Item 1" }], "classicKitchen": [] },
       "lunch": { ... },
       "dinner": { ... }
     }
@@ -184,8 +219,8 @@ and keeps the fixed layout until a valid one arrives.
 ```
 
 **Notes:**
-- Dates are `YYYY-MM-DD` and sorted ascending
-- Items are trimmed and de-duplicated
+- One day, so the file stays a few kilobytes; it is the fallback, not the record
+- An item is `{ id, name }`; the widget also still accepts a plain name string, which is what the reference feed publishes
 - A missing or empty station shows "No item found" rather than breaking the layout
 
 ## Before this goes live

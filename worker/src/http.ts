@@ -2,11 +2,11 @@
  * CORS helpers for the ratings API.
  *
  * The widget is embedded in iframes on other sites and can also be opened
- * directly, so no origin list is maintained; only the rater id header is
- * allowed, and no cookies or credentials are used.
+ * directly, so no origin list is maintained; only the rater id and the ingest
+ * token headers are allowed, and no cookies or credentials are used.
  */
 
-const ALLOWED_HEADERS = 'Content-Type, X-Rater-ID';
+const ALLOWED_HEADERS = 'Content-Type, X-Rater-ID, X-Ingest-Token';
 
 export function corsHeaders(): Record<string, string> {
   return {

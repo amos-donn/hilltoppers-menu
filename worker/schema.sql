@@ -56,3 +56,28 @@ CREATE TABLE IF NOT EXISTS rater_writes (
   count INTEGER NOT NULL,
   PRIMARY KEY (rater_id, day)
 );
+
+-- The menu itself. One row per dish, keyed by the source's dish id (the GUID in
+-- `data-recipe-identifier`), not by name: a rename updates the row instead of
+-- creating a second record. Nutrition, labels and ingredients are JSON text.
+CREATE TABLE IF NOT EXISTS menu_dishes (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  station TEXT,
+  meal TEXT,
+  section TEXT,
+  portion TEXT,
+  nutrients TEXT NOT NULL DEFAULT '[]',
+  labels TEXT NOT NULL DEFAULT '[]',
+  ingredients TEXT NOT NULL DEFAULT '[]',
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
+
+-- One row per served day: the ordered dish ids per meal and station, so the day
+-- can be rebuilt exactly and the widget's day arrows keep working.
+CREATE TABLE IF NOT EXISTS menu_days (
+  date TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);

@@ -8,10 +8,17 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      backfill:
+        description: 'Replay the archived menu history into D1 as well'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
       - 'scripts/fetch-menu.mjs'
+      - 'scripts/backfill-menu.mjs'
+      - 'scripts/archive/menu-history.json.gz'
       - '.github/workflows/update-menu.yml'
 
 permissions:
@@ -37,8 +44,25 @@ jobs:
         working-directory: scripts
         run: npm ci
 
+      # menu.json is only today's menu now; the record lives in D1. The token
+      # is a repository secret and is never printed. Without it the scraper
+      # still writes the file and simply skips the database.
       - name: Fetch the menu
+        env:
+          MENU_INGEST_TOKEN: ${{ secrets.MENU_INGEST_TOKEN }}
         run: node scripts/fetch-menu.mjs
+
+      - name: Replay the menu history into D1
+        if: ${{ inputs.backfill }}
+        env:
+          MENU_INGEST_TOKEN: ${{ secrets.MENU_INGEST_TOKEN }}
+        run: node scripts/backfill-menu.mjs
+
+      - name: Report what D1 holds
+        if: always()
+        run: |
+          curl -fsS https://hilltoppers-menu-ratings.amos-donn.workers.dev/api/menu/stats || true
+          echo
 
       - name: Commit when the menu changed
         run: |
