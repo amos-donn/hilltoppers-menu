@@ -23,7 +23,7 @@ crons = ["*/5 * * * *", "15 5 * * *", "15 15 * * *"]
 # outage that took the status page down before.
 [[kv_namespaces]]
 binding = "STATUS_KV"
-id = "REPLACE_WITH_STATUS_KV_ID"
+id = "ca982057994743cea02885a6aefc0add"
 
 [[d1_databases]]
 binding = "RATINGS_DB"
