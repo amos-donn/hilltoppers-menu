@@ -496,7 +496,9 @@
     </main>
 
     <script type="module">
-      import { renderStatusHtml } from './scripts/status-lib.js';
+      // The version on the module URL keeps a cached script from pairing with a
+      // newer page. Bump it whenever status-lib.js changes.
+      import { renderStatusHtml } from './scripts/status-lib.js?v=4';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {
