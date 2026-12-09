@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T00:38:42.590Z",
+  "updatedAt": "2026-12-09T04:15:52.616Z",
   "source": "menus.tenkites.com",
   "menuDate": "2026-12-08",
   "days": {
@@ -313,7 +313,7 @@
         ],
         [
           "Sugars",
-          "1 g",
+          "<1g",
           "-"
         ],
         [
@@ -347,16 +347,7 @@
           "0%"
         ]
       ],
-      "labels": [
-        [
-          "52",
-          "Vegan"
-        ],
-        [
-          "1010",
-          "BeWell"
-        ]
-      ],
+      "labels": [],
       "ingredients": [
         "Peppers sweet green raw."
       ]
