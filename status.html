@@ -110,6 +110,23 @@
         border-color: var(--red-line);
       }
 
+      /* No incident, but the checks stopped: the state is unknown, not green. */
+      .banner--stale {
+        background: var(--amber-soft);
+        border-color: #f0dcbd;
+      }
+
+      .banner--stale .banner-icon {
+        color: var(--amber);
+        border: 1px solid #f0dcbd;
+      }
+
+      .banner-note {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
       .banner-icon {
         flex: 0 0 auto;
         display: inline-flex;
@@ -146,6 +163,7 @@
         font-size: 12.5px;
         color: var(--muted);
       }
+
 
       .honesty {
         margin: 8px 0 0;
@@ -477,8 +495,9 @@
       <a class="back" href="./">Hilltoppers Menu</a>
       <h1>Status</h1>
       <p class="lede">
-        Thirteen checks every 15 minutes: the three pages, eight Worker routes and the saved menu
-        file.
+        Thirteen checks, aimed at every 15 minutes: the three pages, eight Worker routes and the
+        saved menu file. When the newest check is over 45 minutes old, this page says so instead of
+        guessing.
       </p>
 
       <div id="status-body">
@@ -491,14 +510,17 @@
           never calls the Worker. The raw record is <a href="./status-data.json">status-data.json</a>,
           written by the “Status checks” GitHub Actions workflow.
         </p>
-        <p>15-minute schedule, 40 days of raw checks, history back to 25 September 2026.</p>
+        <p>
+          A 15-minute schedule, which GitHub can delay or skip; 40 days of raw checks; history back
+          to 25 September 2026.
+        </p>
       </footer>
     </main>
 
     <script type="module">
       // The version on the module URL keeps a cached script from pairing with a
       // newer page. Bump it whenever status-lib.js changes.
-      import { renderStatusHtml } from './scripts/status-lib.js?v=4';
+      import { renderStatusHtml } from './scripts/status-lib.js?v=5';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {

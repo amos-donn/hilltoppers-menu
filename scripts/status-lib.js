@@ -22,7 +22,10 @@ export const SLOW_MS = 3000;
 /** A second sample this much slower than the first is an amber trend. */
 export const TREND_RATIO = 1.5;
 export const TREND_MIN_MS = 200;
-/** The banner hides when the newest check is older than this. */
+/**
+ * Older than this, the checks count as stopped. Nothing that shows health may
+ * use a file older than this: the card and the banner say the checks stopped.
+ */
 export const STALE_MS = 45 * MIN_MS;
 /** How much history status-data.json keeps. */
 export const HISTORY_DAYS = 40;
@@ -297,6 +300,44 @@ export function formatDay(ms) {
   const d = new Date(ms);
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+/**
+ * The clock time a person reads ("9:30 am") in their own time zone, with the
+ * day in front when it was not today. The page says UTC everywhere else; this
+ * note is about the clock, so it reads like one.
+ */
+export function formatClock(ms, nowMs = Date.now()) {
+  const at = Number(ms);
+  if (!Number.isFinite(at)) return '';
+  let text;
+  try {
+    text = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(
+      new Date(at)
+    );
+  } catch {
+    text = formatUtc(at).slice(11, 16);
+  }
+  text = text.replace(/([AP])M$/i, (_, letter) => `${letter.toLowerCase()}m`);
+  return dayKey(at) === dayKey(nowMs) ? text : `${formatDay(at)}, ${text}`;
+}
+
+/**
+ * The truth about the data file, not about the site: older than STALE_MS, or
+ * with no check time at all, this returns a note that says so. A page that
+ * cannot trust the file must never say the site is fine.
+ */
+export function staleInfo(payload, now = new Date()) {
+  const source = payload || {};
+  const last = Date.parse(source.lastCheckAt);
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) return null;
+  if (!Number.isFinite(last)) {
+    return { last: null, age: null, text: 'No check has been recorded.' };
+  }
+  const age = nowMs - last;
+  if (age <= STALE_MS) return null;
+  return { last, age, text: `Checks stopped: last check ${formatClock(last, nowMs)}.` };
 }
 
 export function formatDuration(ms) {
@@ -687,15 +728,34 @@ function rowIcon(state) {
   return `<span class="row-icon row-icon--ok">${icon('ok', 16)}</span>`;
 }
 
-function bannerCard(open, nowMs) {
+/**
+ * The wide state card. Green only when the file is fresh and nothing is open;
+ * red for an open incident; amber when the checks stopped and no incident is
+ * open, because then the page does not know the state of the site.
+ */
+function stateCard(payload, open, nowMs) {
+  const stale = staleInfo(payload, new Date(nowMs));
+
   if (!open) {
+    if (!stale) {
+      return (
+        `<div class="banner banner--ok" role="status">` +
+        `<span class="banner-icon">${icon('ok', 20)}</span>` +
+        `<div class="banner-text"><p class="banner-title">All systems operational</p>` +
+        `<p class="banner-sub">No incident is open right now.</p></div></div>`
+      );
+    }
+    const sub = stale.last
+      ? `Last check ${formatClock(stale.last, nowMs)}. Nothing has been checked since, so this page cannot say the site works.`
+      : 'No check has been recorded yet, so this page cannot say the site works.';
     return (
-      `<div class="banner banner--ok" role="status">` +
-      `<span class="banner-icon">${icon('ok', 20)}</span>` +
-      `<div class="banner-text"><p class="banner-title">All systems operational</p>` +
-      `<p class="banner-sub">No incident is open right now.</p></div></div>`
+      `<div class="banner banner--stale" role="status">` +
+      `<span class="banner-icon">${icon('alert', 20)}</span>` +
+      `<div class="banner-text"><p class="banner-title">Checks stopped</p>` +
+      `<p class="banner-sub">${escapeHtml(sub)}</p></div></div>`
     );
   }
+
   const start = Date.parse(open.start);
   return (
     `<div class="banner banner--bad" role="status">` +
@@ -703,7 +763,9 @@ function bannerCard(open, nowMs) {
     `<div class="banner-text"><p class="banner-title">${escapeHtml(open.title)}</p>` +
     `<p class="banner-sub">${escapeHtml(open.part)} · started ${
       open.approximate ? 'about ' : ''
-    }${escapeHtml(formatUtc(start))} · ongoing ${escapeHtml(formatDuration(nowMs - start))}</p></div></div>`
+    }${escapeHtml(formatUtc(start))} · ongoing ${escapeHtml(formatDuration(nowMs - start))}</p>` +
+    (stale ? `<p class="banner-note">${escapeHtml(stale.text)}</p>` : '') +
+    `</div></div>`
   );
 }
 
@@ -795,7 +857,7 @@ export function renderStatusHtml(payload, now = new Date()) {
 
   return (
     (Number.isFinite(generated) ? `<p class="updated">Updated ${escapeHtml(formatUtc(generated))}</p>` : '') +
-    bannerCard(open, nowMs) +
+    stateCard(source, open, nowMs) +
     `<p class="honesty">Before 9 December 2026 we did not check every hour. A green day means no incident was recorded.</p>` +
     `<section class="figures" aria-label="Downtime">${(source.windows || []).map(figureHtml).join('')}</section>` +
     historyHtml(source) +
@@ -803,21 +865,38 @@ export function renderStatusHtml(payload, now = new Date()) {
   );
 }
 
-/** Small red banner for the other pages. Empty string means show nothing. */
+/**
+ * Small red banner for the other pages. Empty string means show nothing.
+ *
+ * An open incident keeps its banner even when the checks stopped, with a short
+ * note saying so: hiding it would tell the reader the incident is over. The
+ * banner is hidden only when the data is stale and nothing is open.
+ */
 export function bannerHtml(nowData, now = new Date()) {
   if (!nowData || typeof nowData !== 'object') return '';
   const open = nowData.open;
   if (!open || !open.title) return '';
   const last = Date.parse(nowData.lastCheckAt);
   const nowMs = now.getTime();
-  if (!Number.isFinite(last) || !Number.isFinite(nowMs)) return '';
-  if (nowMs - last > STALE_MS) return '';
-  if (last - nowMs > 5 * MIN_MS) return '';
+  if (!Number.isFinite(nowMs)) return '';
+  const timed = Number.isFinite(last);
+  // A time from the future is not a check we can trust either.
+  if (timed && last - nowMs > 5 * MIN_MS) return '';
 
+  // A missing time counts as stopped: the bar stays while an incident is open.
+  const stale = !timed || nowMs - last > STALE_MS;
   const text = String(open.short || open.title);
+  const note = !stale
+    ? ''
+    : timed
+    ? `Checks stopped: last check ${formatClock(last, nowMs)}`
+    : 'Checks stopped: no check time recorded';
   return (
     `<a class="incident-banner" href="./status" role="status">` +
+    `<span class="incident-banner-copy">` +
     `<span class="incident-banner-text">${escapeHtml(text)}</span>` +
+    (note ? `<span class="incident-banner-note">${escapeHtml(note)}</span>` : '') +
+    `</span>` +
     `<svg class="incident-banner-arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">` +
     `<path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` +
     `</svg></a>`
@@ -830,6 +909,8 @@ export const BANNER_CSS = `
 text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
 font-size:12px;line-height:1.35;font-weight:500;padding:7px 12px}
 .incident-banner:hover,.incident-banner:focus{background:#9f1f15;text-decoration:none;color:#fff}
-.incident-banner-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.incident-banner-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.incident-banner-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.incident-banner-note{font-size:11px;font-weight:400;opacity:.88;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .incident-banner-arrow{flex:0 0 auto}
 `;

@@ -13,6 +13,7 @@ import { parse as parseYaml } from 'yaml';
 import {
   ARCHIVE_START,
   CHECKS,
+  STALE_MS,
   bannerHtml,
   buildPayload,
   classifyCheck,
@@ -20,11 +21,12 @@ import {
   formatUptime,
   incidentsFor,
   renderStatusHtml,
+  staleInfo,
 } from './status-lib.js';
 
 const NOW = new Date('2026-12-09T14:30:00Z');
 const TODAY = '2026-12-09';
-const AT = '2026-12-09T13:40Z';
+const AT = '2026-12-09T14:20Z';
 const DB_SAID = '{"error":"Ratings are unavailable. Please try again."}';
 const LIMIT_SAID =
   '{"error":"D1_ERROR: Requests to this database have exceeded the daily read limit of the free tier"}';
@@ -79,8 +81,18 @@ const fixtures = {
 const payloadOf = (checks, incidents = [], now = NOW) =>
   buildPayload({ schema: 2, checks, incidents }, now);
 
+// The open incident the banner shows, written out so the test does not depend
+// on what the live file says today.
+const OPEN = {
+  id: '2026-12-09T07:05Z-ratings',
+  title: 'Ratings database refused reads',
+  short: 'Ratings database refused reads',
+  part: 'Account',
+  start: '2026-12-09T07:05Z',
+};
+
 test('(a) the page draws one row per day from the archive start to today', () => {
-  const page = payloadOf([]);
+  const page = payloadOf(fixtures.healthy);
   assert.equal(page.rows.length, daysBetween(ARCHIVE_START, TODAY));
   assert.equal(page.rows[0].day, TODAY, 'newest day first');
   assert.equal(page.rows[page.rows.length - 1].day, ARCHIVE_START);
@@ -130,20 +142,30 @@ test('(a) a day with checks shows its real uptime and the failure', () => {
   assert.match(row.find('.bar').eq(23).attr('class'), /bar--red/, 'the open incident still covers the day');
 });
 
-test('(a) an open incident shows red at the top and in the grid', async () => {
-  const data = await readJson('status-data.json');
-  const page = buildPayload(data, NOW);
-  const $ = cheerio.load(renderStatusHtml(page, NOW));
+test('(a) an open incident shows red at the top and in the grid', () => {
+  const data = {
+    checks: [...run({}, '2026-12-09T09:00Z'), ...run(failAll(ROUTES, { status: 503, body: LIMIT_SAID }), '2026-12-09T09:00Z')],
+    incidents: [],
+  };
+  const now = new Date('2026-12-09T09:20:00Z');
+  const page = buildPayload(data, now);
+  const $ = cheerio.load(renderStatusHtml(page, now));
 
   assert.match($('.banner').attr('class'), /banner--bad/);
-  assert.match($('.banner-title').text(), /Ratings database refused reads/);
-  assert.match($('.banner-sub').text(), /Account · started about 09 Dec 07:05 UTC · ongoing/);
+  assert.match($('.banner-title').text(), /over the free daily read limit/);
+  assert.match($('.banner-sub').text(), /Account · started 09 Dec 09:00 UTC · ongoing 20m/);
+  assert.equal($('.banner-note').length, 0, 'fresh data adds no note');
 
   const today = page.rows[0];
-  for (const hour of [7, 8, 9, 10, 11, 12]) {
-    assert.equal(today.cells[hour].state, 'red', `hour ${hour} is covered by the incident`);
+  assert.equal(today.cells[8].state, 'green', 'before the incident');
+  assert.equal(today.cells[9].state, 'red', 'the hour of the failure');
+  assert.equal(today.cells[10].state, 'later', 'an hour that has not happened is not red either');
+
+  // Later the same morning the open incident covers every hour after its start.
+  const midday = buildPayload(data, new Date('2026-12-09T12:20:00Z'));
+  for (const hour of [10, 11, 12]) {
+    assert.equal(midday.rows[0].cells[hour].state, 'red', `hour ${hour} is covered by the incident`);
   }
-  assert.ok($('.bar--red').length >= 7, 'the incident is red in the grid');
 });
 
 test('(a) the tooltip and the one honesty line are there', async () => {
@@ -237,7 +259,7 @@ test('(e) a page, a missing menu day and missing scores are their own classes', 
 test('slow checks are amber and never an incident', () => {
   const page = payloadOf(fixtures.slow);
   assert.equal(page.incidents.length, 0);
-  assert.equal(page.rows[0].cells[13].state, 'amber');
+  assert.equal(page.rows[0].cells[14].state, 'amber');
 
   const $ = cheerio.load(renderStatusHtml(page, NOW));
   assert.equal($('.bar--amber').length, 1);
@@ -254,27 +276,43 @@ test('a rising second sample is an amber trend, not an incident', () => {
 });
 
 test('(c) the banner appears for a fresh open incident, first in the body, linking to /status', async () => {
-  const now = await readJson('status-now.json');
-  const html = bannerHtml(now, NOW);
+  const html = bannerHtml({ lastCheckAt: '2026-12-09T14:00Z', open: OPEN }, NOW);
   assert.match(html, /class="incident-banner"/);
   assert.match(html, /href="\.\/status"/);
   assert.match(html, /Ratings database refused reads/);
 
   const $ = cheerio.load(`<html><body>${html}<div id="menu">menu</div></body></html>`);
   assert.equal($('body').children().first().attr('class'), 'incident-banner');
+  assert.equal($('.incident-banner-note').length, 0, 'fresh data adds no note');
+
+  const shipped = await readJson('status-now.json');
+  assert.equal(typeof shipped.lastCheckAt, 'string', 'status-now.json has a check time');
+  assert.ok(
+    shipped.open === null || typeof shipped.open.title === 'string',
+    'status-now.json names an open incident or none'
+  );
 });
 
-test('(c) the banner hides with stale, missing or broken data', () => {
+test('(c) a stale file with an open incident keeps the bar and says the checks stopped', () => {
+  const html = bannerHtml({ lastCheckAt: '2026-12-09T13:00Z', open: OPEN }, NOW);
+  assert.match(html, /class="incident-banner"/);
+  assert.match(html, /Ratings database refused reads/);
+  assert.match(html, /Checks stopped: last check \d{1,2}:\d{2}\s?(am|pm)/i);
+
+  const $ = cheerio.load(html);
+  assert.equal($('.incident-banner-note').length, 1, 'the note is there once');
+  assert.equal($('.incident-banner-text').text(), 'Ratings database refused reads');
+});
+
+test('(c) a stale file with nothing open paints nothing', () => {
   const fresh = { lastCheckAt: '2026-12-09T14:00Z', open: { title: 'x', short: 'x' } };
   assert.notEqual(bannerHtml(fresh, NOW), '');
 
-  const stale = { lastCheckAt: '2026-12-09T13:44Z', open: { title: 'x', short: 'x' } };
-  assert.equal(bannerHtml(stale, NOW), '', '46 minutes old is stale');
-
+  assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T13:44Z', open: null }, NOW), '', '46 minutes is stale');
+  assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T13:44Z', open: null }, NOW), '');
   assert.equal(bannerHtml(null, NOW), '');
   assert.equal(bannerHtml({}, NOW), '');
   assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T14:00Z', open: null }, NOW), '');
-  assert.equal(bannerHtml({ lastCheckAt: 'nope', open: { title: 'x' } }, NOW), '');
   assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T15:00Z', open: { title: 'x' } }, NOW), '');
 });
 
@@ -290,9 +328,8 @@ test('(c) the thin banner stays on the other pages, and /status uses the wide ca
   assert.doesNotMatch(status, /workers\.dev/);
 });
 
-test('(d) the status workflow is valid YAML with a 15-minute schedule', async () => {
-  const text = await readText('.github/workflows/status.yml');
-  const doc = parseYaml(text);
+test('(d) the check job has a 15-minute schedule, a second trigger and no secret', async () => {
+  const doc = parseYaml(await readText('.github/workflows/status.yml'));
   const trigger = doc.on ?? doc[true] ?? doc['true'];
 
   assert.ok(trigger && Array.isArray(trigger.schedule), 'the workflow has an on.schedule trigger');
@@ -301,8 +338,67 @@ test('(d) the status workflow is valid YAML with a 15-minute schedule', async ()
     ['*/15 * * * *']
   );
   assert.equal(doc.permissions.contents, 'write');
-  assert.ok(Array.isArray(doc.jobs.check.steps) && doc.jobs.check.steps.length > 0);
-  assert.doesNotMatch(text, /secrets\./, 'no secret is read');
+  assert.equal(doc.jobs.check.uses, './.github/workflows/status-checks.yml', 'the job is shared');
+
+  const job = parseYaml(await readText('.github/workflows/status-checks.yml'));
+  assert.ok(Array.isArray(job.jobs.check.steps) && job.jobs.check.steps.length > 0);
+  const runs = job.jobs.check.steps.map((step) => step.run || '').join('\n');
+  assert.match(runs, /node scripts\/check-status\.mjs/);
+  assert.match(runs, /status-data\.json status-page\.json status-now\.json/);
+
+  // The menu workflow is the second trigger: GitHub's own schedule drops runs.
+  const menu = parseYaml(await readText('.github/workflows/update-menu.yml'));
+  assert.equal(
+    menu.jobs.status.uses,
+    './.github/workflows/status-checks.yml',
+    'the menu workflow runs the same checks'
+  );
+
+  for (const path of [
+    '.github/workflows/status.yml',
+    '.github/workflows/status-checks.yml',
+    '.github/workflows/update-menu.yml',
+  ]) {
+    assert.doesNotMatch(await readText(path), /secrets\./, `${path} reads no secret`);
+  }
+});
+
+test('(f) the status card never claims health from old data', () => {
+  const fresh = cheerio.load(renderStatusHtml(payloadOf(fixtures.healthy), NOW));
+  assert.match(fresh('.banner').attr('class'), /banner--ok/);
+  assert.match(fresh('.banner-title').text(), /All systems operational/);
+
+  const staleNow = new Date('2026-12-09T16:30:00Z');
+  const page = buildPayload({ checks: fixtures.healthy, incidents: [] }, staleNow);
+  const $ = cheerio.load(renderStatusHtml(page, staleNow));
+  assert.match($('.banner').attr('class'), /banner--stale/);
+  assert.doesNotMatch($('.banner').text(), /All systems operational/);
+  assert.match($('.banner-title').text(), /Checks stopped/);
+  assert.match($('.banner-sub').text(), /Last check \d{1,2}:\d{2}\s?(am|pm)/i);
+  assert.match($('.banner-sub').text(), /cannot say the site works/);
+
+  assert.equal(staleInfo({ lastCheckAt: '2026-12-09T13:45Z' }, NOW), null, '45 minutes is fresh');
+  assert.ok(staleInfo({ lastCheckAt: '2026-12-09T13:44Z' }, NOW), '46 minutes is stale');
+  assert.ok(staleInfo({}, NOW), 'no check time is unknown, not healthy');
+});
+
+test('(f) a stale card keeps the open incident and notes the last check', () => {
+  const data = {
+    checks: [...run({}, '2026-12-09T09:00Z'), ...run(failAll(ROUTES, { status: 503, body: LIMIT_SAID }), '2026-12-09T09:00Z')],
+    incidents: [],
+  };
+  const page = buildPayload(data, NOW);
+  const $ = cheerio.load(renderStatusHtml(page, NOW));
+
+  assert.ok(NOW.getTime() - Date.parse(page.lastCheckAt) > STALE_MS, 'the fixture is stale');
+  assert.match($('.banner').attr('class'), /banner--bad/);
+  assert.match($('.banner-title').text(), /over the free daily read limit/);
+  assert.equal($('.banner-note').length, 1, 'the card says the checks stopped');
+  assert.match($('.banner-note').text(), /Checks stopped: last check \d{1,2}:\d{2}\s?(am|pm)/i);
+
+  const empty = cheerio.load(renderStatusHtml({ rows: [], windows: [], incidents: [], notes: {} }, NOW));
+  assert.equal(empty('.banner--ok').length, 0, 'an empty file is not green');
+  assert.match(empty('.banner-title').text(), /Checks stopped/);
 });
 
 test('the shipped files agree with each other and hold only real checks', async () => {

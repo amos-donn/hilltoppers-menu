@@ -1,10 +1,12 @@
 // Puts the red incident banner at the top of any page. It reads only the small
-// status-now.json file: no Worker and no database request. Every error path is
-// silent, so a missing or broken file leaves the page exactly as it was.
+// status-now.json file: no Worker and no database request. An open incident
+// keeps its banner even when the checks stopped; the banner then carries the
+// last check time. Every error path is silent, so a missing or broken file
+// leaves the page exactly as it was.
 (function () {
   var STYLE_ID = 'incident-banner-style';
   // Versioned so a cached script never pairs with a newer banner loader.
-  var LIB = './scripts/status-lib.js?v=4';
+  var LIB = './scripts/status-lib.js?v=5';
 
   function paint(lib, data) {
     var html = lib.bannerHtml(data, new Date());

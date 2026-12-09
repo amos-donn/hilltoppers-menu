@@ -1,0 +1,54 @@
+name: Status check job
+
+# One round of status checks, shared by two workflows:
+#   status.yml       every 15 minutes, from GitHub's schedule (best effort)
+#   update-menu.yml  whenever the menu is rebuilt, which has its own schedule
+#                    and its own push trigger
+#
+# GitHub's schedule drops runs: this repo's */5 menu cron has produced two or
+# three runs a day instead of 288. So a second workflow runs the same job, and
+# the page itself says when the newest check is too old to trust.
+#
+# Only the automatic GITHUB_TOKEN is used: no secret, no API key, no paid plan.
+# A failed request is written down as a failed check; the job does not retry it,
+# and a rejected push is tried once after a rebase and then left.
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Make the checks
+        run: node scripts/check-status.mjs
+
+      - name: Commit the checks
+        run: |
+          if git diff --quiet -- status-data.json status-page.json status-now.json; then
+            echo "No status change to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status-data.json status-page.json status-now.json
+          git commit -m "Record status checks"
+          if git push; then
+            exit 0
+          fi
+          # The menu workflow also pushes to main, so one rebase is expected.
+          # This is the only retry: a second failure ends the job.
+          git pull --rebase --autostash
+          git push || {
+            echo "Push rejected twice; the next run will record this one."
+            exit 1
+          }
