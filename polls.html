@@ -15,6 +15,7 @@
         --line: rgba(17, 17, 17, 0.12);
         --green: #1a7f37;
         --green-bg: rgba(26, 127, 55, 0.1);
+        --star: #e3a008;
       }
 
       * {
@@ -584,82 +585,207 @@
         overflow-wrap: anywhere;
       }
 
-      .dish-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .dish-name {
-        min-width: 0;
-      }
-
-      /* Small and quiet, the way the menu page writes it: the average and how
-         many ratings sit behind it. A dash when there are none. */
-      .dish-score {
-        flex: 0 0 auto;
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--muted);
-        white-space: nowrap;
-      }
-
-      .dish-tools {
+      /* Below the name: the stars, the circled "i" and the score, exactly as the
+         menu page lays them out. The score sits on its own line under the
+         stars, which is where the menu page puts it. */
+      .dish-meta {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 1px;
+        flex-wrap: wrap;
+        gap: 2px 6px;
+        margin-top: 2px;
+        min-width: 0;
+        --star-inset: 4px;
       }
 
-      /* One tap sets the score. Each star keeps a 32 px target, so a thumb can
-         hit it at 360. */
-      .dish-stars {
+      .dish-rating {
         display: inline-flex;
         align-items: center;
-        margin-left: -6px;
-        padding: 0;
-        border: 0;
+        gap: 1px;
+        margin-left: -4px;
+        padding: 8px 8px 8px 7px;
+        border: 1px solid transparent;
+        border-radius: 6px;
         background: none;
         font: inherit;
+        font-weight: 500;
+        color: inherit;
+        text-align: left;
         cursor: pointer;
+        min-width: 0;
+        transition: background 0.15s ease, border-color 0.15s ease;
       }
 
-      .dish-stars:focus-visible {
-        outline: 2px solid var(--green);
-        outline-offset: 2px;
+      .dish-rating:hover,
+      .dish-rating:focus-visible {
+        background: rgba(17, 17, 17, 0.05);
+        border-color: rgba(17, 17, 17, 0.12);
+        outline: none;
       }
 
-      .dish-stars[disabled] {
-        cursor: default;
-        opacity: 0.55;
-      }
-
-      .dish-stars .star {
+      .stars {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        color: rgba(17, 17, 17, 0.22);
+        gap: 1px;
+        flex: 0 0 auto;
       }
 
-      .dish-stars .star svg {
+      .star {
+        padding: 1px;
+        color: rgba(17, 17, 17, 0.22);
+        line-height: 0;
+      }
+
+      .star svg {
+        width: 13px;
+        height: 13px;
         display: block;
-        width: 16px;
-        height: 16px;
         fill: currentColor;
       }
 
-      .dish-stars .star.is-on {
-        color: #e3a008;
+      .star.filled {
+        color: var(--star);
+      }
+
+      .rating-summary {
+        flex: 0 0 100%;
+        margin-top: -1px;
+        padding-left: var(--star-inset);
+        font-size: 11px;
+        color: var(--muted);
+        font-weight: 600;
+        white-space: nowrap;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      /* The menu page's rating dialog, unchanged. */
+      .rating-dialog {
+        border: none;
+        border-radius: 12px;
+        padding: 0;
+        width: min(300px, calc(100vw - 32px));
+        box-shadow: 0 14px 34px rgba(17, 17, 17, 0.28);
+        color: var(--text);
+      }
+
+      .rating-dialog::backdrop {
+        background: rgba(17, 17, 17, 0.45);
+      }
+
+      .rating-dialog-form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+      }
+
+      .rating-dialog-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .rating-dialog-dish {
+        margin: -8px 0 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: #2f3842;
+      }
+
+      .rating-dialog-stars {
+        display: flex;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .rating-dialog-star {
+        border: none;
+        background: none;
+        padding: 2px;
+        cursor: pointer;
+        color: rgba(17, 17, 17, 0.22);
+        line-height: 0;
+        border-radius: 50%;
+        transition: transform 0.1s ease, color 0.15s ease;
+      }
+
+      .rating-dialog-star svg {
+        width: 26px;
+        height: 26px;
+        display: block;
+        fill: currentColor;
+      }
+
+      .rating-dialog-star:hover,
+      .rating-dialog-star:focus-visible {
+        transform: scale(1.12);
+        outline: none;
+      }
+
+      .rating-dialog-star.active {
+        color: var(--star);
+      }
+
+      .rating-dialog-hint {
+        margin: 0;
+        min-height: 16px;
+        text-align: center;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .rating-dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+
+      .rating-dialog-button {
+        border: 1px solid rgba(17, 17, 17, 0.18);
+        border-radius: 8px;
+        background: #ffffff;
+        color: #2f3842;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 7px 14px;
+        cursor: pointer;
+        transition: background 0.15s ease, opacity 0.15s ease;
+      }
+
+      .rating-dialog-button:hover:not(:disabled) {
+        background: #f2f4f8;
+      }
+
+      .rating-dialog-button.primary {
+        border-color: transparent;
+        background: var(--green);
+        color: #ffffff;
+      }
+
+      .rating-dialog-button.primary:hover:not(:disabled) {
+        background: #15692c;
+      }
+
+      .rating-dialog-button.danger {
+        margin-right: auto;
+        border-color: rgba(180, 35, 24, 0.28);
+        color: #b42318;
+      }
+
+      .rating-dialog-button.danger:hover:not(:disabled) {
+        background: rgba(180, 35, 24, 0.08);
+      }
+
+      .rating-dialog-button:disabled {
+        opacity: 0.5;
+        cursor: default;
       }
 
       .dish-info {
         flex: 0 0 auto;
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
         padding: 0;
         display: inline-flex;
         align-items: center;
@@ -669,6 +795,7 @@
         background: none;
         color: var(--muted);
         cursor: pointer;
+        transition: color 0.15s ease, border-color 0.15s ease;
       }
 
       .dish-info-glyph {
@@ -676,6 +803,10 @@
         height: 12px;
         display: block;
         fill: currentColor;
+      }
+
+      .nutrition-panel {
+        box-shadow: 0 2px 8px rgba(17, 17, 17, 0.1);
       }
 
       .dish-info:hover {
@@ -940,6 +1071,20 @@
         <p class="pct-crowd" id="pctCrowd"></p>
       </div>
 
+      <dialog class="rating-dialog" id="ratingDialog" aria-labelledby="ratingDialogTitle">
+        <form method="dialog" class="rating-dialog-form" id="ratingDialogForm">
+          <h2 class="rating-dialog-title" id="ratingDialogTitle">Rate this dish</h2>
+          <p class="rating-dialog-dish" id="ratingDialogDish"></p>
+          <div class="rating-dialog-stars" id="ratingDialogStars" role="radiogroup" aria-label="Your rating"></div>
+          <p class="rating-dialog-hint" id="ratingDialogHint"></p>
+          <div class="rating-dialog-actions">
+            <button type="button" class="rating-dialog-button danger" id="ratingDialogDelete" hidden>Delete</button>
+            <button type="button" class="rating-dialog-button" id="ratingDialogCancel">Cancel</button>
+            <button type="submit" class="rating-dialog-button primary" id="ratingDialogSave" disabled>Save</button>
+          </div>
+        </form>
+      </dialog>
+
       <dialog class="sheet" id="how" aria-labelledby="howTitle">
         <h2 id="howTitle">How the predictor works</h2>
         <p>The predictor fits a strength score to every dish from the ratings on the menu page. It does not average stars. Each pair of ratings is one comparison: one dish beat the other.</p>
@@ -1116,7 +1261,7 @@
         const DIET_LABELS = new Set(['vegetarian', 'vegan', 'bewell']);
 
         let dishDetails = {}; // name -> the day's nutrition record
-        let ratingBusy = false;
+        const ratingsById = new Map();
 
         function escapeHtml(value) {
           const div = document.createElement('div');
@@ -1161,33 +1306,33 @@
           const li = document.createElement('li');
           li.dataset.dish = dishKey(name);
 
-          const head = document.createElement('div');
-          head.className = 'dish-head';
           const label = document.createElement('span');
           label.className = 'dish-name';
           label.textContent = name;
-          const score = document.createElement('span');
-          score.className = 'dish-score';
-          score.textContent = '\u2014';
-          score.title = 'No ratings yet';
-          head.append(label, score);
 
-          const tools = document.createElement('div');
-          tools.className = 'dish-tools';
+          // The menu page's dish row, unchanged: a stars button, the circled
+          // "i", and the score on its own line under the stars.
+          const meta = document.createElement('div');
+          meta.className = 'dish-meta';
 
-          const stars = document.createElement('button');
-          stars.type = 'button';
-          stars.className = 'dish-stars';
-          stars.dataset.dish = dishKey(name);
-          stars.dataset.name = name;
-          stars.setAttribute('aria-label', 'Rate ' + name);
-          for (let value = 1; value <= 5; value += 1) {
-            const star = document.createElement('span');
-            star.className = 'star';
-            star.dataset.value = String(value);
-            star.innerHTML = STAR_PATH;
-            stars.appendChild(star);
-          }
+          const rate = document.createElement('button');
+          rate.type = 'button';
+          rate.className = 'dish-rating';
+          rate.dataset.dishId = dishKey(name);
+          rate.dataset.dishName = name;
+          rate.setAttribute('aria-haspopup', 'dialog');
+          rate.setAttribute('aria-label', 'Rate ' + name);
+          const stars = document.createElement('span');
+          stars.className = 'stars';
+          stars.setAttribute('aria-hidden', 'true');
+          stars.innerHTML = [1, 2, 3, 4, 5]
+            .map((value) => `<span class="star" data-value="${value}">${STAR_PATH}</span>`)
+            .join('');
+          rate.appendChild(stars);
+
+          const summary = document.createElement('span');
+          summary.className = 'rating-summary';
+          summary.textContent = 'No ratings yet';
 
           const info = document.createElement('button');
           info.type = 'button';
@@ -1198,37 +1343,34 @@
           info.innerHTML =
             '<svg class="dish-info-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8.35" cy="4.75" r="1.45"/><path d="M7.3 7.5h1.7l-1.1 5.2H6.2z"/></svg>';
 
-          tools.append(stars, info);
-          li.append(head, tools);
+          meta.append(rate, info, summary);
+          li.append(label, meta);
           return li;
         }
 
-        function paintDish(li, entry) {
-          if (!li) return;
-          const score = li.querySelector('.dish-score');
-          const stars = li.querySelector('.dish-stars');
+        // Copied from the menu page, so the stars and the score read the same.
+        function paintRating(el, entry) {
+          if (!el) return;
+          const stars = Array.from(el.querySelectorAll('.star'));
+          const average = entry && entry.count ? Number(entry.average) : 0;
           const count = entry && entry.count ? Number(entry.count) : 0;
           const mine = entry && entry.myRating ? Number(entry.myRating) : 0;
-          const average = count ? Number(entry.average) : 0;
-
-          // Never a fake zero: a dish with no ratings gets a dash.
-          if (count) {
-            score.textContent = average.toFixed(1) + ' (' + count + ')';
-            score.title = average.toFixed(1) + ' out of 5 from ' + count + (count === 1 ? ' rating' : ' ratings');
-          } else {
-            score.textContent = '\u2014';
-            score.title = 'No ratings yet';
-          }
-
           const filled = Math.round(average);
-          stars.querySelectorAll('.star').forEach((star) => {
-            star.classList.toggle('is-on', Number(star.dataset.value) <= filled);
+
+          ratingsById.set(el.dataset.dishId, entry || null);
+
+          stars.forEach((star) => {
+            star.classList.toggle('filled', Number(star.dataset.value) <= filled);
           });
-          stars.dataset.mine = mine ? String(mine) : '';
-          stars.setAttribute(
-            'aria-label',
-            'Rate ' + stars.dataset.name + (mine ? ', your rating is ' + mine + ' of 5' : '')
-          );
+
+          const summary = el.querySelector('.rating-summary')
+            || el.closest('.dish-meta')?.querySelector('.rating-summary');
+          if (!summary) return;
+          if (!count) {
+            summary.textContent = 'No ratings yet';
+          } else {
+            summary.textContent = `${average.toFixed(1)} (${count})${mine ? ` · you ${mine}` : ''}`;
+          }
         }
 
         /** Fills every row on screen from one request for all the names. */
@@ -1245,42 +1387,193 @@
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
             const map = (data && data.ratings) || {};
-            lineupsEl.querySelectorAll('li[data-dish]').forEach((li) => {
-              paintDish(li, map[li.dataset.dish] || null);
+            lineupsEl.querySelectorAll('.dish-rating').forEach((node) => {
+              paintRating(node, map[node.dataset.dishId] || null);
             });
           } catch (error) {
             // The dash stays: the lists are still readable without a score.
           }
         }
 
-        async function setRating(stars, value) {
-          if (ratingBusy) return;
-          const li = stars.closest('li');
-          const dish = stars.dataset.dish;
-          const mine = Number(stars.dataset.mine || 0);
-          ratingBusy = true;
-          stars.disabled = true;
+        // The menu page's save and delete, unchanged.
+        async function submitRating(id, value) {
           try {
-            // A second tap on your own value removes it, through the same
-            // delete route the menu page uses.
-            const removing = mine === value;
             const response = await fetch(API + '/api/ratings', {
-              method: removing ? 'DELETE' : 'POST',
+              method: 'POST',
               cache: 'no-store',
               headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER },
-              body: JSON.stringify(removing ? { dish } : { dish, rating: value })
+              body: JSON.stringify({ dish: id, rating: value })
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
-            paintDish(li, (data && data.rating) || null);
-            clearError();
+            return data && data.rating ? data.rating : null;
           } catch (error) {
             showError('Could not save the rating. Try again.');
-          } finally {
-            stars.disabled = false;
-            ratingBusy = false;
+            return null;
           }
         }
+
+        async function clearRating(id) {
+          const response = await fetch(API + '/api/ratings', {
+            method: 'DELETE',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER },
+            body: JSON.stringify({ dish: id })
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const data = await response.json();
+          return data && data.rating ? data.rating : null;
+        }
+
+        /* ---------- the rating dialog, copied from the menu page ---------- */
+
+        const ratingDialog = document.getElementById('ratingDialog');
+        const ratingDialogForm = document.getElementById('ratingDialogForm');
+        const ratingDialogDish = document.getElementById('ratingDialogDish');
+        const ratingDialogStars = document.getElementById('ratingDialogStars');
+        const ratingDialogHint = document.getElementById('ratingDialogHint');
+        const ratingDialogSave = document.getElementById('ratingDialogSave');
+        const ratingDialogCancel = document.getElementById('ratingDialogCancel');
+        const ratingDialogDelete = document.getElementById('ratingDialogDelete');
+
+        const dialogState = { dishId: null, dishName: '', value: 0, preview: 0 };
+        let focusPreviewArmed = true;
+
+        function dialogStars() {
+          return Array.from(ratingDialogStars.querySelectorAll('.rating-dialog-star'));
+        }
+
+        function renderDialogStars() {
+          const shown = dialogState.preview || dialogState.value;
+          dialogStars().forEach((star) => {
+            const value = Number(star.dataset.value);
+            star.classList.toggle('active', value <= shown);
+            star.setAttribute('aria-checked', String(value === dialogState.value));
+          });
+        }
+
+        function updateDialogHint() {
+          if (!dialogState.preview && !dialogState.value) {
+            ratingDialogHint.textContent = 'Pick a star rating.';
+            return;
+          }
+          const value = dialogState.preview || dialogState.value;
+          ratingDialogHint.textContent = `${value.toFixed(1)} out of 5`;
+        }
+
+        function setDialogPreview(value) {
+          dialogState.preview = value;
+          renderDialogStars();
+          updateDialogHint();
+        }
+
+        function setDialogValue(value) {
+          dialogState.value = value;
+          dialogState.preview = 0;
+          ratingDialogSave.disabled = !value;
+          renderDialogStars();
+          updateDialogHint();
+        }
+
+        function openRatingDialog(id, name) {
+          const entry = ratingsById.get(id) || null;
+          dialogState.dishId = id;
+          dialogState.dishName = name;
+          dialogState.value = entry && entry.myRating ? Number(entry.myRating) : 0;
+          dialogState.preview = 0;
+          ratingDialogDish.textContent = name;
+          ratingDialogSave.disabled = !dialogState.value;
+          ratingDialogDelete.hidden = !dialogState.value;
+          ratingDialogDelete.disabled = false;
+          renderDialogStars();
+          updateDialogHint();
+          focusPreviewArmed = false;
+          if (!ratingDialog.open) ratingDialog.showModal();
+          const focusValue = dialogState.value || 1;
+          const focusStar = ratingDialogStars.querySelector(
+            `.rating-dialog-star[data-value="${focusValue}"]`
+          );
+          if (focusStar) focusStar.focus();
+          focusPreviewArmed = true;
+        }
+
+        function closeRatingDialog() {
+          if (ratingDialog.open) ratingDialog.close();
+          dialogState.dishId = null;
+          dialogState.value = 0;
+          dialogState.preview = 0;
+        }
+
+        ratingDialogStars.innerHTML = [1, 2, 3, 4, 5]
+          .map(
+            (value) =>
+              `<button type="button" class="rating-dialog-star" data-value="${value}" role="radio" aria-checked="false" aria-label="${value} star${value > 1 ? 's' : ''}">${STAR_PATH}</button>`
+          )
+          .join('');
+
+        ratingDialogStars.addEventListener('pointerover', (event) => {
+          const star = event.target.closest('.rating-dialog-star');
+          if (star) setDialogPreview(Number(star.dataset.value));
+        });
+        ratingDialogStars.addEventListener('pointerleave', () => setDialogPreview(0));
+        ratingDialogStars.addEventListener('focusin', (event) => {
+          if (!focusPreviewArmed) {
+            focusPreviewArmed = true;
+            return;
+          }
+          const star = event.target.closest('.rating-dialog-star');
+          if (star) setDialogPreview(Number(star.dataset.value));
+        });
+        ratingDialogStars.addEventListener('focusout', () => setDialogPreview(0));
+        ratingDialogStars.addEventListener('click', (event) => {
+          const star = event.target.closest('.rating-dialog-star');
+          if (star) setDialogValue(Number(star.dataset.value));
+        });
+
+        ratingDialogCancel.addEventListener('click', closeRatingDialog);
+        ratingDialog.addEventListener('click', (event) => {
+          if (event.target === ratingDialog) closeRatingDialog();
+        });
+        ratingDialog.addEventListener('close', () => {
+          dialogState.dishId = null;
+          dialogState.value = 0;
+          dialogState.preview = 0;
+        });
+
+        ratingDialogDelete.addEventListener('click', async () => {
+          if (!dialogState.dishId || !dialogState.value) return;
+          const id = dialogState.dishId;
+          ratingDialogDelete.disabled = true;
+          ratingDialogSave.disabled = true;
+          try {
+            const entry = await clearRating(id);
+            closeRatingDialog();
+            ratingsById.set(id, entry);
+            const node = lineupsEl.querySelector(`.dish-rating[data-dish-id="${CSS.escape(id)}"]`);
+            if (node) paintRating(node, entry);
+            clearError();
+          } catch (error) {
+            ratingDialogHint.textContent = 'Could not remove your rating. Try again.';
+            ratingDialogDelete.disabled = false;
+            ratingDialogSave.disabled = !dialogState.value;
+          }
+        });
+
+        ratingDialogForm.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          if (!dialogState.dishId || !dialogState.value) return;
+          const id = dialogState.dishId;
+          const value = dialogState.value;
+          ratingDialogSave.disabled = true;
+          const entry = await submitRating(id, value);
+          closeRatingDialog();
+          if (entry) {
+            ratingsById.set(id, entry);
+            const node = lineupsEl.querySelector(`.dish-rating[data-dish-id="${CSS.escape(id)}"]`);
+            if (node) paintRating(node, entry);
+            clearError();
+          }
+        });
 
         /* ---------- the nutrition panel ---------- */
 
@@ -1434,16 +1727,18 @@
           if (nutritionOwner) closeNutrition();
         }, { passive: true });
 
+        // The stars or the score open the dialog; the glyph opens the panel.
         lineupsEl.addEventListener('click', (event) => {
           const info = event.target.closest('.dish-info');
           if (info) {
             openNutrition(info);
             return;
           }
-          const stars = event.target.closest('.dish-stars');
-          const star = event.target.closest('.star');
-          if (!stars || !star) return;
-          setRating(stars, Number(star.dataset.value));
+          const meta = event.target.closest('.dish-meta');
+          if (!meta) return;
+          const button = meta.querySelector('.dish-rating');
+          if (!button) return;
+          openRatingDialog(button.dataset.dishId, button.dataset.dishName || button.dataset.dishId);
         });
 
         function renderLineups(lineup) {
