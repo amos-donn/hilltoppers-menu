@@ -1,13 +1,16 @@
 name: Status check job
 
 # One round of status checks, shared by two workflows:
-#   status.yml       every 15 minutes, from GitHub's schedule (best effort)
+#   status.yml       by hand, or when one of its own files changes
 #   update-menu.yml  whenever the menu is rebuilt, which has its own schedule
 #                    and its own push trigger
 #
 # GitHub's schedule drops runs: this repo's */5 menu cron has produced two or
-# three runs a day instead of 288. So a second workflow runs the same job, and
-# the page itself says when the newest check is too old to trust.
+# three runs a day instead of 288, and the 15-minute status cron produced none
+# at all. So the checks no longer depend on GitHub's scheduler: the Worker runs
+# the same checks on its own five-minute tick (worker/src/status.ts). This job
+# stays as the second check and as the raw record, and the page itself says when
+# the newest check is too old to trust.
 #
 # Only the automatic GITHUB_TOKEN is used: no secret, no API key, no paid plan.
 # A failed request is written down as a failed check; the job does not retry it,

@@ -1,19 +1,20 @@
 name: Status checks
 
-# Thirteen requests every 15 minutes, recorded to status-data.json. The page and
-# the incident banner are built from that file alone, so they never call the
-# Worker or the database.
+# The status check by hand, or when its own files change, recorded to
+# status-data.json. The page and the incident banner are built from that file,
+# so they never call the Worker or the database to read it.
 #
-# GitHub's own schedule is best effort and it does drop runs on this repo: the
-# */5 menu cron has produced two or three runs a day instead of 288. So this
-# workflow is one of two triggers for the same job (the other is
-# update-menu.yml), and the page says when the newest check is too old to trust
-# rather than showing a stale "all systems operational".
+# There is no schedule here on purpose. This workflow had `*/15 * * * *` for two
+# days and GitHub's `schedule` event produced zero runs for it (the runs API
+# counts none with `event=schedule`), while its `*/5` menu neighbour fired two or
+# three times a day instead of 288. GitHub's cron is best effort and it drops
+# this repo. So the checks now run on the Worker's own five-minute timer
+# (`worker/src/status.ts`, served at GET /status.json), which does not depend on
+# GitHub at all. This workflow stays as the second check: run it by hand, or let
+# update-menu.yml call the same job when the menu is rebuilt.
 #
 # Only the automatic GITHUB_TOKEN is used: no secret, no API key, no paid plan.
 on:
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
   push:
     branches: [main]

@@ -2,8 +2,9 @@
 // (a) the day grid, uptime and the honesty line
 // (b) a percentage is never shown without checks behind it
 // (c) the banner on the other pages, and its staleness rule
-// (d) the workflow is valid YAML with a schedule
+// (d) the checks do not depend on GitHub's schedule any more
 // (e) every failure class, and one incident per outage
+// (g) one Worker tick folds into the page file without losing history
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +17,7 @@ import {
   STALE_MS,
   bannerHtml,
   buildPayload,
+  advanceStatus,
   classifyCheck,
   formatPercent,
   formatUptime,
@@ -324,18 +326,31 @@ test('(c) the thin banner stays on the other pages, and /status uses the wide ca
 
   const status = await readText('status.html');
   assert.doesNotMatch(status, /status-banner\.js/, 'no second red bar above the wide card');
-  assert.match(status, /status-page\.json/);
-  assert.doesNotMatch(status, /workers\.dev/);
+  assert.match(status, /WORKER_ORIGIN[^\n]*\/status\.json/, 'the Worker file is the first choice');
+  assert.ok(
+    status.indexOf('${WORKER_ORIGIN}/status.json') < status.indexOf("'./status-page.json'"),
+    'the copy on this site is the fallback'
+  );
+
+  const banner = await readText('status-banner.js');
+  assert.match(banner, /workers\.dev\/status\.json/, 'the banner reads the Worker file first');
+  assert.ok(
+    banner.indexOf('read(WORKER)') < banner.indexOf('read(SITE)'),
+    'the banner falls back to the site copy'
+  );
 });
 
-test('(d) the check job has a 15-minute schedule, a second trigger and no secret', async () => {
+test('(d) the checks no longer wait on GitHub, and the GitHub path stays a second check', async () => {
   const doc = parseYaml(await readText('.github/workflows/status.yml'));
   const trigger = doc.on ?? doc[true] ?? doc['true'];
 
-  assert.ok(trigger && Array.isArray(trigger.schedule), 'the workflow has an on.schedule trigger');
-  assert.deepEqual(
-    trigger.schedule.map((entry) => entry.cron),
-    ['*/15 * * * *']
+  assert.equal(trigger.schedule, undefined, 'no schedule: the one there produced zero runs');
+  assert.ok('workflow_dispatch' in trigger, 'it can still be run by hand');
+  assert.ok(trigger.push, 'and on a change to its own files');
+  assert.match(
+    await readText('.github/workflows/status.yml'),
+    /zero runs/,
+    'the workflow says why the schedule went'
   );
   assert.equal(doc.permissions.contents, 'write');
   assert.equal(doc.jobs.check.uses, './.github/workflows/status-checks.yml', 'the job is shared');
@@ -360,6 +375,22 @@ test('(d) the check job has a 15-minute schedule, a second trigger and no secret
     '.github/workflows/update-menu.yml',
   ]) {
     assert.doesNotMatch(await readText(path), /secrets\./, `${path} reads no secret`);
+  }
+
+  // The Worker does the checks on a tick that is already there, keeps the result
+  // in KV and serves it as JSON. Nothing in that path needs a key.
+  const config = await readText('worker/wrangler.toml');
+  assert.match(config, /crons = \["\*\/5 \* \* \* \*"/, 'a five-minute tick already exists');
+  assert.match(config, /binding = "STATUS_KV"/, 'the status state has its own store');
+
+  const index = await readText('worker/src/index.ts');
+  assert.match(index, /handleStatus\(request/, '/status.json is served before the ratings routes');
+  assert.match(index, /refreshStatus\(env/, 'the tick runs the checks');
+
+  const checks = await readText('worker/src/status.ts');
+  assert.match(checks, /from '\.\.\/\.\.\/scripts\/status-lib\.js'/, 'one list of checks, not two');
+  for (const path of ['worker/src/status.ts', 'worker/src/index.ts', 'worker/wrangler.toml']) {
+    assert.doesNotMatch(await readText(path), /secrets\.|API_KEY|API_TOKEN/, `${path} holds no key`);
   }
 });
 
@@ -422,4 +453,64 @@ test('the shipped files agree with each other and hold only real checks', async 
   assert.equal(data.incidents.length, 1);
   assert.equal(data.incidents[0].source, 'backfill');
   assert.equal(data.incidents[0].class, 'd1_read_limit');
+});
+
+test('(g) one tick folds into the page file without losing the days before it', () => {
+  const base = buildPayload({ schema: 2, checks: run({}, '2026-12-09T09:00Z'), incidents: [] }, NOW);
+  const next = advanceStatus(base, { at: AT, checks: run({}, AT) }, NOW);
+
+  assert.equal(next.rows.length, base.rows.length, 'every day is still there');
+  const today = next.rows[0];
+  assert.equal(today.day, TODAY);
+  assert.equal(today.made, 26, 'both runs count');
+  assert.equal(today.failed, 0);
+  assert.equal(today.cells[14].state, 'green');
+  assert.equal(today.cells[14].checked, true);
+  assert.equal(today.cells[9].state, 'green', 'the earlier hour is carried forward');
+  assert.equal(next.windows[0].made, 26, 'today adds up from the rows');
+  assert.equal(next.lastCheckAt, AT);
+  assert.equal(next.firstCheckAt, '2026-12-09T09:00Z');
+  assert.equal(next.open, null);
+  assert.equal(staleInfo(next, new Date('2026-12-09T15:10:00Z')).text.startsWith('Checks stopped'), true);
+});
+
+test('(g) a failed tick opens one incident, and the next good tick closes it', () => {
+  const base = buildPayload({ schema: 2, checks: [], incidents: [] }, NOW);
+  const down = advanceStatus(
+    base,
+    { at: AT, checks: run(failAll(ROUTES, { status: 503, body: LIMIT_SAID })) },
+    NOW
+  );
+
+  assert.equal(down.incidents.length, 1, 'eight failed routes are one incident');
+  assert.equal(down.incidents[0].class, 'd1_read_limit');
+  assert.equal(down.incidents[0].source, undefined, 'served as the page reads it');
+  assert.equal(down.open.part, 'Account', 'the banner gets its short title');
+  assert.equal(down.open.short, 'Over the daily read limit');
+  assert.match(bannerHtml(down, NOW), /Over the daily read limit/);
+  assert.equal(bannerHtml(down, NOW).includes('Checks stopped'), false, 'the tick is fresh');
+
+  const back = advanceStatus(
+    down,
+    { at: '2026-12-09T14:35Z', checks: run({}, '2026-12-09T14:35Z') },
+    new Date('2026-12-09T14:35:00Z')
+  );
+  assert.equal(back.open, null);
+  assert.equal(back.incidents[0].end, '2026-12-09T14:35Z');
+  assert.equal(bannerHtml(back, new Date('2026-12-09T14:35:00Z')), '', 'the bar goes when it is over');
+});
+
+test('(g) a green tick does not paint over a red hour the file already had', () => {
+  const base = buildPayload(
+    { schema: 2, checks: run(failAll(ROUTES, { status: 503, body: DB_SAID }), AT), incidents: [] },
+    NOW
+  );
+  assert.equal(base.rows[0].cells[14].state, 'red');
+
+  const next = advanceStatus(
+    base,
+    { at: '2026-12-09T14:25Z', checks: run({}, '2026-12-09T14:25Z') },
+    new Date('2026-12-09T14:25:00Z')
+  );
+  assert.equal(next.rows[0].cells[14].state, 'red', 'the hour keeps what it saw');
 });

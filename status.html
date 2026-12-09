@@ -495,9 +495,9 @@
       <a class="back" href="./">Hilltoppers Menu</a>
       <h1>Status</h1>
       <p class="lede">
-        Thirteen checks, aimed at every 15 minutes: the three pages, eight Worker routes and the
-        saved menu file. When the newest check is over 45 minutes old, this page says so instead of
-        guessing.
+        Thirteen checks, every five minutes: the three pages, eight Worker routes and the saved menu
+        file. The ratings Worker runs them on its own timer and answers for them from its own store.
+        When the newest check is over 45 minutes old, this page says so instead of guessing.
       </p>
 
       <div id="status-body">
@@ -506,13 +506,17 @@
 
       <footer class="foot">
         <p>
-          The page reads <a href="./status-page.json">status-page.json</a> and nothing else, so it
-          never calls the Worker. The raw record is <a href="./status-data.json">status-data.json</a>,
-          written by the “Status checks” GitHub Actions workflow.
+          The page reads
+          <a href="https://hilltoppers-menu-ratings.amos-donn.workers.dev/status.json">status.json</a>
+          from the ratings Worker, which keeps it in its own key-value store and never reads the
+          database to answer. If that request fails, the page falls back to
+          <a href="./status-page.json">status-page.json</a> on this site. The raw record is
+          <a href="./status-data.json">status-data.json</a>, written by the “Status checks” GitHub
+          Actions workflow when it runs.
         </p>
         <p>
-          A 15-minute schedule, which GitHub can delay or skip; 40 days of raw checks; history back
-          to 25 September 2026.
+          Five-minute checks from the Worker; 40 days of raw checks; history back to 25 September
+          2026.
         </p>
       </footer>
     </main>
@@ -520,21 +524,42 @@
     <script type="module">
       // The version on the module URL keeps a cached script from pairing with a
       // newer page. Bump it whenever status-lib.js changes.
-      import { renderStatusHtml } from './scripts/status-lib.js?v=5';
+      import { WORKER_ORIGIN, renderStatusHtml } from './scripts/status-lib.js?v=6';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {
         target.innerHTML = `<p class="failed">${text}</p>`;
       };
 
-      try {
-        const response = await fetch('./status-page.json', { cache: 'no-store' });
-        if (!response.ok) throw new Error(`status-page.json returned ${response.status}`);
-        const data = await response.json();
+      // The Worker's tick writes this every five minutes and answers from its own
+      // store, so it is the first choice. The copy on this site is the fallback:
+      // GitHub's schedule is best effort, and the page says when a copy is old.
+      const sources = [
+        { url: `${WORKER_ORIGIN}/status.json`, remote: true },
+        { url: './status-page.json', remote: false },
+      ];
+
+      let data = null;
+      let lastError = null;
+      for (const source of sources) {
+        try {
+          const response = await fetch(source.url, {
+            cache: 'no-store',
+            ...(source.remote ? { signal: AbortSignal.timeout(6000) } : {}),
+          });
+          if (!response.ok) throw new Error(`${source.url} returned ${response.status}`);
+          data = await response.json();
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+
+      if (data) {
         target.innerHTML = renderStatusHtml(data, new Date());
-      } catch (error) {
+      } else {
         failed('The status data could not be read. Try again in a minute.');
-        console.error('[status]', error);
+        console.error('[status]', lastError);
       }
     </script>
   </body>

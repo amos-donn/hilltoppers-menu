@@ -1,12 +1,9 @@
-import { handleRatings, type RatingsEnv } from './ratings';
-import { getMenuDay, listMenuDays, menuStats, type MenuEnv } from './menu';
-import { getLeaderboard, refreshLeaderboards } from './leaderboard';
+import { dispatch, type Env } from './dispatch';
+import { refreshLeaderboards } from './leaderboard';
 import { syncMenu } from './sync';
 import { refreshSnapshots } from './snapshots';
-import { handleVotes, type VotesEnv } from './votes';
-import { json, preflight } from './http';
-
-type Env = RatingsEnv & MenuEnv & VotesEnv;
+import { handleStatus, refreshStatus, type StatusEnv, type WorkerEnv } from './status';
+import { json } from './http';
 
 /**
  * The menu sync ticks, twice a day. The pages read `menu-all.json` directly, so
@@ -21,21 +18,6 @@ export const MENU_SYNC_CRONS = ['15 5 * * *', '15 15 * * *'];
  * daylight time that is 6:00, 11:00, 13:00 and 19:00.
  */
 const FIXED_HOURS = [10, 15, 17, 23];
-
-async function handleMenu(request: Request, env: Env): Promise<Response | null> {
-  const { pathname } = new URL(request.url);
-  const method = request.method;
-
-  if (method === 'OPTIONS') return preflight();
-  // Read-only, and cached in D1: it never touches a rating. The menu is written
-  // by the cron below, so there is no write route to guard.
-  if (pathname === '/api/leaderboard' && method === 'GET') return getLeaderboard(request, env);
-  if (pathname === '/api/menu/day' && method === 'GET') return getMenuDay(request, env);
-  if (pathname === '/api/menu/days' && method === 'GET') return listMenuDays(env);
-  if (pathname === '/api/menu/stats' && method === 'GET') return menuStats(env);
-
-  return null;
-}
 
 /**
  * The cron's cache work. A tick with nothing to rebuild costs one row read (the
@@ -57,13 +39,14 @@ async function refreshCaches(env: Env, now: number): Promise<void> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    // The status answer is served first and from KV alone, so a spent database
+    // quota cannot take the status page down with it.
+    const status = await handleStatus(request, env);
+    if (status) return status;
+
     try {
-      const menu = await handleMenu(request, env);
-      if (menu) return menu;
-      const votes = await handleVotes(request, env);
-      if (votes) return votes;
-      return await handleRatings(request, env);
+      return await dispatch(request, env);
     } catch (error) {
       console.error('[ratings]', error);
       return json({ error: 'Ratings are unavailable. Please try again.' }, 503);
@@ -77,8 +60,19 @@ export default {
    *
    * The same cron rebuilds the page numbers. On a tick where no write has
    * landed, that costs one row.
+   *
+   * It also runs the status checks, on the tick that is already here, because
+   * GitHub's schedule dropped the 15-minute job this repo used to rely on.
    */
-  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
+    // A deploy without the KV binding logs an error and leaves the GitHub path
+    // as the only writer; it must not stop the cache or menu ticks.
+    ctx.waitUntil(
+      refreshStatus(env as StatusEnv, Date.now())
+        .then((result) => console.log('[status]', JSON.stringify(result)))
+        .catch((error: unknown) => console.error('[status]', error))
+    );
+
     if (MENU_SYNC_CRONS.includes(event.cron)) {
       ctx.waitUntil(
         syncMenu(env)

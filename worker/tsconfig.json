@@ -10,6 +10,9 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "esModuleInterop": true,
+    // The status checks reuse scripts/status-lib.js, the same file the page and
+    // the Action load, so there is one list of checks and one rollup.
+    "allowJs": true,
     "forceConsistentCasingInFileNames": true
   },
   "include": ["src"]

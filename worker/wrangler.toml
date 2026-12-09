@@ -16,6 +16,15 @@ workers_dev = true
 [triggers]
 crons = ["*/5 * * * *", "15 5 * * *", "15 15 * * *"]
 
+# Where the status checks live. The */5 tick below runs the same thirteen checks
+# the Status checks Action runs and writes the result to one small key here,
+# which is served at GET /status.json. It is KV and not D1 on purpose: the page
+# then keeps answering when the free daily row-read limit is spent, which is the
+# outage that took the status page down before.
+[[kv_namespaces]]
+binding = "STATUS_KV"
+id = "REPLACE_WITH_STATUS_KV_ID"
+
 [[d1_databases]]
 binding = "RATINGS_DB"
 database_name = "hilltoppers-menu-ratings"

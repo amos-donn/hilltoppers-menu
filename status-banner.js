@@ -1,12 +1,21 @@
-// Puts the red incident banner at the top of any page. It reads only the small
-// status-now.json file: no Worker and no database request. An open incident
-// keeps its banner even when the checks stopped; the banner then carries the
-// last check time. Every error path is silent, so a missing or broken file
-// leaves the page exactly as it was.
+// Puts the red incident banner at the top of any page. It reads the Worker's
+// status.json first, because that file is written every five minutes by the
+// Worker's own timer, and falls back to the small status-now.json file on this
+// site when that request fails. An open incident keeps its banner even when the
+// checks stopped; the banner then carries the last check time. Every error path
+// is silent, so a missing or broken file leaves the page exactly as it was.
 (function () {
   var STYLE_ID = 'incident-banner-style';
   // Versioned so a cached script never pairs with a newer banner loader.
-  var LIB = './scripts/status-lib.js?v=5';
+  var LIB = './scripts/status-lib.js?v=6';
+  var WORKER = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev/status.json';
+  var SITE = './status-now.json';
+
+  function read(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (response) {
+      return response.ok ? response.json() : null;
+    });
+  }
 
   function paint(lib, data) {
     var html = lib.bannerHtml(data, new Date());
@@ -26,9 +35,16 @@
   }
 
   try {
-    fetch('./status-now.json', { cache: 'no-store' })
-      .then(function (response) {
-        return response.ok ? response.json() : null;
+    read(WORKER)
+      .catch(function () {
+        return null;
+      })
+      .then(function (data) {
+        // The Worker answers with both the newest check time and the open
+        // incident, so one file is enough for the bar.
+        return data || read(SITE).catch(function () {
+          return null;
+        });
       })
       .then(function (data) {
         if (!data) return;

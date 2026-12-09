@@ -37,6 +37,13 @@ export const SCHEMA = 2;
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
 
+/** The three downtime windows, in the order the page draws them. */
+export const WINDOW_LABELS = [
+  'Downtime today (UTC)',
+  'Downtime, last 7 days',
+  'Downtime, last 30 days',
+];
+
 /** Everything the monitor looks at, every run. */
 export const CHECKS = [
   { name: 'site', kind: 'http', group: 'site', label: 'menu page', origin: 'site', path: '/' },
@@ -603,9 +610,9 @@ export function buildPayload(data, now = new Date()) {
   const todayStart = utcDayStart(nowMs);
 
   const windows = [
-    figureWindow('Downtime today (UTC)', checks, todayStart, nowMs),
-    figureWindow('Downtime, last 7 days', checks, todayStart - 6 * DAY_MS, nowMs),
-    figureWindow('Downtime, last 30 days', checks, todayStart - 29 * DAY_MS, nowMs),
+    figureWindow(WINDOW_LABELS[0], checks, todayStart, nowMs),
+    figureWindow(WINDOW_LABELS[1], checks, todayStart - 6 * DAY_MS, nowMs),
+    figureWindow(WINDOW_LABELS[2], checks, todayStart - 29 * DAY_MS, nowMs),
   ];
 
   const archiveStart = Date.parse(`${ARCHIVE_START}T00:00:00Z`);
@@ -658,6 +665,7 @@ export function buildPayload(data, now = new Date()) {
       cells,
       made,
       failed,
+      slow,
       uptime: made ? ((made - failed) / made) * 100 : null,
       state: failed ? 'bad' : slow ? 'amber' : 'ok',
     });
@@ -681,6 +689,185 @@ export function buildPayload(data, now = new Date()) {
       trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
       open: open ? open.id : null,
     },
+    // The banner reads this, so one file answers for the card and the bar.
+    open: open
+      ? {
+          id: open.id,
+          title: open.title,
+          short: open.short,
+          part: open.part,
+          start: open.start,
+        }
+      : null,
+  };
+}
+
+/** Which part an incident belongs to, for an incident that carries no group. */
+function incidentGroup(incident) {
+  return incident.group || groupOfOfPart(incident.part);
+}
+
+/**
+ * One run against a list of incidents: a part that failed opens one incident if
+ * none is open for it, and an incident closes at the run where its whole part
+ * passes. That is the same rule `incidentsFor` applies to a file of checks, done
+ * a run at a time so the Worker's tick never reads the whole history.
+ */
+export function advanceIncidents(incidents, runChecks, at) {
+  const list = (incidents || []).filter((incident) => incident && incident.start).map((incident) => ({ ...incident }));
+  const checks = sortChecks(runChecks);
+
+  const failing = new Map();
+  for (const check of checks) {
+    const key = classifyCheck(check);
+    if (!key || key === 'slow') continue;
+    const group = groupOf(check.name);
+    const entry = failing.get(group) || { classes: [], checks: [] };
+    entry.classes.push(key);
+    entry.checks.push(check);
+    failing.set(group, entry);
+  }
+
+  for (const [group, entry] of failing) {
+    const already = list.find((incident) => !incident.end && incidentGroup(incident) === group);
+    if (!already) list.push(incidentView(makeIncident(group, entry, { at, checks })));
+  }
+
+  for (const incident of list) {
+    if (incident.end) continue;
+    const group = incidentGroup(incident);
+    const members = checks.filter((check) => groupOf(check.name) === group);
+    if (members.length && members.every(checkOk)) incident.end = at;
+  }
+
+  return list.sort((a, b) => String(b.start).localeCompare(String(a.start)));
+}
+
+/** One row of the grid with no check on it yet. */
+function emptyRow(day, nowMs) {
+  const dayStart = Date.parse(`${day}T00:00:00Z`);
+  const cells = [];
+  for (let hour = 0; hour < 24; hour++) {
+    cells.push(dayStart + hour * HOUR_MS >= nowMs ? { state: 'later' } : { state: 'green' });
+  }
+  return { day, cells, made: 0, failed: 0, slow: 0, uptime: null, state: 'ok' };
+}
+
+/**
+ * The next state after one run of checks.
+ *
+ * This is what the Worker's five-minute tick calls: it takes the state it last
+ * wrote (or, on the first tick, the page file the Action has been writing) and
+ * folds in one run. Only the hour of the run and the day totals move, so the
+ * tick is cheap however much history the file holds, and the hourly bars back
+ * to the archive start are carried forward untouched.
+ *
+ * Two things are never invented: an hour keeps a red or amber cell it already
+ * had when a later run in the same hour passes, and the run time is the newest
+ * check's own `at`, so a stopped tick cannot look fresh.
+ */
+export function advanceStatus(state, run, now = new Date()) {
+  const nowMs = now.getTime();
+  const checks = sortChecks((run && run.checks) || []);
+  const base =
+    state && Array.isArray(state.rows) && state.rows.length
+      ? state
+      : buildPayload({ schema: SCHEMA, checks: [], incidents: [] }, now);
+  if (!checks.length) return base;
+
+  const at = checks[checks.length - 1].at;
+  const atDate = new Date(at);
+  const day = dayKey(atDate);
+  const hour = atDate.getUTCHours();
+  const hourKey = `${day}T${String(hour).padStart(2, '0')}`;
+
+  const rows = base.rows.map((row) => ({
+    ...row,
+    cells: row.cells.map((cell) => ({ ...cell })),
+  }));
+  let today = rows.find((row) => row.day === day);
+  if (!today) {
+    today = emptyRow(day, nowMs);
+    rows.unshift(today);
+    rows.sort((a, b) => String(b.day).localeCompare(String(a.day)));
+  }
+
+  const made = checks.length;
+  const failed = checks.filter(checkFailed).length;
+  const slow = checks.filter(checkSlow).length;
+  const trend = slowTrend(checks);
+
+  const hours = { ...(base.hours || {}) };
+  const bucket = { ...(hours[hourKey] || {}) };
+  const existing = today.cells[hour];
+  if (!hours[hourKey] && existing && (existing.state === 'red' || existing.state === 'amber')) {
+    // The file already said this hour was bad. One green run does not undo that.
+    bucket.inherited = existing.state;
+  }
+  bucket.made = (Number(bucket.made) || 0) + made;
+  bucket.failed = (Number(bucket.failed) || 0) + failed;
+  bucket.slow = (Number(bucket.slow) || 0) + slow;
+  hours[hourKey] = bucket;
+
+  const cellState =
+    bucket.inherited === 'red' || bucket.failed > 0
+      ? 'red'
+      : bucket.inherited === 'amber' || bucket.slow > 0 || trend
+      ? 'amber'
+      : 'green';
+  today.cells[hour] = { state: cellState, checked: true };
+
+  today.made = (Number(today.made) || 0) + made;
+  today.failed = (Number(today.failed) || 0) + failed;
+  today.slow = (Number(today.slow) || 0) + slow;
+  today.uptime = today.made ? ((today.made - today.failed) / today.made) * 100 : null;
+  today.state = today.failed
+    ? 'bad'
+    : today.slow > 0 || today.cells.some((cell) => cell.state === 'amber')
+    ? 'amber'
+    : 'ok';
+
+  // Two days of hour buckets is more than the tick ever looks back over.
+  const cutoff = dayKey(nowMs - 2 * DAY_MS);
+  for (const key of Object.keys(hours)) {
+    if (key.slice(0, 10) < cutoff) delete hours[key];
+  }
+
+  const todayStart = utcDayStart(nowMs);
+  const windows = WINDOW_LABELS.map((label, index) => {
+    const span = index === 0 ? 0 : index === 1 ? 6 : 29;
+    const from = dayKey(todayStart - span * DAY_MS);
+    let madeSum = 0;
+    let failedSum = 0;
+    for (const row of rows) {
+      if (row.day < from || row.day > day) continue;
+      madeSum += Number(row.made) || 0;
+      failedSum += Number(row.failed) || 0;
+    }
+    return { label, made: madeSum, failed: failedSum };
+  });
+
+  const incidents = advanceIncidents(base.incidents, checks, at);
+  const open = incidents.find((incident) => !incident.end) || null;
+
+  return {
+    schema: SCHEMA,
+    generatedAt: new Date(nowMs).toISOString(),
+    firstCheckAt: base.firstCheckAt || checks[0].at,
+    lastCheckAt: at,
+    archiveStart: base.archiveStart || ARCHIVE_START,
+    windows,
+    rows,
+    incidents,
+    notes: {
+      days: rows.length,
+      trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
+      open: open ? open.id : null,
+    },
+    open: open
+      ? { id: open.id, title: open.title, short: open.short, part: open.part, start: open.start }
+      : null,
+    hours,
   };
 }
 
