@@ -142,6 +142,52 @@ describe('the vote', () => {
   });
 });
 
+describe('removing a vote', () => {
+  const del = (device?: string) => worker.fetch(req('/api/votes', 'DELETE', undefined, device), env);
+
+  test('takes the vote back and the split drops', async () => {
+    await menuUp();
+    await vote('classicKitchen', 'phone-a');
+    await vote('globalFare', 'phone-b');
+
+    const res = await del('phone-a');
+    expect(res.status).toBe(200);
+    const body = await bodyOf(res);
+    expect(body).toMatchObject({ total: 1, split: { classicKitchen: 0, globalFare: 1 }, mine: null });
+
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM votes').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(1);
+  });
+
+  test('can be pressed again without an error', async () => {
+    await menuUp();
+    await vote('globalFare', 'phone-a');
+    expect((await del('phone-a')).status).toBe(200);
+    const second = await del('phone-a');
+    expect(second.status).toBe(200);
+    expect((await bodyOf(second)).total).toBe(0);
+  });
+
+  test('needs a device id', async () => {
+    await menuUp();
+    await vote('globalFare', 'phone-a');
+    expect((await del()).status).toBe(400);
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM votes').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(1);
+  });
+
+  test('is refused once the day\'s menu is gone', async () => {
+    await menuUp();
+    await vote('classicKitchen', 'phone-a');
+    await env.RATINGS_DB.prepare('DELETE FROM menu_days').run();
+
+    const res = await del('phone-a');
+    expect(res.status).toBe(409);
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM votes').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(1);
+  });
+});
+
 describe('the window', () => {
   test('today is open once the menu is up', async () => {
     await menuUp();

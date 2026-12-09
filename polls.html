@@ -299,6 +299,65 @@
         font-weight: 600;
       }
 
+      /* Where today sits against every past day. One flat row of hairlines,
+         today in the site's green. */
+      .percentile {
+        margin: 12px 0 0;
+      }
+
+      .pct-graph {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 30px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .pct-bar {
+        flex: 1 1 0;
+        min-width: 1px;
+        background: rgba(17, 17, 17, 0.16);
+      }
+
+      .pct-bar.is-today {
+        background: var(--green);
+      }
+
+      .pct-line {
+        margin: 8px 0 0;
+        font-size: 13px;
+        line-height: 18px;
+      }
+
+      .pct-crowd {
+        margin: 2px 0 0;
+        font-size: 12px;
+        line-height: 17px;
+        color: var(--muted);
+      }
+
+      .percentile p:only-child {
+        margin-bottom: 0;
+      }
+
+      .unvote {
+        appearance: none;
+        border: none;
+        background: none;
+        color: var(--green);
+        font: inherit;
+        font-size: 12px;
+        padding: 0;
+        margin-left: 10px;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+
+      .unvote:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+
       /* The one loud line on the page: the predictor needs more votes. */
       .callout {
         margin: 14px 0 0;
@@ -422,6 +481,13 @@
 
       <p class="question" id="question">Which did you get today?</p>
       <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+
+      <div class="percentile" id="percentile" hidden>
+        <div class="pct-graph" id="pctGraph" aria-hidden="true"></div>
+        <p class="pct-line" id="pctLine"></p>
+        <p class="pct-crowd" id="pctCrowd"></p>
+      </div>
+
       <div class="choices" id="choices" hidden>
         <button class="choice" type="button" data-side="classicKitchen" aria-pressed="false">
           <span class="mark" aria-hidden="true">
@@ -475,6 +541,12 @@
         const saidEl = document.getElementById('said');
         const noteEl = document.getElementById('note');
         const calloutEl = document.getElementById('callout');
+        const pctEl = document.getElementById('percentile');
+        const pctGraph = document.getElementById('pctGraph');
+        const pctLine = document.getElementById('pctLine');
+        const pctCrowd = document.getElementById('pctCrowd');
+        const SHORT = { classicKitchen: 'Classic', globalFare: 'Global' };
+        let pctKey = null; // the vote the drawn graph belongs to
         const errorEl = document.getElementById('error');
         const lineupsEl = document.getElementById('lineups');
         const ckHead = document.getElementById('ckHead');
@@ -618,6 +690,79 @@
           }
         }
 
+        /**
+         * Where today sits among the days that already have votes. Read-only:
+         * the numbers come from /api/votes/history, and a failed call leaves the
+         * block empty rather than showing a guess.
+         */
+        async function showPercentile(mine) {
+          if (!state || !state.open || !mine) {
+            pctEl.hidden = true;
+            pctKey = null;
+            return;
+          }
+          const key = state.date + '|' + mine;
+          if (key === pctKey) {
+            pctEl.hidden = false;
+            return;
+          }
+
+          let history;
+          try {
+            history = await get('/api/votes/history');
+          } catch (error) {
+            pctEl.hidden = true;
+            return;
+          }
+          pctKey = key;
+
+          const days = ((history && history.days) || []).filter((day) => day.total > 0);
+          const today = days.find((day) => day.date === state.date);
+          const past = days.filter((day) => day.date < state.date);
+
+          // No graph until there is something to compare against.
+          if (days.length < 5 || !today) {
+            pctGraph.innerHTML = '';
+            pctGraph.hidden = true;
+            pctLine.textContent = 'The graph needs a few more days.';
+            pctCrowd.textContent = '';
+            pctEl.hidden = false;
+            return;
+          }
+
+          const share = today.shares[mine];
+          const bars = past.slice(-60);
+          pctGraph.innerHTML = '';
+          pctGraph.hidden = false;
+          for (const day of bars) {
+            const bar = document.createElement('i');
+            bar.className = 'pct-bar';
+            bar.style.height = Math.max(2, Math.round(day.shares[mine] * 100)) + '%';
+            pctGraph.appendChild(bar);
+          }
+          const todayBar = document.createElement('i');
+          todayBar.className = 'pct-bar is-today';
+          todayBar.style.height = Math.max(2, Math.round(share * 100)) + '%';
+          pctGraph.appendChild(todayBar);
+
+          const better = past.filter((day) => day.shares[mine] <= share + 1e-9).length;
+          const rank = Math.round((better / past.length) * 100);
+          pctLine.textContent =
+            SHORT[mine] +
+            ' ' +
+            pct(share) +
+            ' today — higher than ' +
+            rank +
+            '% of the ' +
+            past.length +
+            ' days so far.';
+          pctCrowd.textContent =
+            share >= 0.5
+              ? 'You are with the majority.'
+              : 'You are in the minority — ' + pct(share) + ' picked ' + SHORT[mine] + '.';
+          pctEl.hidden = false;
+        }
+
         function render() {
           const data = state;
           if (!data) return;
@@ -630,6 +775,11 @@
             questionEl.hidden = Boolean(mine);
             saidEl.hidden = !mine;
             paintMarks(mine);
+            if (mine) showPercentile(mine);
+            else {
+              pctEl.hidden = true;
+              pctKey = null;
+            }
 
             if (mine) {
               saidEl.innerHTML =
@@ -637,18 +787,26 @@
                 NAMES[mine] +
                 '</strong>. ' +
                 (data.total ? votesLabel(data.total) + ' today · ' + splitLine(data) : 'You are the first vote today.');
+              const remove = document.createElement('button');
+              remove.type = 'button';
+              remove.className = 'unvote';
+              remove.textContent = 'Remove my vote';
+              remove.addEventListener('click', removeVote);
+              saidEl.appendChild(remove);
             }
 
             stemEl.textContent = 'Today, ' + humanDate(data.date) + '. Open until 11:59 pm.';
             calloutEl.hidden = false;
             noteEl.textContent = '';
             footEl.textContent =
-              'One vote per device. No name, no email. Changing your vote replaces it.';
+              'One vote per device. No name, no email. You can change or remove your vote until 11:59 pm.';
           } else {
             choicesEl.hidden = true;
             questionEl.hidden = false;
             saidEl.hidden = true;
             calloutEl.hidden = true;
+            pctEl.hidden = true;
+            pctKey = null;
 
             if (data.reason === 'menu-not-up') {
               questionEl.textContent = "Today's menu is not up yet.";
@@ -733,6 +891,32 @@
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const calm = () =>
           typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        /** Take the vote back: the page returns to the two buttons. */
+        async function removeVote() {
+          if (busy) return;
+          busy = true;
+          clearError();
+          try {
+            const res = await fetch(API + '/api/votes', {
+              method: 'DELETE',
+              headers: { 'X-Device-ID': device }
+            });
+            const body = await res.json();
+            if (!res.ok) {
+              showError((body && body.error) || 'Your vote was not removed. Please try again.');
+              return;
+            }
+            state = body;
+            render();
+            const first = choicesEl.querySelector('.choice');
+            if (first) first.focus({ preventScroll: true });
+          } catch (error) {
+            showError('Your vote was not removed. Please try again.');
+          } finally {
+            busy = false;
+          }
+        }
 
         async function cast(side) {
           if (busy) return;

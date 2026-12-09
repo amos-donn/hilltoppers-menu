@@ -257,6 +257,32 @@ export async function postVote(request: Request, env: VotesEnv): Promise<Respons
 }
 
 /**
+ * DELETE /api/votes — take the caller's vote back. Same window as a vote, so a
+ * closed day cannot be emptied after the fact. A device with no vote is not an
+ * error: the page just gets the day back as it stands.
+ */
+export async function deleteVote(request: Request, env: VotesEnv): Promise<Response> {
+  await ensureVotesSchema(env);
+
+  const device = readDevice(request);
+  if (!device) return json({ error: 'Missing device id.' }, 400);
+
+  const day = schoolToday();
+  if (!(await menuIsUp(env, day))) {
+    return json(
+      { error: 'The poll is closed.', reason: 'menu-not-up', ...statePayload(await dayState(env, day, device)) },
+      409
+    );
+  }
+
+  await env.RATINGS_DB.prepare('DELETE FROM votes WHERE day = ? AND device = ?')
+    .bind(day, device)
+    .run();
+
+  return json(statePayload(await dayState(env, day, device)), 200);
+}
+
+/**
  * GET /api/votes/history — every day with its split, for the offline backtest.
  * Small and read-only: no device ids leave the server.
  */
@@ -305,6 +331,7 @@ export async function handleVotes(request: Request, env: VotesEnv): Promise<Resp
 
   if (method === 'OPTIONS') return preflight();
   if (pathname === '/api/votes' && method === 'POST') return postVote(request, env);
+  if (pathname === '/api/votes' && method === 'DELETE') return deleteVote(request, env);
   if (pathname === '/api/votes/day' && method === 'GET') return getVotesDay(request, env);
   if (pathname === '/api/votes/history' && method === 'GET') return votesHistory(env);
   return null;
