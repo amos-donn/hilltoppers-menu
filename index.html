@@ -2522,7 +2522,12 @@
           : null;
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
         try {
-          const url = `${RATINGS_API}/api/ratings?dishes=${encodeURIComponent(ids.join(','))}`;
+          // The reader's own day, not the lifetime figure: a first load must not
+          // read across all days. The Worker keeps the day window.
+          const day = new Date().toLocaleDateString('en-CA');
+          const offset = new Date().getTimezoneOffset();
+          const url = `${RATINGS_API}/api/ratings?dishes=${encodeURIComponent(ids.join(','))}` +
+            `&date=${day}&offset=${offset}`;
           const response = await fetch(url, {
             cache: 'no-store',
             headers: { 'X-Person-ID': RATER_ID },
@@ -3702,7 +3707,9 @@
       const periodName = (p) => p.charAt(0).toUpperCase() + p.slice(1);
 
       const state = {
-        scope: 'all',
+        // Today is the default. History is a tab the reader picks, because the
+        // all-time numbers are the expensive ones.
+        scope: 'today',
         // '' means every meal; otherwise one of PERIODS.
         period: '',
         // The day the Today scope shows; '' means the actual today, so a page
@@ -4515,7 +4522,8 @@
         const [view, query] = location.hash.replace(/^#/, '').split('?');
         if (view !== 'dashboard') return false;
         const params = new URLSearchParams(query || '');
-        state.scope = params.get('scope') === 'today' ? 'today' : 'all';
+        // Today unless the link asks for the all-time tab.
+        state.scope = params.get('scope') === 'all' ? 'all' : 'today';
         state.date = params.get('date') || '';
         const period = params.get('period');
         state.period = PERIODS.includes(period) ? period : '';
@@ -4841,6 +4849,9 @@
        */
       async function loadVolume({ silent = false } = {}) {
         if (!silent) volumeEl.innerHTML = '<div class="loading">Loading…</div>';
+        // A history graph, once per session: the silent poll must not ask for it
+        // again. A filter change or Refresh is not silent, so it does.
+        if (silent && state.volume.days.length) return;
         const query = [scopeQuery()];
         if (state.volume.meal) query.push(`period=${encodeURIComponent(state.volume.meal)}`);
         else if (state.volume.category) query.push(`category=${encodeURIComponent(state.volume.category)}`);
@@ -4880,6 +4891,9 @@
         // scope's data on screen until the next Refresh, so "Today" sat above
         // an all-time histogram.
         loadVolume();
+        // Picking the all-time tab is the deliberate ask for the ranking. It is
+        // one call, and the list stays in memory after it.
+        if (scope === 'all' && !state.dishes.all.length) load();
       }
 
       /** Switching meal changes which dishes are on the page, so it refetches. */
@@ -4936,6 +4950,11 @@
       );
       refreshBtn.addEventListener('click', async () => {
         state.histories.clear();
+        // A deliberate refresh rebuilds the history views too. The silent poll
+        // does not: it keeps whatever the reader already asked for.
+        state.beta = null;
+        if (state.scope === 'all') state.dishes.all = [];
+        state.volume.days = [];
         await Promise.all([load(), loadVolume()]);
       });
 
@@ -4997,19 +5016,25 @@
         // The all-time dish list honours the meal filter; the today list also
         // honours it (and narrows it to that day's meal, not any day's).
         const periodQuery = state.period ? `&period=${encodeURIComponent(state.period)}` : '';
+        // The all-time ranking is history: asked for by picking that tab, then
+        // kept for the session. A first load, which is always today, never
+        // fetches it.
+        const wantAll = state.scope === 'all' && state.dishes.all.length === 0;
 
         try {
-          const [statsRes, allRes, todayRes] = await Promise.all([
+          const [statsRes, todayRes, allRes] = await Promise.all([
             fetch(`${RATINGS_API}/api/stats?${query}`, { cache: 'no-store' }),
-            fetch(`${RATINGS_API}/api/dishes?scope=all${periodQuery}`, { cache: 'no-store' }),
-            fetch(`${RATINGS_API}/api/dishes?scope=today&${query}${periodQuery}`, { cache: 'no-store' })
+            fetch(`${RATINGS_API}/api/dishes?scope=today&${query}${periodQuery}`, { cache: 'no-store' }),
+            wantAll
+              ? fetch(`${RATINGS_API}/api/dishes?scope=all${periodQuery}`, { cache: 'no-store' })
+              : null
           ]);
           if (!statsRes.ok) throw new Error(`stats returned ${statsRes.status}`);
-          if (!allRes.ok) throw new Error(`dishes returned ${allRes.status}`);
           if (!todayRes.ok) throw new Error(`today dishes returned ${todayRes.status}`);
+          if (allRes && !allRes.ok) throw new Error(`dishes returned ${allRes.status}`);
 
           state.stats = await statsRes.json();
-          state.dishes.all = (await allRes.json()).dishes || [];
+          if (allRes) state.dishes.all = (await allRes.json()).dishes || [];
           const todayData = await todayRes.json();
           // A Worker that predates this feature ignores `scope=today` and
           // returns the whole catalogue. Rendering that as "served today" would
@@ -5020,9 +5045,9 @@
 
           render();
           await hydrate();
-          // The strength fit is cached in the Worker, so this is a small read;
-          // it follows the day, not the meal filter.
-          await loadBeta({ silent });
+          // The strength table is history: read once, then kept for the session,
+          // so the silent poll never asks for it. Refresh clears it.
+          if (!state.beta) await loadBeta({ silent });
 
           // One short line, then the technical caveats behind a disclosure. The
           // footer used to open with a UTC offset no reader asked for.
@@ -5112,8 +5137,19 @@
       searchEl.value = state.query;
       sortEl.value = state.sort;
       fillCategories();
-      load();
-      loadVolume();
+
+      // The dashboard is a tab. Until it is shown it makes no request: opening
+      // the tab is the click that asks for the day's numbers. In the embed the
+      // pane never shows, so it never loads and never spends a read.
+      let started = false;
+      function startDashboard() {
+        if (started || dashPaneEl.hidden) return;
+        started = true;
+        load();
+        loadVolume();
+      }
+      window.addEventListener('hashchange', startDashboard);
+      startDashboard();
 
       })();
     </script>

@@ -33,6 +33,8 @@ const MAX_HISTORY_DAYS = 400;
  */
 const PREDICTION_DAYS = 14;
 const PREDICTION_MIN_VOTES = 3;
+/** How far back the "is the prediction ready" count looks. */
+const PREDICTION_WINDOW_DAYS = 90;
 
 const SCHEMA_SQL = [
   `CREATE TABLE IF NOT EXISTS votes (
@@ -141,12 +143,21 @@ async function menuIsUp(env: VotesEnv, day: string): Promise<boolean> {
 /**
  * How many days carry enough votes to train on. The page reads this to say
  * "the prediction is not ready yet" with a real count instead of a promise.
+ *
+ * Bounded on both ends: the last 90 days, and at most PREDICTION_DAYS rows,
+ * because fourteen is the whole answer the reader needs. It used to group the
+ * entire votes table on every poll page view.
  */
 async function voteDays(env: VotesEnv): Promise<number> {
+  const since = new Date(Date.now() - PREDICTION_WINDOW_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   const row = await env.RATINGS_DB.prepare(
-    'SELECT COUNT(*) AS n FROM (SELECT day FROM votes GROUP BY day HAVING COUNT(*) >= ?)'
+    `SELECT COUNT(*) AS n FROM (
+       SELECT day FROM votes WHERE day >= ? GROUP BY day HAVING COUNT(*) >= ? LIMIT ?
+     )`
   )
-    .bind(PREDICTION_MIN_VOTES)
+    .bind(since, PREDICTION_MIN_VOTES, PREDICTION_DAYS)
     .first<{ n: number }>();
   return Number(row?.n) || 0;
 }

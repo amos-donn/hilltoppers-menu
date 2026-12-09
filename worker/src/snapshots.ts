@@ -511,10 +511,19 @@ export function dishListPayload(
   };
 }
 
-/** Every dish with its count and average: one row instead of a grouped scan. */
-export function aggPayload(data: Data): Record<string, unknown> {
+/**
+ * Every dish with its count and average: one row instead of a grouped scan.
+ *
+ * With a scope it counts only the ratings cast that day, which is what a first
+ * page load shows. Without one it is the all-time figure, read only when a
+ * reader asks for history.
+ */
+export function aggPayload(data: Data, scope: Scope | null = null): Record<string, unknown> {
+  const start = scope ? dayStart(scope.offset, scope.date) : 0;
+  const end = scope ? start + DAY_MS : 0;
   const counts = new Map<string, { count: number; sum: number }>();
   for (const row of data.ratings) {
+    if (scope && (row.updated_at < start || row.updated_at >= end)) continue;
     const entry = counts.get(row.dish_id) ?? { count: 0, sum: 0 };
     entry.count += 1;
     entry.sum += row.rating;
@@ -659,6 +668,26 @@ export async function dishListSnapshot(
   return { payload: bundle[section], computedAt };
 }
 
+/**
+ * Today's per-dish count and average, for a first page load.
+ *
+ * It lives in the same bundle as that day's dish lists, so a first load is one
+ * row and a rebuild writes no extra row. `scope=all` on `/api/ratings` is what
+ * reads the all-time figures instead, and only when a reader asks for them.
+ */
+export async function todayAggSnapshot(env: CacheEnv, scope: Scope): Promise<Snapshot> {
+  const key = dishListKey(scope);
+  const cached = await readSnapshot(env, key);
+  if (cached && cached.payload.agg) {
+    return { payload: cached.payload.agg as Record<string, unknown>, computedAt: cached.computedAt };
+  }
+  const data = await loadData(env, [scope.date]);
+  const computedAt = Date.now();
+  const bundle = dishBundle(data, scope);
+  await writeSnapshots(env, [{ key, payload: bundle }], computedAt);
+  return { payload: bundle.agg, computedAt };
+}
+
 export async function aggSnapshot(env: CacheEnv): Promise<Snapshot> {
   const cached = await readSnapshot(env, AGG_KEY);
   if (cached) return cached;
@@ -711,6 +740,9 @@ function dishBundle(data: Data, scope: Scope | null): Record<string, Record<stri
   for (const period of [null, ...PERIODS] as (Period | null)[]) {
     bundle[period ?? 'all'] = dishListPayload(data, scope, period);
   }
+  // The day's per-dish averages ride in the same row, so the widget's first
+  // load reads one row rather than an all-time aggregate.
+  if (scope) bundle.agg = aggPayload(data, scope);
   return bundle;
 }
 

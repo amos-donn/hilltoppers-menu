@@ -36,6 +36,7 @@ import {
   dishListSnapshot,
   statsSnapshot,
   timelineSnapshot,
+  todayAggSnapshot,
   type DailyFilter
 } from './snapshots';
 import { cachedJson, markRatingsDirty } from './cache';
@@ -103,11 +104,16 @@ interface MyRatingRow {
  * to one decimal, and — when the caller sends a rater id — that rater's own
  * rating so the widget can highlight their stars.
  *
- * The counts come from one cached row rather than a grouped scan. Only the
- * caller's own rating is read live, and it is looked up by person, so it costs
- * that person's rows and nothing more. The reply says when the counts were
- * computed: a rating cast a minute ago can be missing from them, and the page
- * can tell by reading `asOf`.
+ * The default is the request's day: a first page load must not read across all
+ * days, and a page showing today's menu wants today's ratings. `scope=all` is
+ * the deliberate ask for the lifetime figure, and it is what a history view
+ * sends.
+ *
+ * Either way the counts come from one cached row rather than a grouped scan.
+ * Only the caller's own rating is read live, and it is looked up by person, so
+ * it costs that person's rows and nothing more. The reply says when the counts
+ * were computed: a rating cast a minute ago can be missing from them, and the
+ * page can tell by reading `asOf`.
  */
 export async function getRatings(request: Request, env: RatingsEnv): Promise<Response> {
   const url = new URL(request.url);
@@ -116,7 +122,10 @@ export async function getRatings(request: Request, env: RatingsEnv): Promise<Res
     return json({ ratings: {} }, 200);
   }
 
-  const snapshot = await aggSnapshot(env);
+  const scope = resolveScope(request);
+  const snapshot = url.searchParams.get('scope') === 'all'
+    ? await aggSnapshot(env)
+    : await todayAggSnapshot(env, scope);
   const counts = (snapshot.payload.ratings ?? {}) as Record<
     string,
     { count: number; average: number }

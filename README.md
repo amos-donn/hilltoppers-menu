@@ -94,7 +94,7 @@ A day is one row, so one sync costs a handful of writes rather than one per dish
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/ratings?dishes=a,b` | Count, average, and (with `X-Rater-ID`) the caller's own rating |
+| `GET` | `/api/ratings?dishes=a,b` | Count, average, and (with `X-Person-ID`) the caller's own rating. Today by default — a first load must not read across all days — with `date=&offset=` naming the day, and `scope=all` for the lifetime figure (the history view) |
 | `POST` | `/api/ratings` | Record a rating; body `{ "dish": "...", "rating": 1-5 }` |
 | `DELETE` | `/api/ratings` | Remove the caller's own rating; body `{ "dish": "..." }` |
 | `POST` | `/api/dishes/catalog` | Record the dishes served on a day; body `{ "date": "...", "dishes": [...] }`, optionally grouped by station as `"stations": { "Global Fare": [...], "Classic Kitchen": [...] }` and by meal as `"periods": { "breakfast": [...], "lunch": [...], "dinner": [...] }` |
@@ -165,11 +165,13 @@ So the numbers moved to the cron. One pass loads the ratings and builds every pa
 | --- | --- |
 | `GET /api/stats` | 1 (`stats:<date>:<offset>`)
 | `GET /api/dishes` | 1 (one bundle holding every meal)
-| `GET /api/ratings` | 1 (the per-dish averages) + the caller's own rows, by person index
+| `GET /api/ratings` | 1 (today's bundle) + the caller's own rows, by person index; `scope=all` reads the all-time bundle instead, and only when asked
 | `GET /api/ratings/daily` | 1 (one bundle holding every filter)
 | `GET /api/ratings/history?station=|period=` | 1 (one timeline bundle)
 | `GET /api/ratings/history?dish=` | that dish's own rows (index lookup), at most 500 for the list
 | `GET /api/leaderboard` | 1
+
+**Today first, history on the click.** A first page load asks only for the reader's day: today's dish ratings, today's vote, today's side scores. The all-time dish ranking waits for the All-time tab, the strength table is fetched once and kept for the session, and the volume graph is fetched once per session. A failed read may retry; a read that succeeded is not repeated on a page view.
 
 What the routes do not do any more:
 
