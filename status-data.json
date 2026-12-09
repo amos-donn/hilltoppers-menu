@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-09T13:47:43.423Z",
+  "generatedAt": "2026-12-09T13:49:50.579Z",
   "checks": [
     {
       "name": "site",
@@ -80,6 +80,46 @@
       "at": "2026-12-09T13:47Z",
       "status": 503,
       "ms": 279,
+      "body": "{\"error\":\"Ratings are unavailable. Please try again.\"}"
+    },
+    {
+      "name": "site",
+      "at": "2026-12-09T13:49Z",
+      "status": 200,
+      "ms": 229
+    },
+    {
+      "name": "poll-page",
+      "at": "2026-12-09T13:49Z",
+      "status": 200,
+      "ms": 75
+    },
+    {
+      "name": "stats",
+      "at": "2026-12-09T13:49Z",
+      "status": 503,
+      "ms": 391,
+      "body": "{\"error\":\"Ratings are unavailable. Please try again.\"}"
+    },
+    {
+      "name": "leaderboard",
+      "at": "2026-12-09T13:49Z",
+      "status": 503,
+      "ms": 292,
+      "body": "{\"error\":\"Ratings are unavailable. Please try again.\"}"
+    },
+    {
+      "name": "votes-day",
+      "at": "2026-12-09T13:49Z",
+      "status": 503,
+      "ms": 364,
+      "body": "{\"error\":\"Ratings are unavailable. Please try again.\"}"
+    },
+    {
+      "name": "side-scores-day",
+      "at": "2026-12-09T13:49Z",
+      "status": 503,
+      "ms": 65,
       "body": "{\"error\":\"Ratings are unavailable. Please try again.\"}"
     }
   ],
