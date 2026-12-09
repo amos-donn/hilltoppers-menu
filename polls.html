@@ -54,12 +54,38 @@
         text-decoration: underline;
       }
 
+      /* The way back and the clock share one row, so the countdown is never a
+         small line on its own. */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+
       .back {
         display: inline-block;
-        font-size: 11px;
+        font-size: 11.5px;
         letter-spacing: 0.02em;
         color: var(--muted);
-        margin-bottom: 26px;
+      }
+
+      .stem {
+        flex: 0 0 auto;
+        margin: 0;
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: #fbfcff;
+        font-size: 12px;
+        line-height: 17px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .stem:empty {
+        display: none;
       }
 
       h1 {
@@ -69,48 +95,40 @@
         letter-spacing: 0.01em;
       }
 
-      /* Two quiet words under the header, from this device's own votes. */
+      /* This device's own record, one pill per fact. */
       .stats {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        margin: 10px 0 0;
+        margin: 14px 0 0;
       }
 
-      /* Small hairline pills, one per fact about this device. */
       .stats span {
         display: inline-flex;
         align-items: center;
-        padding: 3px 9px;
-        border: 1px solid var(--line);
+        padding: 5px 11px;
+        border: 1px solid #e3e7ef;
         border-radius: 999px;
-        background: #fbfcff;
-        font-size: 11.5px;
+        background: #f2f5fa;
+        font-size: 12px;
+        font-weight: 500;
         line-height: 16px;
-        color: var(--muted);
+        color: #3c4453;
         white-space: nowrap;
       }
 
       .yesterday {
-        margin: 2px 0 0;
-        font-size: 12px;
-        line-height: 17px;
-        color: var(--muted);
-      }
-
-      /* The one line that says how long a person still has. */
-      .stem {
-        margin: 8px 0 18px;
-        font-size: 12px;
-        letter-spacing: 0.01em;
+        margin: 10px 0 0;
+        font-size: 12.5px;
+        line-height: 18px;
         color: var(--muted);
       }
 
       /* The question is the page header now. */
       .question {
         margin: 0;
-        font-size: 25px;
-        line-height: 1.16;
+        font-size: 26px;
+        line-height: 1.15;
         font-weight: 600;
         letter-spacing: -0.02em;
       }
@@ -119,7 +137,7 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
-        margin: 0;
+        margin: 18px 0 0;
       }
 
       .choice {
@@ -322,29 +340,34 @@
         }
       }
 
-      /* The line sits where the question was, above the buttons, because the
-         buttons stay put after a vote. */
-      /* When there is a vote this line is the header. */
+      /* After a vote this line takes the header's place. */
       .said {
         margin: 0;
-        font-size: 19px;
-        line-height: 24px;
-        letter-spacing: -0.01em;
-      }
-
-      .said-rest {
-        display: block;
-        margin-top: 2px;
-        letter-spacing: 0;
+        font-size: 24px;
+        line-height: 1.16;
+        letter-spacing: -0.02em;
       }
 
       .said strong {
-        font-weight: 600;
+        font-weight: 700;
       }
 
-      .said-rest {
+      /* The count and the split, with the two small links at the far end. */
+      .said-detail {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 8px 0 0;
         font-size: 13px;
+        line-height: 18px;
         color: var(--muted);
+      }
+
+      .said-links {
+        display: flex;
+        flex: 0 0 auto;
+        gap: 12px;
       }
 
       /* Where today sits against every past day. One flat row of hairlines,
@@ -352,7 +375,7 @@
       /* One thin row: 38 px tall with its two lines, so the block barely moves
          the lists below it. */
       .percentile {
-        margin: 6px 0 0;
+        margin: 18px 0 0;
       }
 
       .pct-graph {
@@ -395,13 +418,14 @@
         appearance: none;
         border: none;
         background: none;
-        color: var(--green);
+        color: #4a5260;
         font: inherit;
         font-size: 12px;
         padding: 0;
-        margin-left: 10px;
+        margin: 0;
         cursor: pointer;
         text-decoration: underline;
+        text-underline-offset: 2px;
       }
 
       .unvote:focus-visible {
@@ -411,8 +435,8 @@
 
       /* The one loud line on the page: the predictor needs more votes. */
       .callout {
-        margin: 18px 0 0;
-        padding: 11px 14px;
+        margin: 20px 0 0;
+        padding: 13px 15px;
         border-radius: 10px;
         background: #eef3fd;
         font-size: 16px;
@@ -440,7 +464,7 @@
       hr {
         border: 0;
         border-top: 1px solid var(--line);
-        margin: 26px 0 22px;
+        margin: 30px 0 24px;
       }
 
       .lineups {
@@ -492,11 +516,11 @@
         }
 
         .question {
-          font-size: 17px;
+          font-size: 22px;
         }
 
         .choice {
-          padding: 12px 6px;
+          padding: 15px 6px;
           font-size: 14px;
           gap: 6px;
         }
@@ -511,15 +535,12 @@
           gap: 14px;
         }
 
-        /* Three short lines still fit the row's height at 360, so the
-           lineups keep their place when the buttons become the line. */
         .said {
-          font-size: 14px;
-          line-height: 19px;
+          font-size: 20px;
         }
 
-        .said-rest {
-          font-size: 12px;
+        .said-detail {
+          font-size: 12.5px;
         }
 
         .callout {
@@ -534,11 +555,14 @@
   </head>
   <body>
     <main class="poll">
-      <a class="back" href="./">Hilltoppers Menu</a>
+      <div class="topbar">
+        <a class="back" href="./">Hilltoppers Menu</a>
+        <p class="stem" id="stem"></p>
+      </div>
 
       <p class="question" id="question">Which did you get today?</p>
-      <p class="stem" id="stem"></p>
       <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+      <p class="said-detail" id="saidDetail" hidden></p>
       <p class="stats" id="stats" hidden></p>
       <p class="yesterday" id="yesterday" hidden></p>
 
@@ -602,6 +626,7 @@
         const noteEl = document.getElementById('note');
         const calloutEl = document.getElementById('callout');
         const statsEl = document.getElementById('stats');
+        const saidDetailEl = document.getElementById('saidDetail');
         const yesterdayEl = document.getElementById('yesterday');
         const pctEl = document.getElementById('percentile');
         const pctGraph = document.getElementById('pctGraph');
@@ -938,12 +963,17 @@
             }
 
             if (mine) {
-              saidEl.innerHTML =
-                'You picked <strong>' +
-                NAMES[mine] +
-                '</strong><span class="said-rest"> · ' +
-                (data.total ? votesLabel(data.total) + ' today · ' + splitLine(data) : 'first vote today') +
-                '</span>';
+              saidEl.innerHTML = 'You picked <strong>' + NAMES[mine] + '</strong>';
+
+              saidDetailEl.innerHTML = '';
+              const facts = document.createElement('span');
+              facts.textContent = data.total
+                ? votesLabel(data.total) + ' today · ' + splitLine(data)
+                : 'First vote today.';
+              saidDetailEl.appendChild(facts);
+
+              const links = document.createElement('span');
+              links.className = 'said-links';
 
               const change = document.createElement('button');
               change.type = 'button';
@@ -955,14 +985,20 @@
                 );
                 if (other) other.focus({ preventScroll: false });
               });
-              saidEl.appendChild(change);
+              links.appendChild(change);
 
               const remove = document.createElement('button');
               remove.type = 'button';
               remove.className = 'unvote';
               remove.textContent = 'Remove';
               remove.addEventListener('click', removeVote);
-              saidEl.appendChild(remove);
+              links.appendChild(remove);
+
+              saidDetailEl.appendChild(links);
+              saidDetailEl.hidden = false;
+            } else {
+              saidDetailEl.hidden = true;
+              saidDetailEl.innerHTML = '';
             }
 
             renderStats(data);
@@ -975,6 +1011,7 @@
             choicesEl.hidden = true;
             questionEl.hidden = false;
             saidEl.hidden = true;
+            saidDetailEl.hidden = true;
             calloutEl.hidden = true;
             statsEl.hidden = true;
             yesterdayEl.hidden = true;
