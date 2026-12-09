@@ -1,26 +1,34 @@
 {
-  "updatedAt": "2026-12-09T04:15:52.616Z",
+  "updatedAt": "2026-12-09T13:45:38.054Z",
   "source": "menus.tenkites.com",
-  "menuDate": "2026-12-08",
+  "menuDate": "2026-12-09",
   "days": {
-    "2026-12-08": {
+    "2026-12-09": {
       "breakfast": {
         "globalFare": [
-          {
-            "id": "ba704718-75eb-4f2c-a6d8-5e58cdca4c7c",
-            "name": "Cinnamon French Toast Homemade"
-          },
-          {
-            "id": "38554c26-ebe9-4a3a-b0de-224fe6091e1d",
-            "name": "Corned Beef Hash"
-          },
           {
             "id": "25bb33df-4e28-4447-95fc-0ca6f8b52bf9",
             "name": "Scrambled Eggs"
           },
           {
-            "id": "42c572b2-ab62-4b33-8422-4ac49711e975",
-            "name": "Home Fried Potatoes"
+            "id": "d9bdcfb5-49a4-469a-86ce-726aa3b0962f",
+            "name": "Chicken Sausage Patty"
+          },
+          {
+            "id": "bf0e63d6-72e1-461d-b1c0-e6777e620a12",
+            "name": "Pancakes"
+          },
+          {
+            "id": "682258c0-ffc2-42d4-b289-570b03803070",
+            "name": "Hashbrown Patty"
+          },
+          {
+            "id": "c8ae65c0-08a3-47f9-9be8-c47e1aa45f7f",
+            "name": "Banana"
+          },
+          {
+            "id": "573551ae-970c-45be-bbe3-141c8cd76265",
+            "name": "Toasted Pecans"
           }
         ],
         "classicKitchen": [
@@ -69,104 +77,80 @@
       "lunch": {
         "globalFare": [
           {
-            "id": "dbf0972c-433b-4cc4-9e76-c8f2dc95bcb2",
-            "name": "Grilled Chicken with Pineapple Salsa"
+            "id": "cb8330b8-af5b-48a1-a17b-0e0b5b8c71a8",
+            "name": "Chicken Stir Fry"
+          },
+          {
+            "id": "e64d2104-e69c-49ca-a48c-eb10d8144e76",
+            "name": "Baked Sesame Tofu"
           },
           {
             "id": "55cdc4e0-2406-4904-87f9-7c185e2fde51",
             "name": "Brown Rice"
           },
           {
-            "id": "38822e26-7695-4eb6-b9c9-8e91496d66ec",
-            "name": "Black Refried Beans"
-          },
-          {
-            "id": "978da83d-2433-4e3a-be3c-a8fd903a7c6f",
-            "name": "Corn with Peppers and Onions"
-          },
-          {
-            "id": "a8813e70-2773-46f5-baf8-ef294b46014c",
-            "name": "Cheese Queso Hatch"
+            "id": "3844fc95-4108-4c5e-ae2b-64a8875e5dd5",
+            "name": "Stir Fry Vegetables"
           }
         ],
         "classicKitchen": [
           {
-            "id": "6bd35854-3114-472f-806b-fbe1063210ea",
-            "name": "Noodles Ramen Vegetarian Miso"
+            "id": "fe6b0781-5a22-4dfb-aabc-5188c3a750a0",
+            "name": "Oven Roasted Turkey Breast"
           },
           {
-            "id": "85e25c0a-61e3-4a49-b9ac-ce93582e3455",
-            "name": "Pork Belly"
+            "id": "cf3fdeb7-b716-43f8-94b2-02e91fa7930c",
+            "name": "Garlic Mashed Potatoes"
           },
           {
-            "id": "726c73d0-ae12-4bc2-adfe-19b48a2462cb",
-            "name": "Ramen Noodles"
+            "id": "79b48166-7934-4022-bd1e-a426708606b1",
+            "name": "Whole Grain Stuffing"
           },
           {
-            "id": "51d03132-66fd-4e19-aee8-e2ccec207f47",
-            "name": "Broccoli"
+            "id": "73e41fd5-1778-4f09-b60e-a28d3e3bb4f0",
+            "name": "Peas and Carrots"
           },
           {
-            "id": "2b948d89-a1f6-4a30-9729-1461360d151b",
-            "name": "Sauteed Button Mushrooms"
-          },
-          {
-            "id": "aeb2432d-6aa2-48b0-bf25-4fe50e464069",
-            "name": "Shredded Carrots"
+            "id": "5a115f4c-da06-4e3a-a400-c14d41dfab35",
+            "name": "Poultry Gravy"
           }
         ]
       },
       "dinner": {
         "globalFare": [
           {
-            "id": "3bb2770d-2d50-46e0-b0f1-ab28f8fbe6e1",
-            "name": "Chicken Rice Bowl"
+            "id": "489ba23e-8a0e-41f2-895e-9f5953371485",
+            "name": "Amazing Crusted Chicken Breast"
           },
           {
-            "id": "822d4a96-69d4-41de-8d6f-75c60a7c22ac",
-            "name": "Asian Marinated Tofu"
+            "id": "78980db5-b629-4af4-a896-c69e344e3c4c",
+            "name": "Crispy Roasted Tofu"
           },
           {
-            "id": "17eca7f1-ef0c-4c75-bac0-80494b156da2",
-            "name": "Shredded Napa Cabbage"
+            "id": "54ae0035-c7eb-4266-8064-07b6240032b9",
+            "name": "Beer Battered French Fries"
           },
           {
-            "id": "a3ed0b3c-7605-4724-bffe-31cf25fb781e",
-            "name": "Shredded Carrots"
-          },
-          {
-            "id": "469e1d7a-18f2-48ac-9ab4-322dd520a533",
-            "name": "Sliced Mushrooms"
-          },
-          {
-            "id": "e4ca7ad0-8464-463e-b8d6-3805c5632bbb",
-            "name": "Fresh Sugar Snap Peas"
+            "id": "68cdec7f-a28e-43c3-92e1-5abc8461d37f",
+            "name": "Whole Kernel Corn"
           }
         ],
         "classicKitchen": [
           {
-            "id": "a0d245d9-d178-4727-8f28-99472a48b454",
-            "name": "Meatball"
+            "id": "f9d3f7db-6393-4dff-926c-8c627eec3b39",
+            "name": "Meatloaf"
           },
           {
-            "id": "3e198cb7-ad56-4ebc-a377-b3973728cd66",
-            "name": "Garden Primavera with Cheese"
+            "id": "5022699f-3aba-4a2b-82a6-3a097c5b2574",
+            "name": "Lentils with Vegetables"
           },
           {
-            "id": "e4ff95e6-42fe-4cef-a7f8-509770b8d160",
-            "name": "Caprese Salad"
+            "id": "7c95e875-8cf6-42a8-b901-5c3ad79ed999",
+            "name": "Red Skin Mashed Potatoes"
           },
           {
-            "id": "8dd07ec5-859c-49cc-990e-0aa3b4caa9b8",
-            "name": "Fresh Roasted Broccoli & Cauliflower"
-          },
-          {
-            "id": "e58d2583-f73d-4fdf-9138-378bb23547c0",
-            "name": "Alfredo Sauce"
-          },
-          {
-            "id": "69cce793-8be3-445f-95b4-b1e23f5f7f0d",
-            "name": "Marinara Sauce"
+            "id": "b106876e-76f9-4399-b6b6-64d3f62a0438",
+            "name": "Mixed Vegetables"
           }
         ]
       }
@@ -1113,211 +1097,6 @@
         "Peppers sweet red raw."
       ]
     },
-    "Cinnamon French Toast Homemade": {
-      "id": "ba704718-75eb-4f2c-a6d8-5e58cdca4c7c",
-      "section": "Global Fare",
-      "portion": "2 Each per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "310 cal",
-          "15%"
-        ],
-        [
-          "Total Fat",
-          "10.0 g",
-          "13%"
-        ],
-        [
-          "Saturated Fat",
-          "2.0 g",
-          "10%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "155 mg",
-          "51%"
-        ],
-        [
-          "Sodium",
-          "530 mg",
-          "23%"
-        ],
-        [
-          "Carbs",
-          "37 g",
-          "12%"
-        ],
-        [
-          "Fiber",
-          "2 g",
-          "5%"
-        ],
-        [
-          "Sugars",
-          "2 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "2 g",
-          "4%"
-        ],
-        [
-          "Protein",
-          "12 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "107 mg",
-          "8%"
-        ],
-        [
-          "Iron",
-          "3 mg",
-          "15%"
-        ],
-        [
-          "Potassium",
-          "176 mg",
-          "4%"
-        ],
-        [
-          "Vitamin D",
-          "1 mcg",
-          "6%"
-        ]
-      ],
-      "labels": [
-        [
-          "22",
-          "Eggs"
-        ],
-        [
-          "11",
-          "Milk"
-        ],
-        [
-          "31",
-          "Soy"
-        ],
-        [
-          "78",
-          "Wheat"
-        ],
-        [
-          "20",
-          "Sesame Seeds"
-        ],
-        [
-          "12",
-          "Gluten"
-        ]
-      ],
-      "ingredients": [
-        "Bread Texas Toast Yellow 3/4\" Slice (Unbleached Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Water, High Fructose Corn Syrup, Yeast, Contains 2% or less of the following: Wheat Gluten, Soybean Oil, Salt, Wheat Flour, Spices (Turmeric and Paprika), Natural Flavor, Calcium Propionate (Preservative), Potassium Sorbate (Preservative), Wheat Starch, Enzymes, Ascorbic Acid. Allergens: Contains Wheat. Manufactured in a plant that handles Sesame (Not Made with BE Ingredients))",
-        "Whole Liquid Eggs (Whole Egg, Citric Acid (To Preserve Color), 0.15% Water Added As A Carrier For Citric Acid)",
-        "2% Milk (Grade A Reduced Fat Milk, Vitamin A Palmitate, Vitamin D3.)",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Flavoring Vanilla Imitation (Water, Vanillin, Caramel Color, Ethyl Vanillin And 0.1% Potassium Sorbate (Added As A Preservative))",
-        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
-        "Ground Cinnamon (Cinnamon)",
-        "Ground Nutmeg",
-        "Allspice Ground (Anise Seed, Fennel, Cinnamon, Cloves, Black Peppercorn)."
-      ]
-    },
-    "Corned Beef Hash": {
-      "id": "38554c26-ebe9-4a3a-b0de-224fe6091e1d",
-      "section": "Global Fare",
-      "portion": "Cup per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "510 cal",
-          "25%"
-        ],
-        [
-          "Total Fat",
-          "35.0 g",
-          "44%"
-        ],
-        [
-          "Saturated Fat",
-          "15.0 g",
-          "75%"
-        ],
-        [
-          "Trans Fat",
-          "1.0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "75 mg",
-          "25%"
-        ],
-        [
-          "Sodium",
-          "1,350 mg",
-          "59%"
-        ],
-        [
-          "Carbs",
-          "32 g",
-          "11%"
-        ],
-        [
-          "Fiber",
-          "3 g",
-          "11%"
-        ],
-        [
-          "Sugars",
-          "3 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "2 g",
-          "4%"
-        ],
-        [
-          "Protein",
-          "17 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "20 mg",
-          "2%"
-        ],
-        [
-          "Iron",
-          "2 mg",
-          "10%"
-        ],
-        [
-          "Potassium",
-          "516 mg",
-          "10%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [],
-      "ingredients": [
-        "Canned Corned Beef Hash (Beef And Cooked Corned Beef (Beef, Water, Salt, Sugar, Sodium Nitrite), Rehydrated Potatoes, Potatoes, Water, 2% Or Less Of Salt, Sugar, Dried Onions, Ascorbic Acid, Gum Arabic, Natural Flavor, Sodium Nitrite, Sulfiting Agents)."
-      ]
-    },
     "Scrambled Eggs": {
       "id": "25bb33df-4e28-4447-95fc-0ca6f8b52bf9",
       "section": "Global Fare",
@@ -1418,25 +1197,111 @@
         "Ground Black Pepper."
       ]
     },
-    "Home Fried Potatoes": {
-      "id": "42c572b2-ab62-4b33-8422-4ac49711e975",
+    "Chicken Sausage Patty": {
+      "id": "d9bdcfb5-49a4-469a-86ce-726aa3b0962f",
       "section": "Global Fare",
-      "portion": "1/2 Cup per portion",
+      "portion": "Each per portion",
       "nutrients": [
         [
           "Calories",
-          "160 cal",
-          "8%"
+          "70 cal",
+          "4%"
         ],
         [
           "Total Fat",
-          "2.5 g",
-          "3%"
+          "5.0 g",
+          "7%"
+        ],
+        [
+          "Saturated Fat",
+          "2.0 g",
+          "9%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "35 mg",
+          "12%"
+        ],
+        [
+          "Sodium",
+          "250 mg",
+          "11%"
+        ],
+        [
+          "Carbs",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Fiber",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Sugars",
+          "0 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "6 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Iron",
+          "0 mg",
+          "2%"
+        ],
+        [
+          "Potassium",
+          "79 mg",
+          "2%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [],
+      "ingredients": [
+        "Patty Sausage Chicken Breakfast 1.5 Oz (Chicken, Water, Salt, Spices, Dextrose Flavoring, Turbinado Sugar, Lime Juice Concentrate)."
+      ]
+    },
+    "Pancakes": {
+      "id": "bf0e63d6-72e1-461d-b1c0-e6777e620a12",
+      "section": "Global Fare",
+      "portion": "Pancake per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "70 cal",
+          "4%"
+        ],
+        [
+          "Total Fat",
+          "1.0 g",
+          "1%"
         ],
         [
           "Saturated Fat",
           "0 g",
-          "1%"
+          "0%"
         ],
         [
           "Trans Fat",
@@ -1450,22 +1315,22 @@
         ],
         [
           "Sodium",
-          "110 mg",
-          "5%"
-        ],
-        [
-          "Carbs",
-          "33 g",
+          "260 mg",
           "11%"
         ],
         [
+          "Carbs",
+          "14 g",
+          "5%"
+        ],
+        [
           "Fiber",
-          "3 g",
-          "12%"
+          "0 g",
+          "1%"
         ],
         [
           "Sugars",
-          "2 g",
+          "4 g",
           "-"
         ],
         [
@@ -1475,23 +1340,23 @@
         ],
         [
           "Protein",
-          "4 g",
+          "1 g",
           "-"
         ],
         [
           "Calcium",
-          "24 mg",
+          "35 mg",
           "2%"
         ],
         [
           "Iron",
-          "2 mg",
-          "10%"
+          "1 mg",
+          "4%"
         ],
         [
           "Potassium",
-          "831 mg",
-          "20%"
+          "0 mg",
+          "0%"
         ],
         [
           "Vitamin D",
@@ -1505,289 +1370,16 @@
           "Vegetarian"
         ],
         [
-          "52",
-          "Vegan"
-        ]
-      ],
-      "ingredients": [
-        "Russet Potato",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
-        "Ground Black Pepper."
-      ]
-    },
-    "Noodles Ramen Vegetarian Miso": {
-      "id": "6bd35854-3114-472f-806b-fbe1063210ea",
-      "section": "Classic Kitchen",
-      "portion": "Each per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "-",
-          "-"
+          "22",
+          "Eggs"
         ],
-        [
-          "Calories from Fat",
-          "-",
-          "-"
-        ],
-        [
-          "Total Fat",
-          "-",
-          "-"
-        ],
-        [
-          "Saturated Fat",
-          "-",
-          "-"
-        ],
-        [
-          "Trans Fat",
-          "-",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "-",
-          "-"
-        ],
-        [
-          "Sodium",
-          "-",
-          "-"
-        ],
-        [
-          "Carbs",
-          "-",
-          "-"
-        ],
-        [
-          "Fiber",
-          "-",
-          "-"
-        ],
-        [
-          "Sugars",
-          "-",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "-",
-          "-"
-        ],
-        [
-          "Protein",
-          "-",
-          "-"
-        ],
-        [
-          "Calcium",
-          "-",
-          "-"
-        ],
-        [
-          "Iron",
-          "-",
-          "-"
-        ],
-        [
-          "Potassium",
-          "-",
-          "-"
-        ],
-        [
-          "Vitamin D",
-          "-",
-          "-"
-        ]
-      ],
-      "labels": [
         [
           "11",
           "Milk"
-        ]
-      ],
-      "ingredients": [
-        "Noodles Ramen Vegetarian Miso."
-      ]
-    },
-    "Pork Belly": {
-      "id": "85e25c0a-61e3-4a49-b9ac-ce93582e3455",
-      "section": "Classic Kitchen",
-      "portion": "4 Ounces per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "350 cal",
-          "18%"
         ],
         [
-          "Total Fat",
-          "31.0 g",
-          "40%"
-        ],
-        [
-          "Saturated Fat",
-          "11.0 g",
-          "56%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "90 mg",
-          "30%"
-        ],
-        [
-          "Sodium",
-          "80 mg",
-          "4%"
-        ],
-        [
-          "Carbs",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Fiber",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Sugars",
-          "0 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "17 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "40 mg",
-          "4%"
-        ],
-        [
-          "Iron",
-          "1 mg",
-          "6%"
-        ],
-        [
-          "Potassium",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "997",
-          "Pork"
-        ]
-      ],
-      "ingredients": [
-        "Pork Belly Skinless Fz."
-      ]
-    },
-    "Ramen Noodles": {
-      "id": "726c73d0-ae12-4bc2-adfe-19b48a2462cb",
-      "section": "Classic Kitchen",
-      "portion": "5 Oz per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "370 cal",
-          "19%"
-        ],
-        [
-          "Total Fat",
-          "1.5 g",
-          "2%"
-        ],
-        [
-          "Saturated Fat",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Sodium",
-          "410 mg",
-          "18%"
-        ],
-        [
-          "Carbs",
-          "74 g",
-          "25%"
-        ],
-        [
-          "Fiber",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Sugars",
-          "1 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "14 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "12 mg",
-          "0%"
-        ],
-        [
-          "Iron",
-          "3 mg",
-          "15%"
-        ],
-        [
-          "Potassium",
-          "410 mg",
-          "8%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "22",
-          "Eggs"
+          "31",
+          "Soy"
         ],
         [
           "78",
@@ -1799,19 +1391,110 @@
         ]
       ],
       "ingredients": [
-        "Ramen Noodles (Wheat Flour Blend (Enriched Unbleached Wheat Flour (Wheat Flour, Niacin, Reduced Iron, Thiamine Mononitrate, Riboflavin, Folic Acid), Wheat Flour), Water, Wheat Gluten, Salt, Kansui (Sodium Carbonate, Potassium Carbonate), Dried Whole Eggs, Propylene Glycol, Riboflavin, Cornstarch)",
+        "Sweet Cream Pancake Mix (Enriched Bleached Flour (Wheat Flour, Niacin, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid, Malted Barley Flour, Enzymes, Ascorbic Acid), Sugar, Soybean Oil, Soy Flour, Baking Soda, Dextrose. Less Than 2% Of: Nonfat Milk, Buttermilk, Sodium Aluminum Phosphate, Monocalcium Phosphate, Salt, Natural And Artificial Flavors (Contains Milk Derivatives), Yellow 5, Yellow 5 Lake, Yellow 6, Yellow 6 Lake)",
         "Water."
       ]
     },
-    "Broccoli": {
-      "id": "51d03132-66fd-4e19-aee8-e2ccec207f47",
-      "section": "Classic Kitchen",
-      "portion": "1/4 Cup per portion",
+    "Hashbrown Patty": {
+      "id": "682258c0-ffc2-42d4-b289-570b03803070",
+      "section": "Global Fare",
+      "portion": "Each per portion",
       "nutrients": [
         [
           "Calories",
-          "15 cal",
-          "1%"
+          "120 cal",
+          "6%"
+        ],
+        [
+          "Total Fat",
+          "7.0 g",
+          "9%"
+        ],
+        [
+          "Saturated Fat",
+          "2.0 g",
+          "10%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "230 mg",
+          "10%"
+        ],
+        [
+          "Carbs",
+          "12 g",
+          "4%"
+        ],
+        [
+          "Fiber",
+          "3 g",
+          "11%"
+        ],
+        [
+          "Sugars",
+          "0 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "1 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "20 mg",
+          "2%"
+        ],
+        [
+          "Iron",
+          "0 mg",
+          "2%"
+        ],
+        [
+          "Potassium",
+          "100 mg",
+          "2%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ]
+      ],
+      "ingredients": [
+        "Hash Brown Patty."
+      ]
+    },
+    "Banana": {
+      "id": "c8ae65c0-08a3-47f9-9be8-c47e1aa45f7f",
+      "section": "Global Fare",
+      "portion": "Each per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "90 cal",
+          "4%"
         ],
         [
           "Total Fat",
@@ -1835,22 +1518,22 @@
         ],
         [
           "Sodium",
-          "15 mg",
-          "1%"
+          "0 mg",
+          "0%"
         ],
         [
           "Carbs",
-          "3 g",
-          "1%"
+          "22 g",
+          "7%"
         ],
         [
           "Fiber",
-          "1 g",
-          "4%"
+          "3 g",
+          "9%"
         ],
         [
           "Sugars",
-          "1 g",
+          "12 g",
           "-"
         ],
         [
@@ -1865,8 +1548,8 @@
         ],
         [
           "Calcium",
-          "21 mg",
-          "2%"
+          "5 mg",
+          "0%"
         ],
         [
           "Iron",
@@ -1875,8 +1558,8 @@
         ],
         [
           "Potassium",
-          "139 mg",
-          "2%"
+          "352 mg",
+          "8%"
         ],
         [
           "Vitamin D",
@@ -1899,28 +1582,28 @@
         ]
       ],
       "ingredients": [
-        "Broccoli raw."
+        "Banana Fresh."
       ]
     },
-    "Sauteed Button Mushrooms": {
-      "id": "2b948d89-a1f6-4a30-9729-1461360d151b",
-      "section": "Classic Kitchen",
-      "portion": "1/2 Cup per portion",
+    "Toasted Pecans": {
+      "id": "573551ae-970c-45be-bbe3-141c8cd76265",
+      "section": "Global Fare",
+      "portion": "Tablespoon per portion",
       "nutrients": [
         [
           "Calories",
-          "160 cal",
-          "8%"
+          "45 cal",
+          "2%"
         ],
         [
           "Total Fat",
-          "16.0 g",
-          "20%"
+          "4.5 g",
+          "6%"
         ],
         [
           "Saturated Fat",
-          "1.0 g",
-          "6%"
+          "0 g",
+          "2%"
         ],
         [
           "Trans Fat",
@@ -1929,8 +1612,8 @@
         ],
         [
           "Cholesterol",
-          "<5mg",
-          "1%"
+          "0 mg",
+          "0%"
         ],
         [
           "Sodium",
@@ -1939,13 +1622,207 @@
         ],
         [
           "Carbs",
-          "2 g",
-          "1%"
+          "<1g",
+          "0%"
+        ],
+        [
+          "Fiber",
+          "<1g",
+          "2%"
+        ],
+        [
+          "Sugars",
+          "0 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "1 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "4 mg",
+          "0%"
+        ],
+        [
+          "Iron",
+          "0 mg",
+          "2%"
+        ],
+        [
+          "Potassium",
+          "25 mg",
+          "0%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "52",
+          "Vegan"
+        ],
+        [
+          "81",
+          "Tree Nuts"
+        ],
+        [
+          "1010",
+          "BeWell"
+        ]
+      ],
+      "ingredients": [
+        "Medium Pecan Pieces."
+      ]
+    },
+    "Oven Roasted Turkey Breast": {
+      "id": "fe6b0781-5a22-4dfb-aabc-5188c3a750a0",
+      "section": "Classic Kitchen",
+      "portion": "4 Oz Portion per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "100 cal",
+          "5%"
+        ],
+        [
+          "Total Fat",
+          "4.0 g",
+          "5%"
+        ],
+        [
+          "Saturated Fat",
+          "0.5 g",
+          "4%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "40 mg",
+          "14%"
+        ],
+        [
+          "Sodium",
+          "440 mg",
+          "19%"
+        ],
+        [
+          "Carbs",
+          "<1g",
+          "0%"
         ],
         [
           "Fiber",
           "0 g",
           "0%"
+        ],
+        [
+          "Sugars",
+          "1 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "16 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Iron",
+          "1 mg",
+          "2%"
+        ],
+        [
+          "Potassium",
+          "172 mg",
+          "4%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "1010",
+          "BeWell"
+        ]
+      ],
+      "ingredients": [
+        "15% Raw Foil Bnls Turkey Breast (Turkey Breast, Contains up to 15% of a solution of Turkey Broth, Contains 2% or less of Salt, Sugar, Sodium Phosphate, Pepper)."
+      ]
+    },
+    "Garlic Mashed Potatoes": {
+      "id": "cf3fdeb7-b716-43f8-94b2-02e91fa7930c",
+      "section": "Classic Kitchen",
+      "portion": "1/2 Cup per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "130 cal",
+          "6%"
+        ],
+        [
+          "Total Fat",
+          "4.0 g",
+          "5%"
+        ],
+        [
+          "Saturated Fat",
+          "1.5 g",
+          "9%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "450 mg",
+          "19%"
+        ],
+        [
+          "Carbs",
+          "20 g",
+          "7%"
+        ],
+        [
+          "Fiber",
+          "2 g",
+          "7%"
         ],
         [
           "Sugars",
@@ -1959,23 +1836,23 @@
         ],
         [
           "Protein",
-          "2 g",
+          "3 g",
           "-"
         ],
         [
           "Calcium",
-          "168 mg",
-          "15%"
+          "28 mg",
+          "2%"
         ],
         [
           "Iron",
-          "0 mg",
-          "0%"
+          "1 mg",
+          "6%"
         ],
         [
           "Potassium",
-          "0 mg",
-          "0%"
+          "516 mg",
+          "10%"
         ],
         [
           "Vitamin D",
@@ -1989,39 +1866,154 @@
           "Vegetarian"
         ],
         [
-          "52",
-          "Vegan"
+          "11",
+          "Milk"
+        ],
+        [
+          "31",
+          "Soy"
         ]
       ],
       "ingredients": [
-        "Mushrooms Button",
-        "Oil Canola."
+        "Russet Potato",
+        "Whole Milk",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Water."
       ]
     },
-    "Shredded Carrots": {
-      "id": "a3ed0b3c-7605-4724-bffe-31cf25fb781e",
-      "section": "Greens",
-      "portion": "Ounce per portion",
+    "Whole Grain Stuffing": {
+      "id": "79b48166-7934-4022-bd1e-a426708606b1",
+      "section": "Classic Kitchen",
+      "portion": "1/2 Cup per portion",
       "nutrients": [
         [
           "Calories",
-          "10 cal",
-          "1%"
-        ],
-        [
-          "Calories from Fat",
-          "0 cal",
-          "0%"
+          "220 cal",
+          "11%"
         ],
         [
           "Total Fat",
-          "0 g",
-          "0%"
+          "4.0 g",
+          "5%"
         ],
         [
           "Saturated Fat",
+          "1.0 g",
+          "5%"
+        ],
+        [
+          "Trans Fat",
           "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "<5mg",
+          "1%"
+        ],
+        [
+          "Sodium",
+          "480 mg",
+          "21%"
+        ],
+        [
+          "Carbs",
+          "42 g",
+          "14%"
+        ],
+        [
+          "Fiber",
+          "3 g",
+          "12%"
+        ],
+        [
+          "Sugars",
+          "6 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "1 g",
+          "2%"
+        ],
+        [
+          "Protein",
+          "5 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "21 mg",
+          "2%"
+        ],
+        [
+          "Iron",
+          "1 mg",
+          "6%"
+        ],
+        [
+          "Potassium",
+          "172 mg",
+          "4%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
           "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "11",
+          "Milk"
+        ],
+        [
+          "81",
+          "Tree Nuts"
+        ]
+      ],
+      "ingredients": [
+        "Water",
+        "Brown Rice Parboiled Whole Grain",
+        "Wild Rice",
+        "88 Ct Red Delicious Apple(s)",
+        "Fresh Shallots",
+        "Fresh Celery",
+        "Gluten Free Vegetarian Soup Base (Vegetables (Celery, Carrots, Onions), Salt, Sugar, Dehydrated Potato (Potatoes, Mono and Diglycerides, Sodium Acid Pyrophosphate, Citric Acid), Dextrose, Seasoning (Hydrolyzed Corn Protein, Yeast Extract), Flavoring, Disodium Inosinate, Disodium Guanylate, Beet Powder.)",
+        "Dried Cranberries",
+        "Medium Pecan Pieces",
+        "Fresh Garlic",
+        "Unsalted Butter (Pasteurized Cream, Natural Flavorings)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Sage (Sage)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)."
+      ]
+    },
+    "Peas and Carrots": {
+      "id": "73e41fd5-1778-4f09-b60e-a28d3e3bb4f0",
+      "section": "Classic Kitchen",
+      "portion": "1/2 Cup per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "70 cal",
+          "4%"
+        ],
+        [
+          "Total Fat",
+          "2.5 g",
+          "3%"
+        ],
+        [
+          "Saturated Fat",
+          "1.0 g",
+          "4%"
         ],
         [
           "Trans Fat",
@@ -2035,8 +2027,322 @@
         ],
         [
           "Sodium",
-          "20 mg",
+          "95 mg",
+          "4%"
+        ],
+        [
+          "Carbs",
+          "12 g",
+          "4%"
+        ],
+        [
+          "Fiber",
+          "4 g",
+          "13%"
+        ],
+        [
+          "Sugars",
+          "5 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "4 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "26 mg",
+          "2%"
+        ],
+        [
+          "Iron",
+          "1 mg",
+          "6%"
+        ],
+        [
+          "Potassium",
+          "181 mg",
+          "4%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "11",
+          "Milk"
+        ],
+        [
+          "31",
+          "Soy"
+        ]
+      ],
+      "ingredients": [
+        "Peas & Carrots Frozen",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)."
+      ]
+    },
+    "Poultry Gravy": {
+      "id": "5a115f4c-da06-4e3a-a400-c14d41dfab35",
+      "section": "Classic Kitchen",
+      "portion": "2 Fl Oz per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "120 cal",
+          "6%"
+        ],
+        [
+          "Total Fat",
+          "10.0 g",
+          "12%"
+        ],
+        [
+          "Saturated Fat",
+          "4.0 g",
+          "20%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "230 mg",
+          "10%"
+        ],
+        [
+          "Carbs",
+          "5 g",
+          "2%"
+        ],
+        [
+          "Fiber",
+          "0 g",
           "1%"
+        ],
+        [
+          "Sugars",
+          "0 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "1 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "5 mg",
+          "0%"
+        ],
+        [
+          "Iron",
+          "0 mg",
+          "2%"
+        ],
+        [
+          "Potassium",
+          "6 mg",
+          "0%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "11",
+          "Milk"
+        ],
+        [
+          "31",
+          "Soy"
+        ],
+        [
+          "78",
+          "Wheat"
+        ],
+        [
+          "12",
+          "Gluten"
+        ]
+      ],
+      "ingredients": [
+        "Water",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "All Purpose Flour (Bleached Wheat Flour, Malted Barley Flour, Niacin, Iron, Thiamin Mononitrate, Riboflavin, Folic Acid)",
+        "Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid)",
+        "Fresh Parsley",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Poultry Seasoning (Thyme, Sage, Marjoram, Rosemary, Black Pepper, And Nutmeg)",
+        "Ground Black Pepper."
+      ]
+    },
+    "Chicken Stir Fry": {
+      "id": "cb8330b8-af5b-48a1-a17b-0e0b5b8c71a8",
+      "section": "Global Fare",
+      "portion": "3/4 Cup per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "180 cal",
+          "9%"
+        ],
+        [
+          "Total Fat",
+          "10.0 g",
+          "13%"
+        ],
+        [
+          "Saturated Fat",
+          "1.5 g",
+          "8%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "35 mg",
+          "11%"
+        ],
+        [
+          "Sodium",
+          "260 mg",
+          "11%"
+        ],
+        [
+          "Carbs",
+          "12 g",
+          "4%"
+        ],
+        [
+          "Fiber",
+          "3 g",
+          "11%"
+        ],
+        [
+          "Sugars",
+          "3 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "12 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "45 mg",
+          "4%"
+        ],
+        [
+          "Iron",
+          "1 mg",
+          "6%"
+        ],
+        [
+          "Potassium",
+          "366 mg",
+          "8%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "31",
+          "Soy"
+        ]
+      ],
+      "ingredients": [
+        "Frozen Sliced Carrots",
+        "Water",
+        "Chicken Thigh Meat",
+        "Broccoli Florets Fresh",
+        "Fresh Yellow Onion",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Cornstarch (Corn Starch)",
+        "Tamari Soy Sauce (Water, Soybeans, Salt, Sugar.)",
+        "Water",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Granulated Garlic",
+        "Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid)",
+        "Ground Black Pepper",
+        "Ground Ginger."
+      ]
+    },
+    "Baked Sesame Tofu": {
+      "id": "e64d2104-e69c-49ca-a48c-eb10d8144e76",
+      "section": "Global Fare",
+      "portion": "3 Oz per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "70 cal",
+          "4%"
+        ],
+        [
+          "Total Fat",
+          "4.0 g",
+          "5%"
+        ],
+        [
+          "Saturated Fat",
+          "0.5 g",
+          "4%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "55 mg",
+          "2%"
         ],
         [
           "Carbs",
@@ -2060,22 +2366,22 @@
         ],
         [
           "Protein",
-          "0 g",
+          "8 g",
           "-"
         ],
         [
           "Calcium",
-          "9 mg",
-          "0%"
+          "171 mg",
+          "15%"
         ],
         [
           "Iron",
-          "0 mg",
-          "0%"
+          "1 mg",
+          "8%"
         ],
         [
           "Potassium",
-          "91 mg",
+          "126 mg",
           "2%"
         ],
         [
@@ -2094,111 +2400,33 @@
           "Vegan"
         ],
         [
-          "1010",
-          "BeWell"
-        ]
-      ],
-      "ingredients": [
-        "Removed: Carrots raw."
-      ]
-    },
-    "Grilled Chicken with Pineapple Salsa": {
-      "id": "dbf0972c-433b-4cc4-9e76-c8f2dc95bcb2",
-      "section": "Global Fare",
-      "portion": "1 Each per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "240 cal",
-          "12%"
+          "31",
+          "Soy"
         ],
         [
-          "Total Fat",
-          "12.0 g",
-          "15%"
+          "78",
+          "Wheat"
         ],
         [
-          "Saturated Fat",
-          "1.5 g",
-          "9%"
+          "20",
+          "Sesame Seeds"
         ],
         [
-          "Trans Fat",
-          "0 g",
-          "-"
+          "12",
+          "Gluten"
         ],
-        [
-          "Cholesterol",
-          "45 mg",
-          "15%"
-        ],
-        [
-          "Sodium",
-          "240 mg",
-          "11%"
-        ],
-        [
-          "Carbs",
-          "18 g",
-          "6%"
-        ],
-        [
-          "Fiber",
-          "3 g",
-          "11%"
-        ],
-        [
-          "Sugars",
-          "12 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "20 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "24 mg",
-          "2%"
-        ],
-        [
-          "Iron",
-          "2 mg",
-          "8%"
-        ],
-        [
-          "Potassium",
-          "545 mg",
-          "10%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
         [
           "1010",
           "BeWell"
         ]
       ],
       "ingredients": [
-        "Salsa Verde (Fresh Tomatillos, Water, Fresh Red Onion, Fresh Jalapeno Pepper(s), Fresh Squeezed Lime Juice (Lime Juice), Fresh Cilantro, Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate))",
-        "Fresh Pineapple",
-        "Bnls Sknls Chicken Breast (Boneless, Skinless Chicken Breast With Rib Meat)",
-        "Fresh Yellow Onion",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Fresh Squeezed Lime Juice (Lime Juice)",
-        "Fresh Cilantro",
-        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
-        "Ground Black Pepper."
+        "Extra Firm Tofu",
+        "Light Soy Sauce (Water, Hydrolyzed Soy Protein, Corn Syrup, Salt, Caramel Color, Lactic Acid, Potassium Sorbate (Preservative))",
+        "Sesame Oil",
+        "Pan Coating Spray",
+        "Ground White Pepper",
+        "Ground Ginger."
       ]
     },
     "Brown Rice": {
@@ -2301,25 +2529,25 @@
         "Boiling Water."
       ]
     },
-    "Black Refried Beans": {
-      "id": "38822e26-7695-4eb6-b9c9-8e91496d66ec",
+    "Stir Fry Vegetables": {
+      "id": "3844fc95-4108-4c5e-ae2b-64a8875e5dd5",
       "section": "Global Fare",
-      "portion": "1/8 Cup per portion",
+      "portion": "4 Oz per portion",
       "nutrients": [
         [
           "Calories",
-          "35 cal",
-          "2%"
+          "50 cal",
+          "3%"
         ],
         [
           "Total Fat",
-          "1.0 g",
-          "1%"
+          "3.5 g",
+          "4%"
         ],
         [
           "Saturated Fat",
           "0 g",
-          "1%"
+          "2%"
         ],
         [
           "Trans Fat",
@@ -2333,120 +2561,18 @@
         ],
         [
           "Sodium",
-          "90 mg",
-          "4%"
+          "50 mg",
+          "2%"
         ],
         [
           "Carbs",
-          "5 g",
+          "6 g",
           "2%"
         ],
         [
           "Fiber",
           "2 g",
-          "6%"
-        ],
-        [
-          "Sugars",
-          "0 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "2 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "14 mg",
-          "2%"
-        ],
-        [
-          "Iron",
-          "1 mg",
-          "4%"
-        ],
-        [
-          "Potassium",
-          "91 mg",
-          "2%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "52",
-          "Vegan"
-        ]
-      ],
-      "ingredients": [
-        "Beans Black (liquid reserved) (Dried Black Beans, Water)",
-        "Water",
-        "Water",
-        "Fresh Yellow Onion",
-        "Peppers Jalapeno Sliced",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Fresh Cilantro",
-        "Fresh Garlic",
-        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
-        "Cumin (Cumin)",
-        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
-        "Ground Coriander (Coriander)."
-      ]
-    },
-    "Corn with Peppers and Onions": {
-      "id": "978da83d-2433-4e3a-be3c-a8fd903a7c6f",
-      "section": "Global Fare",
-      "portion": "4 Oz Portion per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "90 cal",
           "5%"
-        ],
-        [
-          "Total Fat",
-          "2.5 g",
-          "3%"
-        ],
-        [
-          "Saturated Fat",
-          "1.0 g",
-          "4%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Sodium",
-          "80 mg",
-          "3%"
-        ],
-        [
-          "Carbs",
-          "18 g",
-          "6%"
-        ],
-        [
-          "Fiber",
-          "2 g",
-          "8%"
         ],
         [
           "Sugars",
@@ -2460,13 +2586,13 @@
         ],
         [
           "Protein",
-          "2 g",
+          "1 g",
           "-"
         ],
         [
           "Calcium",
-          "5 mg",
-          "0%"
+          "21 mg",
+          "2%"
         ],
         [
           "Iron",
@@ -2475,7 +2601,476 @@
         ],
         [
           "Potassium",
-          "222 mg",
+          "171 mg",
+          "4%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "52",
+          "Vegan"
+        ],
+        [
+          "31",
+          "Soy"
+        ],
+        [
+          "78",
+          "Wheat"
+        ],
+        [
+          "20",
+          "Sesame Seeds"
+        ],
+        [
+          "12",
+          "Gluten"
+        ],
+        [
+          "1010",
+          "BeWell"
+        ]
+      ],
+      "ingredients": [
+        "Fresh Zucchini Squash",
+        "Fresh Yellow Squash (Squash)",
+        "Fresh Carrots",
+        "Teriyaki Sauce (Water, Soy Sauce (Water, Soybeans, Wheat, Salt), Sugar, Sherry Wine, Molasses, Modified Cornstarch, 2% Or Less Of Soybean Oil, Sesame Oil, Dried Onions, Citric Acid, Salt, Natural Flavors, Sulfiting Agents)",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Garlic."
+      ]
+    },
+    "Meatloaf": {
+      "id": "f9d3f7db-6393-4dff-926c-8c627eec3b39",
+      "section": "Classic Kitchen",
+      "portion": "5 Oz per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "290 cal",
+          "14%"
+        ],
+        [
+          "Total Fat",
+          "19.0 g",
+          "24%"
+        ],
+        [
+          "Saturated Fat",
+          "8.0 g",
+          "39%"
+        ],
+        [
+          "Trans Fat",
+          "1.0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "65 mg",
+          "22%"
+        ],
+        [
+          "Sodium",
+          "180 mg",
+          "8%"
+        ],
+        [
+          "Carbs",
+          "9 g",
+          "3%"
+        ],
+        [
+          "Fiber",
+          "<1g",
+          "2%"
+        ],
+        [
+          "Sugars",
+          "2 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "1 g",
+          "2%"
+        ],
+        [
+          "Protein",
+          "20 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "66 mg",
+          "6%"
+        ],
+        [
+          "Iron",
+          "2 mg",
+          "10%"
+        ],
+        [
+          "Potassium",
+          "362 mg",
+          "8%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "2%"
+        ]
+      ],
+      "labels": [
+        [
+          "22",
+          "Eggs"
+        ],
+        [
+          "11",
+          "Milk"
+        ],
+        [
+          "31",
+          "Soy"
+        ],
+        [
+          "78",
+          "Wheat"
+        ],
+        [
+          "20",
+          "Sesame Seeds"
+        ],
+        [
+          "12",
+          "Gluten"
+        ]
+      ],
+      "ingredients": [
+        "81/19 Ground Beef (Beef)",
+        "Skim Milk (Fat Free Milk, Vitamin A Palmitate And Vitamin D3.)",
+        "Yellow Onion(s)",
+        "Fresh Green Bell Peppers(s)",
+        "Bread Crumbs (Enriched Flour (Wheat Flour, Malted Barley Flour, Niacin, Reduced Iron, Thiamin Mononitrate [Vitamin B1], Riboflavin [Vitamin B2], Folic Acid), Water, High Fructose Corn Syrup, Yeast, Salt, Vegetable Oil (Soybean, Cottonseed And/Or Canola), Sugar, May Contain 2% Or Less Of The Following: Wheat Gluten, Dextrose, Soy Flour, Whey, Calcium Propionate (Preservative), Sodium Stearoyl Lactylate (Dough Conditioner), Mono- And Diglycerides, Soy Lecithin, Molasses, Honey, Whole Wheat Flour, Corn Flour, Cornmeal, Citric Acid, Grain Vinegar, Wheat Starch, Corn Starch, Potato Flour, Rice Flour, Wheat Bran, Oat Fiber, Calcium Sulfate, Datem, Potassium Iodate, Guar Gum, Calcium Phosphate, Enrichment (Vitamin E Acetate, Vitamin A Palmitate, Vitamin D3), Lactic Acid, Ascorbic Acid (Dough Conditioner), Spice & Coloring, Natural And Artificial Flavor, Sesame Seeds)",
+        "Low Sodium Instant Brown Gravy Mix (Maltodextrin, Modified Cornstarch, Bleached Enriched Flour (wheat flour, niacin, reduced iron, thiamine mononitrate, riboflavin, folic acid), Hydrolyzed Soy, Corn & Wheat Protein, Cornstarch, Beef Fat (beef fat, BHT and Citric Acid [preservatives]), Whey, Onion Powder, 2% or less of: Yeast Extract, Sugar, Soybean Oil, Soy Sauce (soybean, wheat, salt), Caramel Color, Xanthan Gum, Garlic Powder, Salt, Dextrose, Disodium Guanylate, Disodium Inosinate, Natural Flavors, Spice, Citric Acid, Extractives or Paprika, Datem, Soy Lecithin, Sulfites)",
+        "No Cholesterol Eggs (Egg Whites (99%), Contains Less Than 1% Of The Following: Xanthan Gum, Guar Gum, Color (Includes Beta Carotene), Vitamins And Minerals: Calcium Sulfate, Vitamin A Palmitate, Iron (Ferric Orthophosphate), Vitamin E (Alpha-Tocopherol Acetate), Vitamin D3, Zinc Sulfate, Calcium Pantothenate, Vitamin B12, Vitamin B1 (Thiamine Mononitrate), Vitamin B6 (Pyridoxine Hydrochloride), Vitamin B2 (Riboflavin), Folic Acid)",
+        "Granulated Garlic",
+        "Ground Black Pepper",
+        "Water."
+      ]
+    },
+    "Lentils with Vegetables": {
+      "id": "5022699f-3aba-4a2b-82a6-3a097c5b2574",
+      "section": "Classic Kitchen",
+      "portion": "1/2 Cup per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "180 cal",
+          "9%"
+        ],
+        [
+          "Total Fat",
+          "5.0 g",
+          "7%"
+        ],
+        [
+          "Saturated Fat",
+          "3.5 g",
+          "18%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "135 mg",
+          "6%"
+        ],
+        [
+          "Carbs",
+          "26 g",
+          "9%"
+        ],
+        [
+          "Fiber",
+          "10 g",
+          "35%"
+        ],
+        [
+          "Sugars",
+          "4 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "11 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "41 mg",
+          "4%"
+        ],
+        [
+          "Iron",
+          "5 mg",
+          "25%"
+        ],
+        [
+          "Potassium",
+          "597 mg",
+          "15%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "52",
+          "Vegan"
+        ],
+        [
+          "81",
+          "Tree Nuts"
+        ],
+        [
+          "1010",
+          "BeWell"
+        ]
+      ],
+      "ingredients": [
+        "Lentils (Water, Lentils Dried, Kosher Salt (Salt, Yellow Prussiate of Soda))",
+        "Unsweetened Coconut Milk (Organic Coconut Milk (Water, Organic Coconut Cream), Organic Guar Gum, Trialcium Phosphate, Magnesium Phosphate, Xanthan Gum, L-Selenomethionine (Selenium), Vitamin A Acetate, Vitamin D2, Zinc Oxide, Vitamin B-12)",
+        "Low Sodium Vegetable Stock (Water, Low Sodium Vegetable Soup Base (Sauteed Vegetable Puree Mix (Carrots, Onions, Celery), Corn Starch, Maltodextrin, Vegetable Oil (Corn And/Or Canola Oil), Hydrolyzed Corn Protein, Yeast Extract, Tomato Powder, Water, Onion Powder, 2% Or Less Of Disodium Inosinate And Disodium Guanylate, Salt, Garlic Powder, Paprika (Color), Natural Flavors, Lactic Acid, Natural Flavor, Modified Cornstarch, Citric Acid))",
+        "Tomato Paste (Tomato Paste, less than 2% of: Spices, Natural Flavors, Citric Acid.)",
+        "Fresh Carrots",
+        "Fresh Eggplant",
+        "Roasted",
+        "Fresh Yellow Onion",
+        "Fresh Red Bell Pepper(s)",
+        "Fresh Cilantro",
+        "Pepper Red Chili Puree Hot (Water, Red Chile Pods)",
+        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Fresh Ginger Root",
+        "Spice Dark Chili Powder (Chili Pepper, Spices, Salt, Silicon Dioxide (To Make Free Flowing) And Garlic)",
+        "Cumin (Cumin)",
+        "Turmeric Ground",
+        "Ground Coriander (Coriander)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
+        "Ground Black Pepper."
+      ]
+    },
+    "Red Skin Mashed Potatoes": {
+      "id": "7c95e875-8cf6-42a8-b901-5c3ad79ed999",
+      "section": "Classic Kitchen",
+      "portion": "per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "-",
+          "-"
+        ],
+        [
+          "Calories from Fat",
+          "-",
+          "-"
+        ],
+        [
+          "Total Fat",
+          "-",
+          "-"
+        ],
+        [
+          "Saturated Fat",
+          "-",
+          "-"
+        ],
+        [
+          "Trans Fat",
+          "-",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "-",
+          "-"
+        ],
+        [
+          "Sodium",
+          "-",
+          "-"
+        ],
+        [
+          "Carbs",
+          "-",
+          "-"
+        ],
+        [
+          "Fiber",
+          "-",
+          "-"
+        ],
+        [
+          "Sugars",
+          "-",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "-",
+          "-"
+        ],
+        [
+          "Protein",
+          "-",
+          "-"
+        ],
+        [
+          "Calcium",
+          "-",
+          "-"
+        ],
+        [
+          "Iron",
+          "-",
+          "-"
+        ],
+        [
+          "Potassium",
+          "-",
+          "-"
+        ],
+        [
+          "Vitamin D",
+          "-",
+          "-"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "11",
+          "Milk"
+        ],
+        [
+          "31",
+          "Soy"
+        ]
+      ],
+      "ingredients": [
+        "Size A Red Potatoes",
+        "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
+        "Skim Milk Gallon (Fat Free Milk, Vitamin A Palmitate And Vitamin D3.)",
+        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)."
+      ]
+    },
+    "Mixed Vegetables": {
+      "id": "b106876e-76f9-4399-b6b6-64d3f62a0438",
+      "section": "Classic Kitchen",
+      "portion": "1/2 Cup per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "70 cal",
+          "3%"
+        ],
+        [
+          "Total Fat",
+          "1.0 g",
+          "1%"
+        ],
+        [
+          "Saturated Fat",
+          "0 g",
+          "2%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "180 mg",
+          "8%"
+        ],
+        [
+          "Carbs",
+          "12 g",
+          "4%"
+        ],
+        [
+          "Fiber",
+          "4 g",
+          "14%"
+        ],
+        [
+          "Sugars",
+          "3 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "3 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "22 mg",
+          "2%"
+        ],
+        [
+          "Iron",
+          "1 mg",
+          "4%"
+        ],
+        [
+          "Potassium",
+          "150 mg",
           "4%"
         ],
         [
@@ -2499,131 +3094,26 @@
         ]
       ],
       "ingredients": [
-        "Frozen Whole Kernel Corn",
-        "Fresh Yellow Onion",
-        "Fresh Green Bell Pepper",
+        "Vegetable Mix Frozen",
         "Margarine (Vegetable Oil Blend (Palm Oil And Soybean Oil), Water, Salt, Contains Less Than 2% Of: Soy Lecithin, Vegetable Mono & Diglycerides, Potassium Sorbate (A Preservative), Citric Acid, Natural & Artificial Flavor, Beta Carotene (Color), Vitamin A Palmitate Added, Whey)",
         "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
         "Ground Black Pepper."
       ]
     },
-    "Cheese Queso Hatch": {
-      "id": "a8813e70-2773-46f5-baf8-ef294b46014c",
+    "Amazing Crusted Chicken Breast": {
+      "id": "489ba23e-8a0e-41f2-895e-9f5953371485",
       "section": "Global Fare",
-      "portion": "Ounce per portion",
+      "portion": "Each per portion",
       "nutrients": [
         [
           "Calories",
-          "60 cal",
-          "3%"
-        ],
-        [
-          "Total Fat",
-          "4.5 g",
-          "6%"
-        ],
-        [
-          "Saturated Fat",
-          "3.0 g",
+          "290 cal",
           "14%"
         ],
         [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "15 mg",
-          "5%"
-        ],
-        [
-          "Sodium",
-          "240 mg",
-          "10%"
-        ],
-        [
-          "Carbs",
-          "1 g",
-          "0%"
-        ],
-        [
-          "Fiber",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Sugars",
-          "1 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "2 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "76 mg",
-          "6%"
-        ],
-        [
-          "Iron",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Potassium",
-          "71 mg",
-          "2%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "11",
-          "Milk"
-        ]
-      ],
-      "ingredients": [
-        "Water",
-        "Cheddar Cheese (Pasteurized Milk, Cheese Culture, Salt, Enzymes)",
-        "Cream",
-        "Hatch Green Chiles (Green Chiles, Citric Acid)",
-        "Green Bell Peppers",
-        "Salted Butter (Pasteurized Cream, Salt)",
-        "Contains Less Than 2% Of Modified Food Starch",
-        "Sodium Phosphates",
-        "Salt",
-        "Dehydrated Red Bell Peppers",
-        "Habanero Chile Paste (Water, Dried Habanero Chiles)",
-        "Dehydrated Garlic",
-        "Paprika Extract."
-      ]
-    },
-    "Meatball": {
-      "id": "a0d245d9-d178-4727-8f28-99472a48b454",
-      "section": "Classic Kitchen",
-      "portion": "1 each per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "100 cal",
-          "5%"
-        ],
-        [
           "Total Fat",
-          "8.0 g",
-          "11%"
+          "18.0 g",
+          "23%"
         ],
         [
           "Saturated Fat",
@@ -2637,244 +3127,13 @@
         ],
         [
           "Cholesterol",
-          "20 mg",
-          "7%"
+          "50 mg",
+          "16%"
         ],
         [
           "Sodium",
-          "170 mg",
-          "7%"
-        ],
-        [
-          "Carbs",
-          "2 g",
-          "1%"
-        ],
-        [
-          "Fiber",
-          "0 g",
-          "1%"
-        ],
-        [
-          "Sugars",
-          "0 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "3 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Iron",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Potassium",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "11",
-          "Milk"
-        ],
-        [
-          "31",
-          "Soy"
-        ],
-        [
-          "78",
-          "Wheat"
-        ],
-        [
-          "12",
-          "Gluten"
-        ],
-        [
-          "997",
-          "Pork"
-        ]
-      ],
-      "ingredients": [
-        "1 Oz Beef & Pork Italian Style Meatball."
-      ]
-    },
-    "Garden Primavera with Cheese": {
-      "id": "3e198cb7-ad56-4ebc-a377-b3973728cd66",
-      "section": "Classic Kitchen",
-      "portion": "1 Cup per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "410 cal",
-          "21%"
-        ],
-        [
-          "Total Fat",
-          "17.0 g",
-          "21%"
-        ],
-        [
-          "Saturated Fat",
-          "8.0 g",
-          "40%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "30 mg",
-          "10%"
-        ],
-        [
-          "Sodium",
-          "900 mg",
-          "39%"
-        ],
-        [
-          "Carbs",
-          "41 g",
-          "14%"
-        ],
-        [
-          "Fiber",
-          "4 g",
+          "290 mg",
           "13%"
-        ],
-        [
-          "Sugars",
-          "4 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "24 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "565 mg",
-          "45%"
-        ],
-        [
-          "Iron",
-          "2 mg",
-          "15%"
-        ],
-        [
-          "Potassium",
-          "327 mg",
-          "6%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "2%"
-        ]
-      ],
-      "labels": [
-        [
-          "50",
-          "Vegetarian"
-        ],
-        [
-          "22",
-          "Eggs"
-        ],
-        [
-          "11",
-          "Milk"
-        ],
-        [
-          "78",
-          "Wheat"
-        ],
-        [
-          "12",
-          "Gluten"
-        ]
-      ],
-      "ingredients": [
-        "Noodles Rotini Tri-Color (Semolina (Wheat), Durum Wheat Flour, Vitamin B3 (Niacin), Iron (Ferrous Sulfate), Vitamin B1 (Thiamine Mononitrate), Vitamin B2 (Riboflavin), Folic Acid)",
-        "Shredded Parmesan Cheese (Pasteurized Part Skim Cow's Milk, Cheese Culture, Salt, Enzymes and Cellulose (to prevent caking))",
-        "Diced Canned Tomatoes (Tomatoes, Tomato Juice, Less Than 2% Of: Salt, Calcium Chloride, Citric Acid)",
-        "Yellow Onions",
-        "Fresh Zucchini",
-        "Fresh Yellow Squash (Squash)",
-        "Fresh Mushrooms",
-        "Fresh Carrots",
-        "Green Onions",
-        "Fresh Green Cabbage",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Granulated Garlic",
-        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
-        "Dried Basil",
-        "Gluten Free Vegetarian Soup Base (Vegetables (Celery, Carrots, Onions), Salt, Sugar, Dehydrated Potato (Potatoes, Mono and Diglycerides, Sodium Acid Pyrophosphate, Citric Acid), Dextrose, Seasoning (Hydrolyzed Corn Protein, Yeast Extract), Flavoring, Disodium Inosinate, Disodium Guanylate, Beet Powder.)",
-        "Black Pepper",
-        "Water",
-        "Water."
-      ]
-    },
-    "Caprese Salad": {
-      "id": "e4ff95e6-42fe-4cef-a7f8-509770b8d160",
-      "section": "Classic Kitchen",
-      "portion": "Each per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "180 cal",
-          "9%"
-        ],
-        [
-          "Total Fat",
-          "10.0 g",
-          "13%"
-        ],
-        [
-          "Saturated Fat",
-          "7.0 g",
-          "36%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "30 mg",
-          "10%"
-        ],
-        [
-          "Sodium",
-          "250 mg",
-          "11%"
         ],
         [
           "Carbs",
@@ -2883,12 +3142,12 @@
         ],
         [
           "Fiber",
-          "3 g",
-          "11%"
+          "0 g",
+          "0%"
         ],
         [
           "Sugars",
-          "5 g",
+          "0 g",
           "-"
         ],
         [
@@ -2898,23 +3157,23 @@
         ],
         [
           "Protein",
-          "12 g",
+          "20 g",
           "-"
         ],
         [
           "Calcium",
-          "300 mg",
-          "25%"
+          "14 mg",
+          "2%"
         ],
         [
           "Iron",
           "1 mg",
-          "6%"
+          "8%"
         ],
         [
           "Potassium",
-          "242 mg",
-          "6%"
+          "213 mg",
+          "4%"
         ],
         [
           "Vitamin D",
@@ -2923,10 +3182,6 @@
         ]
       ],
       "labels": [
-        [
-          "50",
-          "Vegetarian"
-        ],
         [
           "22",
           "Eggs"
@@ -2934,402 +3189,7 @@
         [
           "11",
           "Milk"
-        ]
-      ],
-      "ingredients": [
-        "Lettuce Spring Mix Sweet (Baby Leaf Lettuces May Contain Some Or The Following: Arugula, Green Chard, Green Leaf, Green Oak, Green Romaine, Mizuna, Red Chard, Red Leaf, Red Oak, Red Romaine, Baby Spinach, Tango, Lolla Rosa, Beet Tops, Red Mustard, Tat Soi. No Chicories.)",
-        "Fresh Ciliegine Mozzarella Cheese (Cultured Pasteurized Milk, Salt, Lactic Acid, Enzymes. / Latte Pastorizzato, Ottenuto Mediante Coltura, Enzimi, Sale)",
-        "Fresh Tomatoes",
-        "Roasted Red Peppers (Red Sweet Peppers, Water, Salt, Citric Acid)",
-        "Fresh Basil."
-      ]
-    },
-    "Fresh Roasted Broccoli & Cauliflower": {
-      "id": "8dd07ec5-859c-49cc-990e-0aa3b4caa9b8",
-      "section": "Classic Kitchen",
-      "portion": "1/2 Cup per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "80 cal",
-          "4%"
         ],
-        [
-          "Total Fat",
-          "7.0 g",
-          "9%"
-        ],
-        [
-          "Saturated Fat",
-          "0.5 g",
-          "3%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Sodium",
-          "220 mg",
-          "9%"
-        ],
-        [
-          "Carbs",
-          "5 g",
-          "2%"
-        ],
-        [
-          "Fiber",
-          "2 g",
-          "6%"
-        ],
-        [
-          "Sugars",
-          "1 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "2 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "26 mg",
-          "2%"
-        ],
-        [
-          "Iron",
-          "0 mg",
-          "2%"
-        ],
-        [
-          "Potassium",
-          "240 mg",
-          "6%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "50",
-          "Vegetarian"
-        ],
-        [
-          "52",
-          "Vegan"
-        ],
-        [
-          "1010",
-          "BeWell"
-        ]
-      ],
-      "ingredients": [
-        "Cauliflower Floret Fresh",
-        "Broccoli Florets Fresh",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
-        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
-        "Crushed Red Pepper",
-        "Ground Black Pepper."
-      ]
-    },
-    "Alfredo Sauce": {
-      "id": "e58d2583-f73d-4fdf-9138-378bb23547c0",
-      "section": "Classic Kitchen",
-      "portion": "4 Fl Oz per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "30 cal",
-          "1%"
-        ],
-        [
-          "Total Fat",
-          "1.5 g",
-          "2%"
-        ],
-        [
-          "Saturated Fat",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Sodium",
-          "160 mg",
-          "7%"
-        ],
-        [
-          "Carbs",
-          "5 g",
-          "2%"
-        ],
-        [
-          "Fiber",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Sugars",
-          "1 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "1 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "13 mg",
-          "2%"
-        ],
-        [
-          "Iron",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Potassium",
-          "26 mg",
-          "0%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "11",
-          "Milk"
-        ],
-        [
-          "31",
-          "Soy"
-        ],
-        [
-          "78",
-          "Wheat"
-        ],
-        [
-          "12",
-          "Gluten"
-        ]
-      ],
-      "ingredients": [
-        "Alfredo Sauce Mix (Modified Cornstarch, Maltodextrin, Soybean Oil, Whey, Palm Oil, Canola Oil, Parmesan, Cheddar, And Romano Cheese Solids (Pasteurized Milk, Cultures, Salt, Enzymes), Nonfat Dried Milk, Yeast Extract, Sodium Caseinate (A Milk Derivative), Whey Protein Concentrate, Salt, 2% Or Less Of Cellulose Gel, Enzyme Modified Cheddar Cheese, Enzyme Modified Cream, Sodium Phosphate, Sodium Citrate, Calcium Lactate, Enzyme Modified Milk Fat, Lactic Acid, Xanthan Gum, Dextrose, Sodium Alginate, Enzyme Modified Nonfat Milk, Butter (Cream, Salt), Natural Flavors, Annatto & Turmeric (Color), Hydrolyzed Casein, Disodium Inosinate, Spices, Calcium Alginate, Disodium Guanylate)."
-      ]
-    },
-    "Marinara Sauce": {
-      "id": "69cce793-8be3-445f-95b4-b1e23f5f7f0d",
-      "section": "Classic Kitchen",
-      "portion": "2 OZ per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "35 cal",
-          "2%"
-        ],
-        [
-          "Total Fat",
-          "0.5 g",
-          "1%"
-        ],
-        [
-          "Saturated Fat",
-          "0 g",
-          "1%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Sodium",
-          "190 mg",
-          "8%"
-        ],
-        [
-          "Carbs",
-          "6 g",
-          "2%"
-        ],
-        [
-          "Fiber",
-          "1 g",
-          "4%"
-        ],
-        [
-          "Sugars",
-          "4 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "1 g",
-          "2%"
-        ],
-        [
-          "Protein",
-          "1 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "16 mg",
-          "2%"
-        ],
-        [
-          "Iron",
-          "0 mg",
-          "2%"
-        ],
-        [
-          "Potassium",
-          "146 mg",
-          "4%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [],
-      "ingredients": [
-        "Marinara Sauce Canned (Tomato Puree (Water, Tomato Paste), Tomatoes, Onions, Less than 2% of: Brown Sugar, Extra Virgin Olive Oil, Salt, Calcium Chloride, Dried Basil, Garlic Powder, Dried Oregano, Onion Powder, Natural Flavor, Black Pepper, Dried Parsley, Ground Fennel, Ground Savory, Ground Thyme, Citric Acid*. *Naturally Derived)",
-        "Diced Tomatoes (Fresh Tomatoes)",
-        "Diced Red Bell Peppers (Fresh Red Bell Pepper(s))",
-        "Diced Yellow Onion (Fresh Yellow Onion)",
-        "Fresh 1/4\" Diced Green Bell Pepper",
-        "Sugar",
-        "Chopped Basil (Fresh Basil)",
-        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
-        "Extra Virgin Olive Oil (Refined Olive Oil, Extra Virgin Olive Oil)",
-        "Iodized Salt (Salt, Sodium Silicoaluminate, Dextrose, Potassium Iodine, Sodium Bicarbonate)",
-        "Herb Parsley Fresh Minced (Fresh Parsley)."
-      ]
-    },
-    "Chicken Rice Bowl": {
-      "id": "3bb2770d-2d50-46e0-b0f1-ab28f8fbe6e1",
-      "section": "Global Fare",
-      "portion": "2 Cup per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "590 cal",
-          "29%"
-        ],
-        [
-          "Total Fat",
-          "26.0 g",
-          "33%"
-        ],
-        [
-          "Saturated Fat",
-          "3.0 g",
-          "15%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "35 mg",
-          "11%"
-        ],
-        [
-          "Sodium",
-          "1,620 mg",
-          "70%"
-        ],
-        [
-          "Carbs",
-          "72 g",
-          "24%"
-        ],
-        [
-          "Fiber",
-          "4 g",
-          "14%"
-        ],
-        [
-          "Sugars",
-          "15 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "5 g",
-          "10%"
-        ],
-        [
-          "Protein",
-          "19 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "87 mg",
-          "6%"
-        ],
-        [
-          "Iron",
-          "15 mg",
-          "90%"
-        ],
-        [
-          "Potassium",
-          "356 mg",
-          "8%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
         [
           "31",
           "Soy"
@@ -3348,21 +3208,241 @@
         ]
       ],
       "ingredients": [
-        "Rice Jasmine Plain (Water, Jasmine Rice, Gluten Free Low Sodium Chicken Soup Base (Chicken Meat And Natural Chicken Juices, Maltodextrin, Autolyzed Yeast Extract, Natural Flavors, Salt, Corn Starch, 2% Or Less Of Vegetable Oil (Corn And/Or Canola Oil), Disodium Inosinate, Dried Chicken Broth, Turmeric And Annatto (Color), Potato Starch, Disodium Guanylate, Chicken Fat, Paprika (Color), Dried Chicken, Sugar, Spices, Papain, Citric Acid))",
-        "Sauce PAO (Seasoned Rice Vinegar, Tamari Soy Sauce (Water, Soybeans, Salt, Sugar.), Sauce Hoisin (Sugar, Water, Soybeans, Salt, Sweet Potato, Modified Corn Starch, Sesame Seeds, Garlic, Wheat Flour, Chili Peppers, Spices, Caramel Color, Acetic Acid, FD&C Red Color No. 40), Water, 90/10 Soybean and Olive Oil Blend, Sugar, Sauce Chili Sambal Oelek (Red Chili Peppers, Salt, Sugar, Acetic Acid, Potassium Sorbate (Preservative), Xantham Gum, Ascorbic Acid), Fresh Garlic, Green Onion, Cornstarch (Corn Starch), Fresh Ginger Root, Ground Black Pepper, Soup Base Vegetable Low Sodium GF (Sauteed Vegetable Puree Mix (Carrots, Onions, Celery), Corn Starch, Maltodextrin, Vegetable Oil (Corn And/Or Canola Oil), Hydrolyzed Corn Protein, Yeast Extract, Tomato Powder, Water, Onion Powder, 2% Or Less Of Disodium Inosinate And Disodium Guanylate, Salt, Garlic Powder, Paprika (Color), Natural Flavors, Lactic Acid, Natural Flavor, Modified Cornstarch, Citric Acid))",
-        "Chicken Thigh Meat",
-        "Fresh Carrots",
-        "Broccoli Florets Fresh",
-        "Fresh Red Onion",
-        "Sliced Bamboo Shoots (Bamboo Shoots, Water)",
-        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
-        "Fresh Red Bell Pepper(s)",
-        "Fresh Snow Peas",
-        "Baby Bok Choy."
+        "Bnls Sknls Chicken Breast (Boneless, Skinless Chicken Breast With Rib Meat)",
+        "Mayonnaise (Soybean Oil, Vinegar, Eggs, Water, Egg Yolks, Contains Less Than 2% Of Salt, Sugar, Natural Flavor (Contains Mustard), Lemon Juice Concentrate, Calcium Disodium Edta (To Protect Flavor))",
+        "Cheez-It Crackers",
+        "French Fried Onions (Onions, Palm Oil, Wheat Flour, Salt, and Dextrose)",
+        "Italian Seasoned Bread Crumbs (Wheat Flour (Wheat Flour, Niacin, Reduced Iron, Thiamin Mononitrate, Riboflavin, Folic Acid), Salt, Vegetable Oil (High Oleic Safflower, High Oleic Soybean Oil, High Oleic Sunflower Oil, High Oleic Canola And/Or Canola Oil). Contains Less Than 2% Of: Yeast, Sugar, Dried Parsley, Spice, Onion Powder, Natural Flavor, Paprika)",
+        "Sesame Seeds White (Sesame Seed)",
+        "Ground Black Pepper."
       ]
     },
-    "Asian Marinated Tofu": {
-      "id": "822d4a96-69d4-41de-8d6f-75c60a7c22ac",
+    "Crispy Roasted Tofu": {
+      "id": "78980db5-b629-4af4-a896-c69e344e3c4c",
+      "section": "Global Fare",
+      "portion": "4 Oz per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "200 cal",
+          "10%"
+        ],
+        [
+          "Total Fat",
+          "13.0 g",
+          "16%"
+        ],
+        [
+          "Saturated Fat",
+          "1.5 g",
+          "9%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "400 mg",
+          "17%"
+        ],
+        [
+          "Carbs",
+          "9 g",
+          "3%"
+        ],
+        [
+          "Fiber",
+          "2 g",
+          "6%"
+        ],
+        [
+          "Sugars",
+          "1 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "16 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "337 mg",
+          "25%"
+        ],
+        [
+          "Iron",
+          "3 mg",
+          "15%"
+        ],
+        [
+          "Potassium",
+          "251 mg",
+          "6%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "52",
+          "Vegan"
+        ],
+        [
+          "31",
+          "Soy"
+        ],
+        [
+          "78",
+          "Wheat"
+        ],
+        [
+          "12",
+          "Gluten"
+        ],
+        [
+          "1010",
+          "BeWell"
+        ]
+      ],
+      "ingredients": [
+        "Extra Firm Tofu",
+        "Light Soy Sauce (Water, Hydrolyzed Soy Protein, Corn Syrup, Salt, Caramel Color, Lactic Acid, Potassium Sorbate (Preservative))",
+        "Canola & Olive Oil Blend (90% Canola Oil, 10% Extra Virgin Olive Oil)",
+        "Cornstarch (Corn Starch)",
+        "Kosher Salt (Salt, Yellow Prussiate of Soda)",
+        "Ground Black Pepper."
+      ]
+    },
+    "Beer Battered French Fries": {
+      "id": "54ae0035-c7eb-4266-8064-07b6240032b9",
+      "section": "Global Fare",
+      "portion": "3 Oz per portion",
+      "nutrients": [
+        [
+          "Calories",
+          "240 cal",
+          "12%"
+        ],
+        [
+          "Total Fat",
+          "16.0 g",
+          "21%"
+        ],
+        [
+          "Saturated Fat",
+          "2.5 g",
+          "13%"
+        ],
+        [
+          "Trans Fat",
+          "0 g",
+          "-"
+        ],
+        [
+          "Cholesterol",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Sodium",
+          "470 mg",
+          "21%"
+        ],
+        [
+          "Carbs",
+          "23 g",
+          "8%"
+        ],
+        [
+          "Fiber",
+          "2 g",
+          "7%"
+        ],
+        [
+          "Sugars",
+          "0 g",
+          "-"
+        ],
+        [
+          "Added Sugars",
+          "0 g",
+          "0%"
+        ],
+        [
+          "Protein",
+          "2 g",
+          "-"
+        ],
+        [
+          "Calcium",
+          "19 mg",
+          "2%"
+        ],
+        [
+          "Iron",
+          "0 mg",
+          "2%"
+        ],
+        [
+          "Potassium",
+          "0 mg",
+          "0%"
+        ],
+        [
+          "Vitamin D",
+          "0 mcg",
+          "0%"
+        ]
+      ],
+      "labels": [
+        [
+          "50",
+          "Vegetarian"
+        ],
+        [
+          "52",
+          "Vegan"
+        ],
+        [
+          "31",
+          "Soy"
+        ],
+        [
+          "78",
+          "Wheat"
+        ],
+        [
+          "12",
+          "Gluten"
+        ]
+      ],
+      "ingredients": [
+        "Potato Fry Long Beer",
+        "ZTF Soybean Frying Oil (Soybean Oil, Tbhq & Citric Acid Added To Protect Flavor, Dimethylpolysiloxane, An Anti-Foaming Agent Added)."
+      ]
+    },
+    "Whole Kernel Corn": {
+      "id": "68cdec7f-a28e-43c3-92e1-5abc8461d37f",
       "section": "Global Fare",
       "portion": "Ounce per portion",
       "nutrients": [
@@ -3373,117 +3453,6 @@
         ],
         [
           "Total Fat",
-          "1.5 g",
-          "2%"
-        ],
-        [
-          "Saturated Fat",
-          "0 g",
-          "2%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
-          "0 mg",
-          "0%"
-        ],
-        [
-          "Sodium",
-          "5 mg",
-          "0%"
-        ],
-        [
-          "Carbs",
-          "2 g",
-          "1%"
-        ],
-        [
-          "Fiber",
-          "0 g",
-          "1%"
-        ],
-        [
-          "Sugars",
-          "1 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "3 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "57 mg",
-          "4%"
-        ],
-        [
-          "Iron",
-          "1 mg",
-          "2%"
-        ],
-        [
-          "Potassium",
-          "49 mg",
-          "2%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "50",
-          "Vegetarian"
-        ],
-        [
-          "52",
-          "Vegan"
-        ],
-        [
-          "31",
-          "Soy"
-        ],
-        [
-          "20",
-          "Sesame Seeds"
-        ],
-        [
-          "1010",
-          "BeWell"
-        ]
-      ],
-      "ingredients": [
-        "Extra Firm Tofu",
-        "Chopped Garlic (Garlic, Water, Phosphoric Acid, Sodium Benzoate and Potassium Sorbate (Preservatives))",
-        "Sweet Chili Sauce (Water, Sugar, Red Wine Vinegar, Red Bell Peppers (Red Bell Peppers, Vinegar, Salt, Potassium Sorbate And Sodium Benzoate [Preservatives], Calcium Chloride), Jalapeno Peppers (Jalapeno Peppers, Water, Salt, Vinegar, Calcium Chloride, Potassium Sorbate [Preservative], Capsicum Oleoresin), Modified Cornstarch, 2% Or Less Of Spices, Garlic, Xanthan Gum, Salt)",
-        "Sesame Oil",
-        "Ground Ginger."
-      ]
-    },
-    "Shredded Napa Cabbage": {
-      "id": "17eca7f1-ef0c-4c75-bac0-80494b156da2",
-      "section": "Global Fare",
-      "portion": "Cup per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "10 cal",
-          "1%"
-        ],
-        [
-          "Total Fat",
           "0 g",
           "0%"
         ],
@@ -3504,13 +3473,13 @@
         ],
         [
           "Sodium",
-          "55 mg",
-          "2%"
+          "0 mg",
+          "0%"
         ],
         [
           "Carbs",
-          "2 g",
-          "1%"
+          "6 g",
+          "2%"
         ],
         [
           "Fiber",
@@ -3534,122 +3503,18 @@
         ],
         [
           "Calcium",
-          "86 mg",
-          "6%"
+          "1 mg",
+          "0%"
         ],
         [
           "Iron",
-          "1 mg",
-          "4%"
-        ],
-        [
-          "Potassium",
-          "206 mg",
-          "4%"
-        ],
-        [
-          "Vitamin D",
-          "0 mcg",
-          "0%"
-        ]
-      ],
-      "labels": [
-        [
-          "50",
-          "Vegetarian"
-        ],
-        [
-          "52",
-          "Vegan"
-        ],
-        [
-          "1010",
-          "BeWell"
-        ]
-      ],
-      "ingredients": [
-        "Napa Cabbage."
-      ]
-    },
-    "Fresh Sugar Snap Peas": {
-      "id": "e4ca7ad0-8464-463e-b8d6-3805c5632bbb",
-      "section": "Global Fare",
-      "portion": "1/2 Cup per portion",
-      "nutrients": [
-        [
-          "Calories",
-          "50 cal",
-          "3%"
-        ],
-        [
-          "Calories from Fat",
-          "0 cal",
-          "0%"
-        ],
-        [
-          "Total Fat",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Saturated Fat",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Trans Fat",
-          "0 g",
-          "-"
-        ],
-        [
-          "Cholesterol",
           "0 mg",
           "0%"
         ],
         [
-          "Sodium",
-          "120 mg",
-          "5%"
-        ],
-        [
-          "Carbs",
-          "13 g",
-          "4%"
-        ],
-        [
-          "Fiber",
-          "3 g",
-          "9%"
-        ],
-        [
-          "Sugars",
-          "5 g",
-          "-"
-        ],
-        [
-          "Added Sugars",
-          "0 g",
-          "0%"
-        ],
-        [
-          "Protein",
-          "2 g",
-          "-"
-        ],
-        [
-          "Calcium",
-          "50 mg",
-          "4%"
-        ],
-        [
-          "Iron",
-          "1 mg",
-          "6%"
-        ],
-        [
           "Potassium",
-          "0 mg",
-          "0%"
+          "66 mg",
+          "2%"
         ],
         [
           "Vitamin D",
@@ -3659,7 +3524,7 @@
       ],
       "labels": [],
       "ingredients": [
-        "Removed: Sugar Snap Peas No Sauce Simple Steam Green Giant."
+        "Corn sweet yellow frozen kernels cut off cob boiled drained without salt."
       ]
     }
   }
