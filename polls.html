@@ -133,6 +133,86 @@
         letter-spacing: -0.02em;
       }
 
+      /* Why a person should vote, right under the question. */
+      .why {
+        margin: 8px 0 0;
+        font-size: 13px;
+        line-height: 19px;
+        color: var(--muted);
+      }
+
+      .why button {
+        appearance: none;
+        border: none;
+        background: none;
+        padding: 0;
+        font: inherit;
+        font-weight: 600;
+        color: var(--green);
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .why button:focus-visible,
+      .sheet button:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+
+      /* The explainer. Hairline and type only, like the rest of the page. */
+      .sheet {
+        width: min(520px, calc(100vw - 32px));
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 22px 22px 18px;
+        background: #ffffff;
+        color: var(--ink);
+      }
+
+      .sheet::backdrop {
+        background: rgba(17, 17, 17, 0.35);
+      }
+
+      .sheet h2 {
+        margin: 0 0 12px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .sheet p {
+        margin: 0 0 10px;
+        font-size: 13.5px;
+        line-height: 20px;
+      }
+
+      .sheet ol {
+        margin: 0 0 10px;
+        padding-left: 18px;
+        font-size: 13.5px;
+        line-height: 20px;
+      }
+
+      .sheet li {
+        margin: 0 0 6px;
+      }
+
+      .sheet .close {
+        appearance: none;
+        margin: 6px 0 0;
+        padding: 11px 16px;
+        width: 100%;
+        border: 1px solid var(--green);
+        border-radius: 8px;
+        background: var(--green);
+        color: #ffffff;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
       .choices {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -564,6 +644,10 @@
       </div>
 
       <p class="question" id="question">Which did you get today?</p>
+      <p class="why" id="why">
+        This data fuels our predictor.
+        <button type="button" id="whyOpen">Learn more</button>
+      </p>
       <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       <p class="said-detail" id="saidDetail" hidden></p>
       <p class="stats" id="stats" hidden></p>
@@ -574,6 +658,20 @@
         <p class="pct-line" id="pctLine"></p>
         <p class="pct-crowd" id="pctCrowd"></p>
       </div>
+
+      <dialog class="sheet" id="how" aria-labelledby="howTitle">
+        <h2 id="howTitle">How the predictor works</h2>
+        <p>The predictor fits a strength score to every dish from the ratings on the menu page. It does not average stars. Each pair of ratings is one comparison: one dish beat the other.</p>
+        <ol>
+          <li>A dish with few ratings counts less. Its weight is n / (n + 3), so n is the number of ratings.</li>
+          <li>Every comparison carries the weight of both dishes, so one loud voice cannot move a dish far.</li>
+          <li>A dish's score is pulled toward 1.00 while its ratings are thin. The range around the score shows how sure the fit is.</li>
+          <li>The ranking reads the bottom of that range, so a dish with two ratings cannot pass a dish with sixty.</li>
+          <li>The lunch score for a day is the weighted mean of its dishes. That is what the two sides fight over.</li>
+        </ol>
+        <p>Your vote is the last layer. It says which side the hall really chose that day. With enough days the predictor can name the side before the window closes, and your vote is what tests it. That is why one tap here is worth more than a rating anywhere else.</p>
+        <button type="button" class="close" id="howClose">Close</button>
+      </dialog>
 
       <div class="choices" id="choices" hidden>
         <button class="choice" type="button" data-side="classicKitchen" aria-pressed="false">
@@ -624,6 +722,8 @@
 
         const stemEl = document.getElementById('stem');
         const questionEl = document.getElementById('question');
+        const whyEl = document.getElementById('why');
+        const howEl = document.getElementById('how');
         const choicesEl = document.getElementById('choices');
         const saidEl = document.getElementById('said');
         const noteEl = document.getElementById('note');
@@ -1005,6 +1105,8 @@
               saidDetailEl.innerHTML = '';
             }
 
+            // The pitch is for people who have not voted yet.
+            whyEl.hidden = Boolean(mine);
             renderStats(data);
             renderYesterday(data);
             stemEl.textContent = windowLine();
@@ -1016,6 +1118,7 @@
             questionEl.hidden = false;
             saidEl.hidden = true;
             saidDetailEl.hidden = true;
+            whyEl.hidden = false;
             calloutEl.hidden = true;
             statsEl.hidden = true;
             yesterdayEl.hidden = true;
@@ -1225,6 +1328,13 @@
           const button = event.target.closest('.choice');
           if (!button || !SIDES.includes(button.dataset.side)) return;
           cast(button.dataset.side);
+        });
+
+        // The explainer opens in place, so a person never leaves the poll.
+        document.getElementById('whyOpen').addEventListener('click', () => howEl.showModal());
+        document.getElementById('howClose').addEventListener('click', () => howEl.close());
+        howEl.addEventListener('click', (event) => {
+          if (event.target === howEl) howEl.close();
         });
 
         load();
