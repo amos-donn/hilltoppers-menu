@@ -1,5 +1,6 @@
 import { handleRatings, type RatingsEnv } from './ratings';
 import { getMenuDay, ingestMenu, listMenuDays, menuStats } from './menu';
+import { getLeaderboard } from './leaderboard';
 import { json, preflight } from './http';
 
 // The menu routes share the ratings database and add the ingest secret.
@@ -10,6 +11,8 @@ async function handleMenu(request: Request, env: Env): Promise<Response | null> 
   const method = request.method;
 
   if (method === 'OPTIONS') return preflight();
+  // Read-only, and cached in D1: it never touches a rating.
+  if (pathname === '/api/leaderboard' && method === 'GET') return getLeaderboard(request, env);
   if (pathname === '/api/menu/day' && method === 'GET') return getMenuDay(request, env);
   if (pathname === '/api/menu/days' && method === 'GET') return listMenuDays(env);
   if (pathname === '/api/menu/stats' && method === 'GET') return menuStats(env);

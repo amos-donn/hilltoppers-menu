@@ -1861,6 +1861,77 @@
         line-height: 1.5;
       }
 
+      /* The dish-strength table is a beta read, so it carries a quiet tag rather
+         than a coloured block. No gradients, no fills: it is a table like the
+         others, and the numbers do the talking. */
+      .dash .beta-tag {
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 1px 6px;
+        margin-left: 4px;
+        vertical-align: 1px;
+      }
+
+      .dash .beta-meal {
+        margin: 0;
+        padding: 1px 14px 10px;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .dash .beta-meal .figure {
+        color: var(--text-primary);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .dash .beta-table td {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* The fit cannot separate these dishes yet: keep the order, drop the
+         certainty. Muting is the whole signal. */
+      .dash .beta-table.is-weak td {
+        color: var(--text-muted);
+      }
+
+      .dash .beta-table.is-weak td.dish {
+        color: var(--text-muted);
+        font-weight: 400;
+      }
+
+      .dash .beta-table td.dish {
+        font-weight: 500;
+      }
+
+      @media (max-width: 620px) {
+        .dash .beta-table .optional {
+          display: none;
+        }
+
+        .dash .beta-table th,
+        .dash .beta-table td {
+          padding: 8px 3px;
+          font-size: 12px;
+        }
+
+        /* Four narrow columns have to fit a phone without side-scrolling. */
+        .dash .beta-table th:first-child,
+        .dash .beta-table td:first-child {
+          padding-left: 10px;
+        }
+
+        .dash .beta-table th:last-child,
+        .dash .beta-table td:last-child {
+          padding-right: 10px;
+        }
+      }
+
       .dash footer {
         color: var(--text-muted);
         font-size: 12px;
@@ -2070,6 +2141,31 @@
         </div>
         <p class="pie-note">These two shape this graph only — the figures above keep the page’s own filters. Picking a category clears the meal and the other way round, because the API narrows by one at a time.</p>
         <div class="volume" id="volume"></div>
+      </div>
+
+      <div class="panel" id="betaPanel">
+        <div class="panel-title">
+          <span>Dish strength <span class="beta-tag">Beta</span></span>
+          <span class="count" id="betaCount"></span>
+        </div>
+        <p class="pie-note" id="betaNote">Loading…</p>
+        <p class="beta-meal" id="betaMeal" hidden></p>
+        <div class="table-wrap beta-wrap">
+          <table class="beta-table" id="betaTable">
+            <thead>
+              <tr>
+                <th>Dish</th>
+                <th class="num">Strength</th>
+                <th class="num">95% range</th>
+                <th class="num">Compares</th>
+                <th class="num optional">Ratings</th>
+              </tr>
+            </thead>
+            <tbody id="betaRows">
+              <tr><td class="message" colspan="5">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <footer id="footnote"></footer>
@@ -3474,7 +3570,10 @@
         histories: new Map(),
         // The ratings-per-day volume graph keeps its own filters, independent of
         // the scope/meal pair above.
-        volume: { meal: '', category: '', days: [], error: '' }
+        volume: { meal: '', category: '', days: [], error: '' },
+        // The last strength table the Worker sent. Kept so a failed poll leaves
+        // the panel as it was rather than blanking it.
+        beta: null
       };
 
       // The volume graph's category control lists every section a dish can be
@@ -4430,6 +4529,129 @@
       }
 
       /**
+       * The BETA dish-strength table. The fit itself runs in the Worker and is
+       * cached there, so this is one small read however often the page polls.
+       * It is only about dish strengths, not loves, so the meal filter above
+       * does not narrow it; the day does, for the lunch line.
+       */
+      async function loadBeta({ silent = false } = {}) {
+        const noteEl = document.getElementById('betaNote');
+        const mealEl = document.getElementById('betaMeal');
+        const tableEl = document.getElementById('betaTable');
+        const rowsTarget = document.getElementById('betaRows');
+        const countEl = document.getElementById('betaCount');
+        if (!noteEl || !rowsTarget) return;
+        if (!silent && !state.beta) {
+          rowsTarget.innerHTML = '<tr><td class="message" colspan="5">Loading…</td></tr>';
+        }
+        try {
+          const response = await fetch(`${RATINGS_API}/api/leaderboard?${scopeQuery()}`, {
+            cache: 'no-store'
+          });
+          // An older Worker answers 404; that is a "not yet", not a fault.
+          if (response.status === 404) {
+            noteEl.textContent =
+              'The strength table waits for the ratings backend to publish it.';
+            rowsTarget.innerHTML = '';
+            mealEl.hidden = true;
+            return;
+          }
+          if (!response.ok) throw new Error(`leaderboard returned ${response.status}`);
+          const data = await response.json();
+          state.beta = data;
+          renderBeta(data);
+        } catch (error) {
+          if (!state.beta) {
+            noteEl.textContent = 'Could not load the strength table. It retries on its own.';
+            rowsTarget.innerHTML = '';
+            mealEl.hidden = true;
+            countEl.textContent = '';
+          }
+        }
+      }
+
+      function renderBeta(data) {
+        const noteEl = document.getElementById('betaNote');
+        const mealEl = document.getElementById('betaMeal');
+        const tableEl = document.getElementById('betaTable');
+        const rowsTarget = document.getElementById('betaRows');
+        const countEl = document.getElementById('betaCount');
+
+        const dishes = Array.isArray(data.dishes) ? data.dishes : [];
+        const totals = data.totals || {};
+        const min = Number(data.minComparisons) || 5;
+        const hidden = Number(totals.hidden) || 0;
+
+        countEl.textContent = dishes.length ? ` · ${fmt(dishes.length)}` : '';
+
+        // What the number means, then the two things it is not. One sentence for
+        // the meaning, one for the caveat, so nobody reads it as a score.
+        const meaning =
+          'Strength is a Bradley–Terry fit of the star ratings: 1.00 is a typical dish, ' +
+          'and 1.25 beats a 1.00 dish about 56% of the time — it compares dishes that ' +
+          'the same people rated, not how many people like a dish.';
+        const caveat = data.separated
+          ? ''
+          : ' The ratings cannot separate these dishes yet: the 95% ranges overlap, so the' +
+            ' order below is not a confident one.';
+        const thin = hidden
+          ? ` ${fmt(hidden)} dish${hidden === 1 ? '' : 'es'} under ${min} comparisons ` +
+            `${hidden === 1 ? 'is' : 'are'} left out, because two ratings cannot outrank sixty.`
+          : '';
+        noteEl.textContent = meaning + caveat + thin;
+
+        tableEl.classList.toggle('is-weak', !data.separated);
+
+        if (!dishes.length) {
+          rowsTarget.innerHTML =
+            `<tr><td class="message" colspan="5">No dish has ${min} comparisons yet. ` +
+            'The table fills in as people rate more dishes.</td></tr>';
+          mealEl.hidden = true;
+          return;
+        }
+
+        rowsTarget.innerHTML = dishes
+          .map((dish) => {
+            const low = Number(dish.low);
+            const high = Number(dish.high);
+            const range =
+              Number.isFinite(low) && Number.isFinite(high)
+                ? `${low.toFixed(2)}–${high.toFixed(2)}`
+                : '—';
+            return `<tr>
+              <td class="dish">${esc(dish.name)}</td>
+              <td class="num">${Number(dish.strength).toFixed(2)}</td>
+              <td class="num">${range}</td>
+              <td class="num">${fmt(dish.comparisons)}</td>
+              <td class="num optional">${fmt(dish.ratings)}</td>
+            </tr>`;
+          })
+          .join('');
+
+        // One line, one number: today's lunch against the middle lunch of the
+        // history. No number is better than a made-up one.
+        const lunch = data.todayLunch;
+        if (lunch && Number.isFinite(Number(lunch.ratio))) {
+          const ratio = Number(lunch.ratio);
+          const level = Math.abs(ratio - 1) < 0.03;
+          const percent = `${Math.round(Math.abs(ratio - 1) * 100)}%`;
+          const figure = level
+            ? 'level with the median lunch'
+            : `${percent} ${ratio > 1 ? 'above' : 'below'} the median lunch`;
+          mealEl.innerHTML =
+            `${onToday() ? 'Today’s' : `The ${fmtDay(scopeDate())}`} lunch is ` +
+            `<span class="figure">${esc(figure)}</span> ` +
+            `(${esc(ratio.toFixed(2))}× the median; ${fmt(lunch.days)} lunch ` +
+            `${lunch.days === 1 ? 'day' : 'days'} compared).`;
+          mealEl.hidden = false;
+        } else {
+          mealEl.textContent =
+            'The lunch line needs more rated dishes at lunch before it can compare a day.';
+          mealEl.hidden = false;
+        }
+      }
+
+      /**
        * Loads the ratings-per-day graph for the volume controls' own filters.
        * Meal and category are mutually exclusive: the API narrows by one, so
        * picking one clears the other rather than silently ignoring it.
@@ -4615,6 +4837,9 @@
 
           render();
           await hydrate();
+          // The strength fit is cached in the Worker, so this is a small read;
+          // it follows the day, not the meal filter.
+          await loadBeta({ silent });
 
           // One short line, then the technical caveats behind a disclosure. The
           // footer used to open with a UTC offset no reader asked for.

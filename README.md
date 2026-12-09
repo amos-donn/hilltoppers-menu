@@ -51,8 +51,11 @@ Ratings need shared storage, so they live in a Cloudflare Worker with a D1 datab
 worker/
   schema.sql          ratings: dishes, dish_days, dish_stations, dish_periods, dish_ratings, rater_writes
                       menu:    menu_dishes, menu_days
+                      beta:    leaderboard_cache
   src/ratings.ts      the ratings API: read, rate, catalogue
   src/menu.ts         the menu API: one day, the date list, ingest, stats
+  src/bt.ts           the Bradley–Terry fit, on its own so it can be tested
+  src/leaderboard.ts  the dish-strength endpoint and its cache
   src/http.ts         CORS + JSON helpers
   src/index.ts        entry point
   src/ratings.test.ts ratings tests, run against a real D1 database
@@ -89,6 +92,19 @@ A day is one row, so one ingest run costs a handful of writes rather than one pe
 | `GET` | `/api/stats` | Totals plus a per-station and per-meal breakdown, for the dashboard |
 | `GET` | `/api/ratings/history` | Per-minute rating history for one dish (`?dish=`), one station (`?station=`) or one meal (`?period=`), plus every individual rating for a dish |
 | `GET` | `/api/ratings/daily` | How many ratings were cast on each day, for the dashboard's volume histogram. Fills the quiet days with zero between the first and last rated day. `period=breakfast\|lunch\|dinner` and `category=<station or static section>` narrow it |
+| `GET` | `/api/leaderboard?date=&offset=` | **BETA.** Dish strengths from a Bradley–Terry fit of the star ratings, with a 95% interval and a comparison count per dish, plus today's lunch against the median lunch. Cached in D1; read-only |
+
+### Dish strength (BETA)
+
+There are no head-to-head votes, so the comparisons are made from the stars people already give. If one rater scored two dishes, the higher score is a win; equal scores are a draw (half a win each). A pair from the same meal on the same day counts double, the same day at another meal counts 1.5, and every pair fades with age on a 90-day half-life.
+
+The fit is Bradley–Terry: P(A beats B) = sA / (sA + sB), fitted by maximum likelihood on log-strengths with the usual MM iteration and half-stepping to keep it steady. The scale is anchored by the geometric mean of the strengths, held at 1, so 1.00 is a typical dish and 1.25 wins about 56% of the time against it. A dish that wins every comparison (or loses every one) has no finite estimate; it is capped at 54.6 (0.018) with a very wide interval, and the comparison minimum hides it anyway.
+
+Each dish carries a 95% interval from the fit's information matrix and the number of comparisons behind it. Dishes under `MIN_COMPARISONS` (5) are left out of the table and counted in a note, so two ratings cannot outrank sixty. When the top dish's interval still overlaps the middle of the table, the response says `separated: false` and the page greys the table and says the order is not a confident one.
+
+The meal line is the mean log-strength of the dishes served at lunch that day, against the median lunch in the history.
+
+The fit runs in the Worker and is cached in `leaderboard_cache` for 10 minutes, and rebuilt early when the number of ratings changes. A page view therefore costs one small read, not a refit. It never writes to `dish_ratings`.
 
 ### Scopes and timezones
 

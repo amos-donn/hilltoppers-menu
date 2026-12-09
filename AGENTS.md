@@ -51,6 +51,19 @@ Consequences to keep in mind:
 - Older days replayed from the archive have `legacy-<slug>` ids because the old file never stored the source id. Do not treat those ids as authoritative.
 - Ratings are still keyed by dish name (the ratings tables were left alone). A rename therefore starts a new rating history for that dish; keep names as the source gives them.
 
+## The dish strength table is read-only
+
+`/api/leaderboard` is a BETA Bradley–Terry fit built from `dish_ratings`. It
+never writes a rating; its only write is the `leaderboard_cache` row it keeps for
+ten minutes. Two consequences for later changes:
+
+- The fit is degenerate when a dish wins every comparison (or loses every one).
+  Those are capped, with a very wide interval, rather than left to run away. Do
+  not "fix" that by removing the cap; the plain algorithm does not settle.
+- The comparison minimum (`MIN_COMPARISONS`) is what keeps a two-rating dish
+  from topping a sixty-rating one. Keep it when changing the weights, and keep
+  the "cannot separate yet" state: the page greys the table instead of pretending.
+
 ## The Worker does not deploy with the PR
 
 `wrangler deploy` is not part of the Pages workflow, and there are no Cloudflare

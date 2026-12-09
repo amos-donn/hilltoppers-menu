@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS rater_writes (
   PRIMARY KEY (rater_id, day)
 );
 
+-- The dish-strength fit (BETA), rebuilt at most every ten minutes and served
+-- from here, so a dashboard view is one small read rather than a refit. The key
+-- carries the caller's day and UTC offset, because the meal line depends on
+-- which day it is where the reader is.
+CREATE TABLE IF NOT EXISTS leaderboard_cache (
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  computed_at INTEGER NOT NULL,
+  ratings INTEGER NOT NULL
+);
+
 -- The menu itself. One row per dish, keyed by the source's dish id (the GUID in
 -- `data-recipe-identifier`), not by name: a rename updates the row instead of
 -- creating a second record. Nutrition, labels and ingredients are JSON text.

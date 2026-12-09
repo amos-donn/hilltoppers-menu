@@ -1,0 +1,351 @@
+/**
+ * A dish strength table from the star ratings already in D1.
+ *
+ * There are no head-to-head votes on this site, so the comparisons are made
+ * from the stars people give. If one rater scored two dishes, the higher score
+ * is a win for that dish; equal scores are a draw. Pairs from the same meal on
+ * the same day count more than pairs spread across days, and older ratings
+ * count less (a 90-day half-life), because a menu changes and tastes move.
+ *
+ * The fit is Bradley–Terry (see `bt.ts`). The result is cached in D1, so a page
+ * view costs one small read rather than a refit.
+ *
+ * BETA. This is a rough ordering that leans on ratings people gave for other
+ * reasons. It is read-only: nothing here changes a rating.
+ */
+
+import { json } from './http';
+import { fitBradleyTerry, type BtPair } from './bt';
+
+export interface LeaderboardEnv {
+  RATINGS_DB: D1Database;
+}
+
+/** A dish needs this many comparisons before it is shown as ranked. */
+export const MIN_COMPARISONS = 5;
+/** How long a cached fit is served before it is rebuilt. */
+const CACHE_MS = 10 * 60 * 1000;
+/** Ratings this recent are counted fully; older ones fade. */
+const HALF_LIFE_DAYS = 90;
+/** A rater with many ratings would make pairs by the thousand. */
+const MAX_RATINGS_PER_RATER = 60;
+const MAX_RATINGS = 40000;
+const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS leaderboard_cache (
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  computed_at INTEGER NOT NULL,
+  ratings INTEGER NOT NULL
+)`;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface RatingRow {
+  dish_id: string;
+  rater_id: string;
+  rating: number;
+  updated_at: number;
+}
+
+function localDay(ms: number, offset: number): string {
+  return new Date(ms - offset * 60_000).toISOString().slice(0, 10);
+}
+
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+interface PairBuild {
+  pairs: BtPair[];
+  dishes: string[];
+  raters: number;
+  ratings: number;
+}
+
+/**
+ * Turns one rater's set of scores into comparisons. A rater who scored the same
+ * two dishes on the same day at the same meal is the strongest signal there is,
+ * so that pair counts double; the same day at another meal counts 1.5.
+ */
+export function pairsFromRatings(
+  ratings: RatingRow[],
+  mealOf: (dishId: string, day: string) => string | null,
+  now: number,
+  offset: number
+): PairBuild {
+  const byRater = new Map<string, RatingRow[]>();
+  for (const row of ratings) {
+    const list = byRater.get(row.rater_id);
+    if (list) list.push(row);
+    else byRater.set(row.rater_id, [row]);
+  }
+
+  const pairs: BtPair[] = [];
+  const dishes = new Set<string>();
+
+  for (const list of byRater.values()) {
+    dishes.add(list[0].dish_id);
+    if (list.length < 2) continue;
+    // Keep the freshest ratings when a rater has a long history, so one person
+    // cannot dominate the fit with a year of scoring.
+    const rows = list
+      .slice()
+      .sort((a, b) => b.updated_at - a.updated_at)
+      .slice(0, MAX_RATINGS_PER_RATER);
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const left = rows[i];
+      dishes.add(left.dish_id);
+      const leftDay = localDay(left.updated_at, offset);
+      const leftMeal = mealOf(left.dish_id, leftDay);
+      for (let j = i + 1; j < rows.length; j += 1) {
+        const right = rows[j];
+        dishes.add(right.dish_id);
+        if (left.dish_id === right.dish_id) continue;
+
+        const rightDay = localDay(right.updated_at, offset);
+        const rightMeal = mealOf(right.dish_id, rightDay);
+        const sameDay = leftDay === rightDay;
+        const sameMeal = sameDay && leftMeal !== null && leftMeal === rightMeal;
+        // A rater scored these two at one meal on one day: that is the closest
+        // thing here to a head-to-head, so it counts double.
+        const context = sameMeal ? 2 : sameDay ? 1.5 : 1;
+        // The older of the two ratings sets the age, so a pair half a year old
+        // does not masquerade as fresh.
+        const ageDays = Math.max(0, (now - Math.min(left.updated_at, right.updated_at)) / DAY_MS);
+        const recency = Math.pow(0.5, ageDays / HALF_LIFE_DAYS);
+        const weight = context * recency;
+
+        if (Number(left.rating) === Number(right.rating)) {
+          // A draw carries half a win to each side; the fit handles that.
+          pairs.push({ a: left.dish_id, b: right.dish_id, weight, draw: true });
+          continue;
+        }
+        const a = Number(left.rating) > Number(right.rating) ? left.dish_id : right.dish_id;
+        const b = a === left.dish_id ? right.dish_id : left.dish_id;
+        pairs.push({ a, b, weight });
+      }
+    }
+  }
+
+  return { pairs, dishes: [...dishes], raters: byRater.size, ratings: ratings.length };
+}
+
+interface DishLine {
+  id: string;
+  name: string;
+  strength: number;
+  low: number;
+  high: number;
+  comparisons: number;
+  ratings: number;
+}
+
+/**
+ * Builds the whole leaderboard from the ratings table. Pure apart from the
+ * database reads, so the tests can drive it against a seeded D1.
+ */
+export async function buildLeaderboard(
+  env: LeaderboardEnv,
+  { date, offset }: { date: string; offset: number }
+): Promise<Record<string, unknown>> {
+  const [ratingRows, dishRows, periodRows] = await Promise.all([
+    env.RATINGS_DB.prepare(
+      'SELECT dish_id, rater_id, rating, updated_at FROM dish_ratings ORDER BY updated_at DESC LIMIT ?'
+    )
+      .bind(MAX_RATINGS)
+      .all<RatingRow>(),
+    env.RATINGS_DB.prepare('SELECT id, name FROM dishes').all<{ id: string; name: string }>(),
+    env.RATINGS_DB.prepare('SELECT dish_id, period, day FROM dish_periods').all<{
+      dish_id: string;
+      period: string;
+      day: string;
+    }>()
+  ]);
+
+  const names = new Map<string, string>();
+  for (const row of dishRows.results ?? []) names.set(row.id, row.name);
+
+  const mealsByDishDay = new Map<string, string[]>();
+  const days = new Set<string>();
+  for (const row of periodRows.results ?? []) {
+    const key = `${row.dish_id}\u0000${row.day}`;
+    const list = mealsByDishDay.get(key);
+    if (list) list.push(row.period);
+    else mealsByDishDay.set(key, [row.period]);
+    days.add(row.day);
+  }
+  const mealOf = (dishId: string, day: string): string | null => {
+    const list = mealsByDishDay.get(`${dishId}\u0000${day}`);
+    return list && list.length ? list[0] : null;
+  };
+
+  const ratings = ratingRows.results ?? [];
+  // One row per dish per rater, so this is also the number of ratings.
+  const ratingsPerDish = new Map<string, number>();
+  for (const row of ratings) {
+    ratingsPerDish.set(row.dish_id, (ratingsPerDish.get(row.dish_id) ?? 0) + 1);
+  }
+
+  const build = pairsFromRatings(ratings, mealOf, Date.now(), offset);
+  const fit = fitBradleyTerry(build.dishes, build.pairs);
+
+  const lines: DishLine[] = build.dishes.map((id) => {
+    const dish = fit.dishes[id];
+    return {
+      id,
+      name: names.get(id) ?? id,
+      strength: dish.strength,
+      low: dish.low,
+      high: dish.high,
+      comparisons: dish.comparisons,
+      ratings: ratingsPerDish.get(id) ?? 0
+    };
+  });
+
+  const ranked = lines
+    .filter((line) => line.comparisons >= MIN_COMPARISONS)
+    .sort((a, b) => b.strength - a.strength);
+  const hidden = lines.filter((line) => line.comparisons < MIN_COMPARISONS);
+
+  const round = (value: number, places = 2) => {
+    if (!Number.isFinite(value)) return null;
+    const factor = 10 ** places;
+    return Math.round(value * factor) / factor;
+  };
+
+  const top = ranked[0] ?? null;
+  const medianLine = ranked.length ? ranked[Math.floor(ranked.length / 2)] : null;
+  // The page should not claim an order it cannot support. If the best dish's
+  // interval still reaches down into the middle of the table, say so instead.
+  const separated = Boolean(
+    top && medianLine && ranked.length >= 3 && top.low > medianLine.high
+  );
+
+  // "Is today's lunch better than usual": the mean log-strength of the dishes
+  // served at lunch that day, against the median lunch.
+  const mealScore = (day: string, period: string) => {
+    const served = [...mealsByDishDay.entries()]
+      .filter(([key]) => key.endsWith(`\u0000${day}`))
+      .filter(([, periods]) => periods.includes(period))
+      .map(([key]) => key.split('\u0000')[0])
+      .filter((id) => fit.dishes[id] && fit.dishes[id].comparisons > 0)
+      .map((id) => fit.dishes[id].logStrength);
+    if (served.length < 2) return null;
+    return served.reduce((sum, value) => sum + value, 0) / served.length;
+  };
+
+  const allDays = [...days].sort();
+  const pastMeals: number[] = [];
+  for (const day of allDays) {
+    const score = mealScore(day, 'lunch');
+    if (score !== null) pastMeals.push(score);
+  }
+  const todayScore = mealScore(date, 'lunch');
+  const pastMedian = median(pastMeals);
+  const todayLunch =
+    todayScore !== null && pastMedian !== null
+      ? {
+          date,
+          period: 'lunch',
+          dishes: [...mealsByDishDay.entries()]
+            .filter(([key]) => key.endsWith(`\u0000${date}`))
+            .filter(([, periods]) => periods.includes('lunch'))
+            .map(([key]) => key.split('\u0000')[0])
+            .filter((id) => fit.dishes[id] && fit.dishes[id].comparisons > 0).length,
+          score: round(todayScore, 3),
+          median: round(pastMedian, 3),
+          ratio: round(Math.exp(todayScore - pastMedian), 2),
+          days: pastMeals.length
+        }
+      : null;
+
+  return {
+    beta: true,
+    model: 'Bradley–Terry on star-rating pairs',
+    halfLifeDays: HALF_LIFE_DAYS,
+    minComparisons: MIN_COMPARISONS,
+    totals: {
+      ratings: build.ratings,
+      raters: build.raters,
+      dishes: build.dishes.length,
+      comparisons: Math.round(fit.comparisons),
+      weight: round(fit.weight, 1),
+      ranked: ranked.length,
+      hidden: hidden.length,
+      converged: fit.converged,
+      iterations: fit.iterations
+    },
+    separated,
+    dishes: ranked.map((line, index) => ({
+      rank: index + 1,
+      id: line.id,
+      name: line.name,
+      strength: round(line.strength),
+      low: round(line.low),
+      high: round(line.high),
+      comparisons: line.comparisons,
+      ratings: line.ratings
+    })),
+    hiddenDishes: hidden
+      .sort((a, b) => b.comparisons - a.comparisons)
+      .slice(0, 8)
+      .map((line) => ({ name: line.name, comparisons: line.comparisons })),
+    todayLunch
+  };
+}
+
+/**
+ * The cached fit, rebuilt at most once per ten minutes (or at once when the
+ * ratings count changed, so a new batch of ratings shows up on the next view).
+ */
+export async function getLeaderboard(request: Request, env: LeaderboardEnv): Promise<Response> {
+  const url = new URL(request.url);
+  const rawDate = url.searchParams.get('date');
+  const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
+  const rawOffset = Number(url.searchParams.get('offset'));
+  const offset = Number.isFinite(rawOffset) ? Math.max(-840, Math.min(840, rawOffset)) : 0;
+  const day = date ?? localDay(Date.now(), offset);
+
+  await env.RATINGS_DB.prepare(SCHEMA_SQL).run();
+
+  const counter = await env.RATINGS_DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS latest FROM dish_ratings'
+  ).first<{ n: number; latest: number }>();
+  const ratings = Number(counter?.n) || 0;
+  const latest = Number(counter?.latest) || 0;
+
+  // The day and offset are part of the key: the meal line is about that day.
+  const key = `v1:${day}:${offset}`;
+  const cached = await env.RATINGS_DB.prepare(
+    'SELECT payload, computed_at, ratings FROM leaderboard_cache WHERE key = ?'
+  )
+    .bind(key)
+    .first<{ payload: string; computed_at: number; ratings: number }>();
+
+  const age = cached ? Date.now() - Number(cached.computed_at) : Number.POSITIVE_INFINITY;
+  if (cached && Number(cached.ratings) === ratings && age < CACHE_MS) {
+    return json({ ...(JSON.parse(cached.payload) as object), cached: true, computedAt: new Date(Number(cached.computed_at)).toISOString() }, 200);
+  }
+
+  // One timestamp for the row and the reply, so a later cached read reports the
+  // same moment this fit was made.
+  const computedAt = Date.now();
+  const payload = await buildLeaderboard(env, { date: day, offset });
+  await env.RATINGS_DB.prepare(
+    `INSERT INTO leaderboard_cache (key, payload, computed_at, ratings) VALUES (?, ?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET
+       payload = excluded.payload,
+       computed_at = excluded.computed_at,
+       ratings = excluded.ratings`
+  )
+    .bind(key, JSON.stringify(payload), computedAt, ratings)
+    .run();
+
+  return json(
+    { ...payload, cached: false, computedAt: new Date(computedAt).toISOString(), ratingsLatest: latest },
+    200
+  );
+}
