@@ -2233,7 +2233,7 @@
                   <th class="num">Strength</th>
                   <th class="num">95% range</th>
                   <th class="num" title="n/(n+k): how much this dish counts">Weight</th>
-                  <th class="num">Compares</th>
+                  <th class="num optional">Compares</th>
                   <th class="num optional">Ratings</th>
                 </tr>
               </thead>
@@ -4749,7 +4749,7 @@
               <td class="num">${Number(dish.strength).toFixed(2)}</td>
               <td class="num">${range}</td>
               <td class="num">${Number.isFinite(weight) ? weight.toFixed(2) : '—'}</td>
-              <td class="num">${fmt(dish.comparisons)}</td>
+              <td class="num optional">${fmt(dish.comparisons)}</td>
               <td class="num optional">${fmt(dish.ratings)}</td>
             </tr>`;
           })

@@ -95,7 +95,7 @@ A day is one row, so one sync costs a handful of writes rather than one per dish
 | `GET` | `/api/stats` | Totals plus a per-station and per-meal breakdown, for the dashboard |
 | `GET` | `/api/ratings/history` | Per-minute rating history for one dish (`?dish=`), one station (`?station=`) or one meal (`?period=`), plus every individual rating for a dish |
 | `GET` | `/api/ratings/daily` | How many ratings were cast on each day, for the dashboard's volume histogram. Fills the quiet days with zero between the first and last rated day. `period=breakfast\|lunch\|dinner` and `category=<station or static section>` narrow it |
-| `GET` | `/api/leaderboard?date=&offset=` | **BETA.** Dish strengths from a Bradley–Terry fit of the star ratings, with a 95% interval and a comparison count per dish, plus today's lunch against the median lunch. Cached in D1; read-only |
+| `GET` | `/api/leaderboard?date=&offset=&k=` | **BETA.** Dish strengths from a Bradley–Terry fit of the star ratings, with a 95% interval, a weight and a comparison count per dish, plus today's lunch against the average lunch. `k` (default `PRIOR_K`, 3) recomputes with another prior and is there for checking, not for the page. Cached in D1 per `k`; read-only |
 
 ### Dish strength (BETA)
 
@@ -105,7 +105,14 @@ The fit is Bradley–Terry: P(A beats B) = sA / (sA + sB), fitted by maximum lik
 
 Each dish carries a 95% interval from the fit's information matrix and the number of comparisons behind it. Dishes under `MIN_COMPARISONS` (5) are left out of the table and counted in a note, so two ratings cannot outrank sixty. When the top dish's interval still overlaps the middle of the table, the response says `separated: false` and the page greys the table and says the order is not a confident one.
 
-The meal line is the mean log-strength of the dishes served at lunch that day, against the median lunch in the history.
+**How ratings count.** A dish with four ratings and one with forty are not equally known, so the fit uses a prior, not a multiplier:
+
+1. Each comparison is weighted by the confidence of both dishes in it, `n/(n+k)`, so a pair where one dish is barely known counts for little.
+2. Each fitted strength is pulled toward the mean by the same `n/(n+k)`. A dish with many raters keeps almost all of its fitted strength; a dish with a few loses most of it.
+
+`k` is `PRIOR_K` in `worker/src/leaderboard.ts`, 3 raters. It is small on purpose: with `k = 5` on this data set the order starts to follow how many raters a dish has, which is not what the table is for. Strength is never multiplied by a rating count, so a popular bad dish does not climb — it only gets a narrower interval.
+
+The same weight is a column in the table, and it is also each dish's weight in the lunch line: the weighted mean log-strength of the dishes served at lunch that day, against the average (median) lunch in the history. A 40-rating dish therefore moves the day's number more than a 2-rating dish.
 
 The fit runs in the Worker and is cached in `leaderboard_cache` for 10 minutes, and rebuilt early when the number of ratings changes. A page view therefore costs one small read, not a refit. It never writes to `dish_ratings`.
 

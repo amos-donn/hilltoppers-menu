@@ -63,6 +63,15 @@ ten minutes. Two consequences for later changes:
 - The comparison minimum (`MIN_COMPARISONS`) is what keeps a two-rating dish
   from topping a sixty-rating one. Keep it when changing the weights, and keep
   the "cannot separate yet" state: the page greys the table instead of pretending.
+- Ratings count through a prior, never a multiplier. A dish's rater count n
+  enters twice: as the weight of every comparison (`n/(n+k)` on both dishes) and
+  as the shrink of its fitted strength toward 1.00 (`n/(n+k)`). Do not multiply a
+  strength by its rating count, and keep the ordering by the bottom of the
+  interval. `PRIOR_K` is 3; `?k=` exists to check another value, and the page
+  never sends it.
+- The `weight` column and the lunch weights are the same number (`n/(n+k)`, from
+  `BtDish.confidence`). If one changes, the other must change with it, or the
+  column stops explaining the lunch score.
 
 ## The Worker does not deploy with the PR
 
