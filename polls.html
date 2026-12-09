@@ -798,6 +798,253 @@
         color: rgba(17, 17, 17, 0.22);
       }
 
+      /* The streak note: a small fixed card at the bottom, flat and quiet. The
+         page reserves its height below the content, so it never sits on a star
+         row or a vote button and nothing on screen moves. */
+      .streak-toast {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: max(10px, env(safe-area-inset-bottom));
+        z-index: 60;
+        width: min(330px, calc(100vw - 20px));
+        margin: 0 auto;
+        padding: 9px 12px 8px;
+        background: var(--panel);
+        border: 1px solid rgba(17, 17, 17, 0.16);
+        border-radius: 10px;
+        box-shadow: 0 3px 12px rgba(17, 17, 17, 0.1);
+        color: var(--text);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+
+      body.streak-open .poll {
+        padding-bottom: calc(var(--streak-space, 160px) + 56px);
+      }
+
+      .streak-toast.is-entering {
+        animation: streak-in 180ms ease-out both;
+      }
+
+      /* The close shares the first row with the line, so the card stays short. */
+      .streak-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+      }
+
+      .streak-line {
+        flex: 1 1 auto;
+        margin: 0 0 5px;
+        font-size: 11.5px;
+        font-weight: 600;
+      }
+
+      .streak-head {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-bottom: 5px;
+      }
+
+      .streak-count {
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .streak-fire {
+        flex: none;
+        width: 15px;
+        height: 15px;
+        color: var(--star);
+      }
+
+      .streak-fire svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        fill: currentColor;
+      }
+
+      .streak-close {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        margin-top: -7px;
+        margin-right: -7px;
+        padding: 10px;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .streak-close svg {
+        display: block;
+        width: 12px;
+        height: 12px;
+      }
+
+      .streak-close:hover {
+        background: rgba(17, 17, 17, 0.06);
+        color: var(--text);
+      }
+
+      .streak-close:focus-visible,
+      .streak-off:focus-visible {
+        outline: 2px solid rgba(26, 127, 55, 0.55);
+        outline-offset: 1px;
+      }
+
+      .streak-week {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 3px;
+      }
+
+      .streak-day {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .streak-box {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 20px;
+        border: 1px solid rgba(17, 17, 17, 0.18);
+        border-radius: 4px;
+        background: var(--panel);
+        color: var(--muted);
+      }
+
+      .streak-box svg {
+        display: block;
+        width: 12px;
+        height: 12px;
+      }
+
+      /* A weekend is a freeze: a dashed box and a snowflake, no colour. */
+      .streak-box.is-freeze {
+        border-style: dashed;
+        background: rgba(17, 17, 17, 0.035);
+      }
+
+      .streak-box.is-rated {
+        background: var(--green);
+        border-color: var(--green);
+        border-style: solid;
+        color: #ffffff;
+      }
+
+      .streak-box .streak-fire {
+        width: 13px;
+        height: 13px;
+        color: currentColor;
+      }
+
+      .streak-label {
+        font-size: 9px;
+        letter-spacing: 0.02em;
+        color: var(--muted);
+      }
+
+      .streak-off {
+        margin: 4px 0 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        font-size: 10px;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+
+      .streak-off:hover {
+        color: var(--text);
+      }
+
+      /* The entrance: the card rises 8px, the fire spins up and lands, and the
+         rated boxes fill in order. Transform and opacity only, so nothing
+         around the card moves. The fire then pulses while the card is up. */
+      .streak-toast.is-entering .streak-fire {
+        animation: streak-spin 540ms cubic-bezier(0.2, 0.8, 0.2, 1) 140ms both;
+      }
+
+      /* The boxes wait for the card to land, then fill left to right. */
+      .streak-toast.is-entering .streak-box.is-rated {
+        animation: streak-fill 180ms ease-out both;
+        animation-delay: calc(180ms + var(--i, 0) * 50ms);
+      }
+
+      .streak-toast.is-settled .streak-fire {
+        animation: streak-pulse 2200ms ease-in-out infinite;
+      }
+
+      @keyframes streak-in {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes streak-spin {
+        from {
+          opacity: 0.3;
+          transform: rotate(-150deg) scale(0.55);
+        }
+        70% {
+          opacity: 1;
+          transform: rotate(4deg) scale(1.04);
+        }
+        to {
+          opacity: 1;
+          transform: rotate(0) scale(1);
+        }
+      }
+
+      @keyframes streak-pulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.85;
+          transform: scale(1.08);
+        }
+      }
+
+      @keyframes streak-fill {
+        from {
+          opacity: 0.2;
+          transform: scale(0.75);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .streak-toast,
+        .streak-toast * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
       /* The menu page's rating dialog, unchanged. */
       .rating-dialog {
         border: none;
@@ -1888,6 +2135,9 @@
             const node = lineupsEl.querySelector(`.dish-rating[data-dish-id="${CSS.escape(id)}"]`);
             if (node) paintRating(node, entry);
             clearError();
+            // The first saved rating of the day shows the streak note; a later
+            // rating the same day records nothing new.
+            noteRatingForStreak(nyToday());
           } catch (error) {
             // The save did not land: no score, no invented one, stars grey.
             markRatingsUnavailable();
@@ -1896,6 +2146,250 @@
             applyRatingGate();
           }
         });
+
+        /* ---------- rating streak ---------- */
+
+        // A record in this browser only: the days a rating was saved, and how
+        // the note was dismissed. No server, no route, no account. The record
+        // belongs to the same browser id the ratings use, so clearing storage
+        // starts it over at one.
+        const STREAK_KEY = 'hilltoppers.streak-v1';
+        const STREAK_KEEP_DAYS = 370;
+        const STREAK_LABELS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+        const STREAK_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        const STREAK_LINE = 'Keep rating to keep the streak going!';
+        const STREAK_FIRE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2s6 5.3 6 11a6 6 0 0 1-12 0c0-2.4 1.2-4.5 2.7-6.1.3.9.8 1.6 1.5 2.2.4-2.5 1-4.8 1.8-7.1Z"/></svg>';
+        const STREAK_FLAKE = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1.7 3.5l8.6 5M10.3 3.5l-8.6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+        const STREAK_CROSS = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+
+        let streakToast = null;
+        let streakTimer = null;
+        let streakShownOn = null;
+
+        function streakParts(ymd) {
+          const [y, m, d] = ymd.split('-').map(Number);
+          return { y, m, d };
+        }
+
+        function streakShift(ymd, days) {
+          const { y, m, d } = streakParts(ymd);
+          return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+        }
+
+        function streakWeekday(ymd) {
+          const { y, m, d } = streakParts(ymd);
+          return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 Sunday .. 6 Saturday
+        }
+
+        function streakIsWeekend(ymd) {
+          const day = streakWeekday(ymd);
+          return day === 0 || day === 6;
+        }
+
+        function readStreakRecord() {
+          const empty = { person: person, days: {}, dismissedOn: null, off: false };
+          try {
+            const raw = localStorage.getItem(STREAK_KEY);
+            const data = raw ? JSON.parse(raw) : null;
+            if (!data || data.person !== person || !data.days || typeof data.days !== 'object') {
+              return empty;
+            }
+            return {
+              person,
+              days: data.days,
+              dismissedOn: typeof data.dismissedOn === 'string' ? data.dismissedOn : null,
+              off: Boolean(data.off)
+            };
+          } catch (_) {
+            return empty;
+          }
+        }
+
+        function saveStreakRecord(record) {
+          try {
+            const kept = Object.keys(record.days)
+              .filter((day) => record.days[day])
+              .sort()
+              .slice(-STREAK_KEEP_DAYS);
+            const days = {};
+            kept.forEach((day) => { days[day] = true; });
+            localStorage.setItem(STREAK_KEY, JSON.stringify({
+              person,
+              days,
+              dismissedOn: record.dismissedOn,
+              off: record.off
+            }));
+          } catch (_) {
+            // Storage can be blocked; the note still shows for this visit.
+          }
+        }
+
+        // Weekends are free: they neither add to the run nor break it. Today is
+        // already in the record when this is called, so a first rating gives one.
+        function streakCount(days, today) {
+          let count = 0;
+          let day = today;
+          for (let step = 0; step < STREAK_KEEP_DAYS; step += 1) {
+            if (streakIsWeekend(day)) {
+              day = streakShift(day, -1);
+              continue;
+            }
+            if (!days[day]) break;
+            count += 1;
+            day = streakShift(day, -1);
+          }
+          return count;
+        }
+
+        function removeStreakToast() {
+          if (streakTimer) {
+            clearTimeout(streakTimer);
+            streakTimer = null;
+          }
+          if (streakToast) {
+            streakToast.remove();
+            streakToast = null;
+          }
+          document.body.classList.remove('streak-open');
+          document.documentElement.style.removeProperty('--streak-space');
+        }
+
+        function hideStreakToast(today, { forDay = false, forGood = false } = {}) {
+          const record = readStreakRecord();
+          if (forGood) record.off = true;
+          else if (forDay) record.dismissedOn = today;
+          saveStreakRecord(record);
+          removeStreakToast();
+        }
+
+        function buildStreakToast(record, today) {
+          const reduced = typeof matchMedia === 'function'
+            && matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const card = document.createElement('aside');
+          card.className = 'streak-toast' + (reduced ? ' is-still' : ' is-entering');
+          card.id = 'streakToast';
+          card.setAttribute('role', 'status');
+          card.setAttribute('aria-live', 'polite');
+          card.setAttribute('aria-label', 'Rating streak');
+          card.dataset.day = today;
+
+          const top = document.createElement('div');
+          top.className = 'streak-top';
+
+          const line = document.createElement('p');
+          line.className = 'streak-line';
+          line.textContent = STREAK_LINE;
+
+          const fire = document.createElement('span');
+          fire.className = 'streak-fire';
+          fire.setAttribute('aria-hidden', 'true');
+          fire.innerHTML = STREAK_FIRE;
+
+          const total = streakCount(record.days, today);
+          const count = document.createElement('span');
+          count.className = 'streak-count';
+          count.textContent = total === 1 ? '1 day' : total + ' days';
+
+          const close = document.createElement('button');
+          close.type = 'button';
+          close.className = 'streak-close';
+          close.setAttribute('aria-label', 'Close the streak note');
+          close.innerHTML = STREAK_CROSS;
+          close.addEventListener('click', () => hideStreakToast(today, { forDay: true }));
+
+          top.append(line, close);
+
+          const head = document.createElement('div');
+          head.className = 'streak-head';
+          head.append(fire, count);
+
+          const week = document.createElement('div');
+          week.className = 'streak-week';
+          week.setAttribute('role', 'list');
+          week.setAttribute('aria-label', 'This week');
+
+          // Monday first, the week that holds today.
+          const monday = streakShift(today, -((streakWeekday(today) + 6) % 7));
+          for (let index = 0; index < 7; index += 1) {
+            const day = streakShift(monday, index);
+            const rated = Boolean(record.days[day]);
+            const weekend = streakIsWeekend(day);
+            const cell = document.createElement('div');
+            cell.className = 'streak-day';
+            cell.setAttribute('role', 'listitem');
+            cell.setAttribute('aria-label', STREAK_NAMES[index]
+              + (rated ? ', rated' : weekend ? ', freeze' : ', not rated'));
+
+            const box = document.createElement('span');
+            box.className = 'streak-box'
+              + (rated ? ' is-rated' : '')
+              + (weekend ? ' is-freeze' : '');
+            box.style.setProperty('--i', String(index));
+            if (weekend && day !== today) box.innerHTML = STREAK_FLAKE;
+            if (day === today) {
+              const flame = document.createElement('span');
+              flame.className = 'streak-fire';
+              flame.setAttribute('aria-hidden', 'true');
+              flame.innerHTML = STREAK_FIRE;
+              box.appendChild(flame);
+            }
+
+            const label = document.createElement('span');
+            label.className = 'streak-label';
+            label.textContent = STREAK_LABELS[index];
+
+            cell.append(box, label);
+            week.appendChild(cell);
+          }
+
+          const off = document.createElement('button');
+          off.type = 'button';
+          off.className = 'streak-off';
+          off.textContent = "Don't show this again";
+          off.addEventListener('click', () => hideStreakToast(today, { forGood: true }));
+
+          card.append(top, head, week, off);
+          return card;
+        }
+
+        function showStreakToast(record, today) {
+          removeStreakToast();
+          const card = buildStreakToast(record, today);
+          document.body.appendChild(card);
+          streakToast = card;
+
+          // The card floats. Give the page room under its content for the card's
+          // height, so it never covers the last star row and nothing moves.
+          const space = Math.ceil(card.getBoundingClientRect().height + 12);
+          document.documentElement.style.setProperty('--streak-space', space + 'px');
+          document.body.classList.add('streak-open');
+
+          // The spin owns the fire until it lands; only then the idle pulse starts.
+          if (!card.classList.contains('is-still')) {
+            streakTimer = setTimeout(() => {
+              card.classList.remove('is-entering');
+              card.classList.add('is-settled');
+              streakTimer = null;
+            }, 700);
+          }
+        }
+
+        // Called once a rating has saved. The first save of a day records the day
+        // and shows the note once; a later save that day does neither.
+        function noteRatingForStreak(today) {
+          if (!today) return;
+          const record = readStreakRecord();
+          const first = !record.days[today];
+          if (first) {
+            record.days[today] = true;
+            saveStreakRecord(record);
+          }
+          if (!first) return;
+          if (record.off || record.dismissedOn === today) return;
+          if (streakShownOn === today) return;
+          streakShownOn = today;
+          showStreakToast(record, today);
+        }
 
         /* ---------- the nutrition panel ---------- */
 
