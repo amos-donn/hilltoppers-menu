@@ -224,7 +224,13 @@ export async function buildLeaderboard(
 
   const enough = (line: DishLine) =>
     line.comparisons >= MIN_COMPARISONS && line.ratings >= MIN_RATERS;
-  const ranked = lines.filter(enough).sort((a, b) => b.strength - a.strength);
+  // Ordered by the bottom of the interval, not the middle of it. A dish known
+  // from three ratings can have a flattering point estimate and a range that
+  // reaches down to nothing; putting it first would be the exact thing this
+  // panel promises not to do. The strength column still shows the estimate.
+  const ranked = lines
+    .filter(enough)
+    .sort((a, b) => b.low - a.low || b.strength - a.strength);
   const hidden = lines.filter((line) => !enough(line));
 
   const round = (value: number, places = 2) => {
