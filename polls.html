@@ -161,6 +161,43 @@
         outline-offset: 2px;
       }
 
+      /* How many votes are in today, against the number a side needs. Flat:
+         one hairline track, the site's green as the fill, quiet text below. */
+      .vote-progress {
+        margin: 12px 0 0;
+      }
+
+      .vote-progress-track {
+        height: 3px;
+        border-radius: 2px;
+        background: #e3e7ef;
+        overflow: hidden;
+      }
+
+      .vote-progress-fill {
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--green);
+        transition: width 0.2s ease;
+      }
+
+      .vote-progress-label {
+        margin: 5px 0 0;
+        font-size: 11.5px;
+        line-height: 15px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .vote-progress-fill {
+          transition: none;
+        }
+      }
+
       /* The explainer. Hairline and type only, like the rest of the page. */
       .sheet {
         width: min(520px, calc(100vw - 32px));
@@ -1137,6 +1174,12 @@
         Your answer builds a score for each line.
         <button type="button" id="whyOpen">Learn more</button>
       </p>
+      <div class="vote-progress" id="voteProgress">
+        <div class="vote-progress-track" id="voteProgressTrack" role="progressbar" aria-valuemin="0" aria-valuenow="0" aria-label="Votes today">
+          <div class="vote-progress-fill" id="voteProgressFill"></div>
+        </div>
+        <p class="vote-progress-label" id="voteProgressLabel">no votes yet today</p>
+      </div>
       <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       <p class="said-detail" id="saidDetail" hidden></p>
       <p class="stats" id="stats" hidden></p>
@@ -1236,10 +1279,18 @@
         const LEGACY_ID_KEYS = ['hilltoppers.vote.device', 'hilltoppers-rater-id'];
         const SIDES = ['classicKitchen', 'globalFare'];
         const NAMES = { classicKitchen: 'Classic Kitchen', globalFare: 'Global Fare' };
+        // The votes a side needs today before its score is trusted. Model.md
+        // shrinks every signal by n / (n + k), so a side reaches half trust at
+        // n = k. The spec does not write that k yet, so 20 is a placeholder
+        // tied to this constant. Change it here and nowhere else.
+        const TRUSTED_VOTES = 20;
 
         const stemEl = document.getElementById('stem');
         const questionEl = document.getElementById('question');
         const whyEl = document.getElementById('why');
+        const progressTrack = document.getElementById('voteProgressTrack');
+        const progressFill = document.getElementById('voteProgressFill');
+        const progressLabel = document.getElementById('voteProgressLabel');
         const howEl = document.getElementById('how');
         const choicesEl = document.getElementById('choices');
         const saidEl = document.getElementById('said');
@@ -1324,6 +1375,48 @@
         function votesLabel(total) {
           return total === 1 ? '1 vote' : total + ' votes';
         }
+
+        let voteCount = null; // today's votes from the day route; null until it answers
+
+        /** The day's total, or the sum of its per-side split when that is all it has. */
+        function voteCountOf(data) {
+          if (!data) return 0;
+          const total = Number(data.total);
+          if (Number.isFinite(total)) return total;
+          if (data.split && typeof data.split === 'object') {
+            return Object.values(data.split).reduce((sum, n) => sum + (Number(n) || 0), 0);
+          }
+          return 0;
+        }
+
+        /** Flat bar: the fill against the threshold, and one quiet line under it. */
+        function paintVoteProgress(count) {
+          const votes = Math.max(0, Number(count) || 0);
+          progressFill.style.width = (Math.min(votes, TRUSTED_VOTES) / TRUSTED_VOTES) * 100 + '%';
+          progressTrack.setAttribute('aria-valuemax', String(TRUSTED_VOTES));
+          progressTrack.setAttribute('aria-valuenow', String(Math.min(votes, TRUSTED_VOTES)));
+          if (!votes) {
+            progressLabel.textContent = 'no votes yet today';
+          } else if (votes >= TRUSTED_VOTES) {
+            progressLabel.textContent = votes + ' of ' + TRUSTED_VOTES + ' votes today, enough';
+          } else {
+            progressLabel.textContent = votes + ' of ' + TRUSTED_VOTES + ' votes today';
+          }
+        }
+
+        /** Today's count from the existing day route. A failure leaves the bar empty. */
+        async function loadVoteProgress() {
+          try {
+            const data = await get('/api/votes/day?date=' + encodeURIComponent(nyToday()));
+            if (!data || (data.total === undefined && !data.split)) throw new Error('No count');
+            voteCount = voteCountOf(data);
+          } catch (error) {
+            voteCount = 0;
+          }
+          paintVoteProgress(voteCount);
+        }
+
+        paintVoteProgress(null);
 
         function humanDate(date) {
           const [y, m, d] = date.split('-').map(Number);
@@ -2165,6 +2258,7 @@
         function render() {
           const data = state;
           if (!data) return;
+          paintVoteProgress(voteCount);
 
           if (data.open) {
             const mine = data.mine;
@@ -2321,6 +2415,7 @@
           history = days;
           state = day;
           render();
+          loadVoteProgress();
 
           if (state.open) {
             // The lists bring the nutrition with them, so a cache without it is
@@ -2372,6 +2467,7 @@
             }
             state = body;
             render();
+            loadVoteProgress();
             const first = choicesEl.querySelector('.choice');
             if (first) first.focus({ preventScroll: true });
           } catch (error) {
@@ -2435,6 +2531,7 @@
             busy = false;
             state = body;
             render();
+            loadVoteProgress();
             // The pressed button stays on screen; keep the keyboard there.
             picked.focus({ preventScroll: true });
           } catch (error) {
@@ -2473,6 +2570,7 @@
             if (next.open) {
               state = next;
               render();
+              loadVoteProgress();
             }
           } catch (error) {
             // A failed refresh keeps the last count.
