@@ -54,17 +54,22 @@ Ratings need shared storage, so they live in a Cloudflare Worker with a D1 datab
 worker/
   schema.sql          ratings: dishes, dish_days, dish_stations, dish_periods, dish_ratings, rater_writes
                       menu:    menu_dishes, menu_days
+                      cache:   snapshot_cache, cache_state
                       beta:    leaderboard_cache
   src/ratings.ts      the ratings API: read, rate, catalogue
+  src/snapshots.ts    the page numbers, built once and read as one row
+  src/cache.ts        the snapshot cache, its dirty flag and its `asOf`
+  src/shared.ts       tables, station/meal names, the day window
   src/menu.ts         the menu API: one day, the date list, stats, and the store
   src/sync.ts         reads the public menu file (and the archive) into D1
   src/bt.ts           the Bradley–Terry fit, on its own so it can be tested
   src/leaderboard.ts  the dish-strength endpoint and its cache
   src/http.ts         CORS + JSON helpers
-  src/index.ts        entry point
+  src/index.ts        entry point and cron
   src/ratings.test.ts ratings tests, run against a real D1 database
+  src/read-cost.test.ts  asserts what each read route costs
   src/menu.test.ts    menu tests, same way
-  wrangler.toml       Worker + D1 binding
+  wrangler.toml       Worker + D1 binding + crons
 ```
 
 ### The menu store
@@ -148,7 +153,34 @@ Each dish carries a 95% interval from the fit's information matrix and the numbe
 
 The same weight is a column in the table, and it is also each dish's weight in the lunch line: the weighted mean log-strength of the dishes served at lunch that day, against the average (median) lunch in the history. A 40-rating dish therefore moves the day's number more than a 2-rating dish.
 
-The fit runs in the Worker and is cached in `leaderboard_cache` for 10 minutes, and rebuilt early when the number of ratings changes. A page view therefore costs one small read, not a refit. It never writes to `dish_ratings`.
+The fit runs in the Worker and is cached in `leaderboard_cache`. The cron rebuilds it at the fixed times (before school, lunch, after lunch, evening — UTC 10, 15, 17 and 23), so a page view costs one row, not a refit. The reply carries `asOf` and says whether the fit is older than the freshness window. It never writes to `dish_ratings`.
+
+### The page cache (why a view reads one row)
+
+D1 counts **rows read** against the free plan's daily limit, and a page view used to aggregate `dish_ratings` itself: the statistics block read about 4,000 rows and the dish list about 4,950. One busy day reached 5.08 million rows against the 5 million limit and every ratings route returned 503.
+
+So the numbers moved to the cron. One pass loads the ratings and builds every page-shaped answer, and a read route fetches one row from `snapshot_cache`:
+
+| Route | Rows read |
+| --- | --- |
+| `GET /api/stats` | 1 (`stats:<date>:<offset>`)
+| `GET /api/dishes` | 1 (one bundle holding every meal)
+| `GET /api/ratings` | 1 (the per-dish averages) + the caller's own rows, by person index
+| `GET /api/ratings/daily` | 1 (one bundle holding every filter)
+| `GET /api/ratings/history?station=|period=` | 1 (one timeline bundle)
+| `GET /api/ratings/history?dish=` | that dish's own rows (index lookup), at most 500 for the list
+| `GET /api/leaderboard` | 1
+
+What the routes do not do any more:
+
+- They never scan `dish_ratings`. A statement that touches it is bounded by one dish, one person, or a `LIMIT`. `src/read-cost.test.ts` enforces this and prints the statement count per route.
+- They never run schema DDL: `ensureRatingsSchema` and the `dish_stations` / `dish_periods` checks run once per isolate, not per request.
+
+**Freshness.** A write (a rating, a vote, a catalogue) stamps `cache_state.dirty_at`, one row. The five-minute cron rebuilds only when that stamp is newer than the last build, and at most once every ten minutes; a tick with nothing to do reads one row. The fixed hours (UTC 10, 15, 17, 23 — before school, lunch, after lunch, evening) always rebuild, including the strength fit. A rebuild is one pass over the ratings: about 30 statements, one full ratings read, and a handful of rows written.
+
+Every cached reply carries `asOf`, `ageSeconds` and `stale`, so an old number says how old it is instead of pretending to be live, and `Cache-Control: public, max-age=60` so one page view cannot buy the same rows twice.
+
+A key that is missing (the first view of a day, or a caller outside Vermont's two offsets) is computed once and stored, then refreshed with the rest.
 
 ### Scopes and timezones
 

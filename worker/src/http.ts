@@ -20,10 +20,14 @@ export function corsHeaders(): Record<string, string> {
   };
 }
 
-export function json(data: unknown, status: number): Response {
+export function json(
+  data: unknown,
+  status: number,
+  extra: Record<string, string> = {}
+): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders() }
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(), ...extra }
   });
 }
 

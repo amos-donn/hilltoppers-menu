@@ -1,0 +1,258 @@
+/**
+ * The check that stops the read cost from creeping back.
+ *
+ * The outage this guards against: two page-shaped routes aggregated
+ * `dish_ratings` on every request, each page view read about 9,000 rows, and a
+ * single day of page views reached the free plan's five-million-row limit at
+ * 5.08M. Rows read is what the plan counts.
+ *
+ * So the assertion is on the shape of the work, not on a timing: for every read
+ * route, count the prepared statements it runs and refuse any statement that
+ * touches `dish_ratings` without a narrow filter (one dish, one person, or a
+ * LIMIT). A full scan fails this test, whatever its price looks like.
+ *
+ * Run it with `npx vitest run src/read-cost.test.ts`. It prints one line per
+ * route with the statements it ran.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { Miniflare } from 'miniflare';
+import { readFileSync } from 'node:fs';
+import worker from './index';
+import type { RatingsEnv } from './ratings';
+import { refreshSnapshots } from './snapshots';
+
+let mf: Miniflare;
+let db: D1Database;
+let env: RatingsEnv;
+
+/** Every statement the route ran, in order, since the last reset. */
+let recorded: string[] = [];
+
+/**
+ * A D1 handle that records the SQL a route prepares. `batch` is recorded as one
+ * note: the statements inside it were prepared one by one and are already here.
+ */
+function recorder(target: D1Database): D1Database {
+  return new Proxy(target, {
+    get(source, property) {
+      if (property === 'prepare') {
+        return (sql: string) => {
+          recorded.push(String(sql));
+          return source.prepare(sql);
+        };
+      }
+      if (property === 'batch') {
+        return (statements: D1PreparedStatement[]) => {
+          recorded.push(`BATCH of ${statements.length}`);
+          return source.batch(statements);
+        };
+      }
+      const value = Reflect.get(source, property, source);
+      return typeof value === 'function' ? value.bind(source) : value;
+    }
+  }) as D1Database;
+}
+
+const HEADERS = { 'Content-Type': 'application/json', 'X-Person-ID': 'rater-a' };
+
+function get(path: string): Promise<Response> {
+  return worker.fetch(new Request(`https://example.org${path}`, { headers: HEADERS }), env);
+}
+
+function post(path: string, body: unknown): Promise<Response> {
+  return worker.fetch(
+    new Request(`https://example.org${path}`, {
+      method: 'POST',
+      headers: HEADERS,
+      body: JSON.stringify(body)
+    }),
+    env
+  );
+}
+
+/** The statements a route runs once every cache row it needs exists. */
+async function measure(path: string): Promise<string[]> {
+  recorded = [];
+  const response = await get(path);
+  expect(response.status, `${path} status`).toBe(200);
+  await response.text();
+  return recorded.filter((sql) => !sql.startsWith('BATCH'));
+}
+
+/**
+ * A statement that reads `dish_ratings` must be bounded: one dish, one person,
+ * or a LIMIT. Anything else is a scan and is what this test exists to refuse.
+ */
+function narrow(sql: string): boolean {
+  // Only reads can scan: a write names the row it touches.
+  if (!/^\s*select/i.test(sql)) return true;
+  if (!/dish_ratings/i.test(sql)) return true;
+  const text = sql.replace(/\s+/g, ' ');
+  return (
+    /limit\s+\?|limit\s+\d+/i.test(text) ||
+    /dish_id\s*=\s*\?/i.test(text) ||
+    /dish_id\s+in\s*\(/i.test(text) ||
+    /person\s*=\s*\?/i.test(text)
+  );
+}
+
+const LIMITS: Record<string, number> = {
+  '/api/ratings?dishes=salmon,poutine': 3,
+  '/api/stats': 1,
+  '/api/dishes?scope=all': 1,
+  '/api/dishes?scope=today': 1,
+  '/api/ratings/daily': 1,
+  '/api/ratings/history?dish=salmon': 4,
+  '/api/ratings/history?station=Global%20Fare': 1,
+  '/api/ratings/history?period=lunch': 1,
+  '/api/leaderboard': 1
+};
+
+beforeAll(async () => {
+  mf = new Miniflare({
+    modules: true,
+    script: 'export default { fetch() { return new Response("ok") } }',
+    d1Databases: ['RATINGS_DB']
+  });
+  db = await mf.getD1Database('RATINGS_DB');
+  env = { RATINGS_DB: recorder(db) } as unknown as RatingsEnv;
+
+  for (const statement of readFileSync('schema.sql', 'utf8').split(';').filter((part) => part.trim())) {
+    await db.prepare(statement).run();
+  }
+
+  // A small, realistic day: two sides, three meals, a few raters.
+  const day = new Date().toISOString().slice(0, 10);
+  await post('/api/dishes/catalog', {
+    date: day,
+    dishes: [],
+    stations: {
+      'Global Fare': ['Salmon', 'Poutine'],
+      'Classic Kitchen': ['Meatloaf'],
+      Greens: ['Salad']
+    },
+    periods: { breakfast: ['Salad'], lunch: ['Poutine', 'Meatloaf'], dinner: ['Salmon'] }
+  });
+  for (const [dish, rating, rater] of [
+    ['Salmon', 5, 'rater-a'],
+    ['Salmon', 4, 'rater-b'],
+    ['Poutine', 3, 'rater-a'],
+    ['Meatloaf', 2, 'rater-b'],
+    ['Salad', 4, 'rater-c']
+  ] as [string, number, string][]) {
+    const response = await worker.fetch(
+      new Request('https://example.org/api/ratings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Person-ID': rater },
+        body: JSON.stringify({ dish, rating })
+      }),
+      env
+    );
+    expect(response.status).toBe(200);
+  }
+
+  // The cron's rebuild, then a warm pass so every cold key exists before the
+  // measurement: a page view in normal use finds the row already there.
+  await refreshSnapshots(env, { force: true });
+  for (const path of Object.keys(LIMITS)) {
+    const response = await get(path);
+    expect(response.status, `${path} warms`).toBe(200);
+    await response.text();
+  }
+});
+
+afterAll(async () => {
+  await mf.dispose();
+});
+
+describe('read routes cost a row, not a scan', () => {
+  test('each read route runs a small number of statements and none of them scans', async () => {
+    const lines: string[] = [];
+    for (const [path, limit] of Object.entries(LIMITS)) {
+      const statements = await measure(path);
+      lines.push(`${path.padEnd(44)} ${String(statements.length).padStart(2)} statement(s)`);
+      for (const sql of statements) {
+        lines.push(`    ${sql.replace(/\s+/g, ' ').slice(0, 110)}`);
+      }
+      expect(statements.length, `${path} ran ${statements.length} statements`).toBeLessThanOrEqual(limit);
+      for (const sql of statements) {
+        expect(narrow(sql), `${path} scans: ${sql.replace(/\s+/g, ' ').slice(0, 140)}`).toBe(true);
+      }
+    }
+    console.log(lines.join('\n'));
+  });
+
+  test('the statistics route reads one cached row and nothing else', async () => {
+    const statements = await measure('/api/stats');
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain('snapshot_cache');
+  });
+
+  test('the dish list reads one cached row and nothing else', async () => {
+    const statements = await measure('/api/dishes?scope=all');
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain('snapshot_cache');
+    expect(statements.some((sql) => /from dish_ratings/i.test(sql))).toBe(false);
+  });
+
+  test('the per-dish averages are one row, plus the caller own rating', async () => {
+    const statements = await measure('/api/ratings?dishes=salmon,poutine');
+    expect(statements.filter((sql) => /dish_ratings/i.test(sql))).toHaveLength(1);
+    expect(statements.find((sql) => /dish_ratings/i.test(sql))).toContain('person = ?');
+  });
+
+  test('the volume histogram reads one cached row', async () => {
+    const statements = await measure('/api/ratings/daily');
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain('snapshot_cache');
+  });
+
+  test('a station timeline is one cached row, not a grouped scan', async () => {
+    const statements = await measure('/api/ratings/history?station=Global%20Fare');
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain('snapshot_cache');
+  });
+
+  test('the strength table is one cached row and never a ratings count', async () => {
+    const statements = await measure('/api/leaderboard');
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain('leaderboard_cache');
+    expect(statements.some((sql) => /count\(\*\)/i.test(sql))).toBe(false);
+  });
+
+  test('a write stamps one row and rebuilds nothing', async () => {
+    recorded = [];
+    const response = await post('/api/ratings', { dish: 'Salmon', rating: 5 });
+    expect(response.status).toBe(200);
+    // The write itself, the cap row, the dirty stamp, and the dish's own
+    // aggregate — no full-table read and no page rebuild.
+    const statements = recorded.filter((sql) => !sql.startsWith('BATCH'));
+    for (const sql of statements) {
+      expect(narrow(sql), `write scans: ${sql.replace(/\s+/g, ' ').slice(0, 140)}`).toBe(true);
+    }
+    expect(statements.some((sql) => /insert into cache_state/i.test(sql))).toBe(true);
+  });
+
+  test('the cron rebuild is the only place that reads the whole ratings table', async () => {
+    recorded = [];
+    await refreshSnapshots(env, { force: true });
+    const reads = recorded.filter((sql) => /from dish_ratings/i.test(sql));
+    expect(reads.length).toBeGreaterThan(0);
+    // One pass over the ratings, not one per page. The read is bounded too.
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toMatch(/limit/i);
+    // A rebuild writes a handful of bundles, not one row per filter, so it fits
+    // one invocation's statement budget on the free plan.
+    console.log(`rebuild statements: ${recorded.length}`);
+    expect(recorded.length).toBeLessThanOrEqual(40);
+  });
+
+  test('a cron tick with nothing to rebuild costs one row', async () => {
+    recorded = [];
+    const result = await refreshSnapshots(env);
+    expect(result.rebuilt).toBe(false);
+    // The dirty flag and nothing else: a quiet day costs the plan nothing.
+    console.log(`idle tick statements: ${recorded.length}`);
+    expect(recorded.length).toBeLessThanOrEqual(2);
+  });
+});

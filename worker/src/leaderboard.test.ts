@@ -3,7 +3,7 @@ import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
 import worker from './index';
 import { fitBradleyTerry, type BtPair } from './bt';
-import { MIN_COMPARISONS, type LeaderboardEnv } from './leaderboard';
+import { MIN_COMPARISONS, rebuildLeaderboard, type LeaderboardEnv } from './leaderboard';
 
 let mf: Miniflare;
 let env: LeaderboardEnv;
@@ -41,7 +41,9 @@ beforeEach(async () => {
     env.RATINGS_DB.prepare('DELETE FROM dishes'),
     env.RATINGS_DB.prepare('DELETE FROM dish_days'),
     env.RATINGS_DB.prepare('DELETE FROM dish_periods'),
-    env.RATINGS_DB.prepare('DELETE FROM leaderboard_cache')
+    env.RATINGS_DB.prepare('DELETE FROM leaderboard_cache'),
+    env.RATINGS_DB.prepare('DELETE FROM snapshot_cache'),
+    env.RATINGS_DB.prepare('DELETE FROM cache_state')
   ]);
 });
 
@@ -332,16 +334,26 @@ describe('the leaderboard endpoint', () => {
     expect(Number(rows?.n)).toBe(1);
   });
 
-  test('a new rating shows up on the next view rather than waiting for the cache', async () => {
+  test('a new rating shows up after the next rebuild, and the old fit says how old it is', async () => {
     for (let i = 0; i < 8; i += 1) {
       await rate('meatball', `r${i}`, 5, now);
       await rate('tofu', `r${i}`, 3, now);
     }
     await leaderboard();
     await rate('tofu', 'late', 1, now);
-    const { body } = await leaderboard();
-    expect(body.cached).toBe(false);
-    expect(body.totals.ratings).toBe(17);
+
+    // A view no longer rebuilds the fit: it gets the cached one, with the time
+    // it was made, so a number from before the last rating is never presented
+    // as current.
+    const stale = await leaderboard();
+    expect(stale.body.cached).toBe(true);
+    expect(stale.body.totals.ratings).toBe(16);
+    expect(Date.parse(stale.body.asOf)).toBeGreaterThan(0);
+
+    // The cron's rebuild is what publishes the new rating.
+    await rebuildLeaderboard(env, { date: '2026-12-08', offset: 300 });
+    const fresh = await leaderboard();
+    expect(fresh.body.totals.ratings).toBe(17);
   });
 
   test('never writes a rating', async () => {

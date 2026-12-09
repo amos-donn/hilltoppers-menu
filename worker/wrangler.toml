@@ -3,11 +3,18 @@ main = "src/index.ts"
 compatibility_date = "2026-09-17"
 workers_dev = true
 
-# The menu fills D1 itself: the cron reads the public one-day file the GitHub
-# Action commits and upserts it. Nothing is configured for this, and there is
-# no other write path.
+# Two kinds of tick:
+#
+#   */5        rebuilds the page numbers, but only when a write has marked them
+#              stale. An idle tick reads one row (the dirty flag), so a quiet
+#              day costs nothing.
+#   15 5/15    the menu sync, twice a day. The pages read menu-all.json, so D1's
+#              copy of the menu no longer needs a five-minute refresh.
+#
+# The dish strength fit is rebuilt on the first tick of the fixed hours (UTC 10,
+# 15, 17, 23 — before school, lunch, after lunch and the evening in Vermont).
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/5 * * * *", "15 5 * * *", "15 15 * * *"]
 
 [[d1_databases]]
 binding = "RATINGS_DB"

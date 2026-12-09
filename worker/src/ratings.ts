@@ -4,131 +4,51 @@
  * The menu widget catalogues each day's dishes as it loads them, then reads
  * and writes ratings against those dishes. A dish is keyed by its normalised
  * name, so "Scrambled Eggs" keeps one rating history across every day it is
- * served. Ratings are counted live from the rows, so the number shown is
- * always current rather than a nightly roll-up.
+ * served.
+ *
+ * Reads never aggregate the ratings table. The numbers a page shows are built
+ * by the cron into `snapshot_cache` (`snapshots.ts`) and a read route fetches
+ * one row and returns it with the time it was computed. A write costs one row:
+ * it stamps `cache_state.dirty_at` and the cron rebuilds on its next tick, at
+ * most once every ten minutes.
+ *
+ * What still reads `dish_ratings` on a request is narrow and index-backed: one
+ * dish's own rows (history, and the fresh count returned after a write), or the
+ * caller's own rows (`/api/ratings` with a person id). None of them scan.
  */
 
 import { json, preflight } from './http';
 import { ensurePersonSchema, readPersonId } from './person';
+import {
+  MAX_DISH_ID_LENGTH,
+  dishId,
+  ensureRatingsSchema,
+  periodMatcher,
+  resolveScope,
+  stationMatcher,
+  todayUtc,
+  type Period,
+  type RatingsEnv
+} from './shared';
+import {
+  aggSnapshot,
+  dailySnapshot,
+  dishListSnapshot,
+  statsSnapshot,
+  timelineSnapshot,
+  type DailyFilter
+} from './snapshots';
+import { cachedJson, markRatingsDirty } from './cache';
 
-export interface RatingsEnv {
-  RATINGS_DB: D1Database;
-}
+export { dishId, ensureRatingsSchema, ratingsSchemaStatements, resetRatingsSchemaCache } from './shared';
+export type { RatingsEnv } from './shared';
 
 const MAX_DISHES_PER_QUERY = 200;
 const MAX_CATALOG_DISHES = 300;
-const MAX_DISH_ID_LENGTH = 140;
 const MAX_WRITES_PER_DAY = 300;
-
-/**
- * Every table a ratings, statistics or leaderboard route reads. They are made
- * on first use, like the menu and vote tables, so a first-ever request or a
- * database that never had `schema.sql` applied answers an empty result instead
- * of throwing "no such table". The statements are idempotent and create only:
- * no existing table or row is changed.
- */
-const SCHEMA_SQL = [
-  `CREATE TABLE IF NOT EXISTS dishes (
-     id TEXT PRIMARY KEY,
-     name TEXT NOT NULL,
-     first_seen TEXT NOT NULL,
-     last_seen TEXT NOT NULL
-   )`,
-  `CREATE TABLE IF NOT EXISTS dish_days (
-     dish_id TEXT NOT NULL,
-     day TEXT NOT NULL,
-     PRIMARY KEY (dish_id, day)
-   )`,
-  `CREATE TABLE IF NOT EXISTS dish_stations (
-     dish_id TEXT NOT NULL,
-     station TEXT NOT NULL,
-     day TEXT NOT NULL,
-     PRIMARY KEY (dish_id, station, day)
-   )`,
-  `CREATE TABLE IF NOT EXISTS dish_periods (
-     dish_id TEXT NOT NULL,
-     period TEXT NOT NULL,
-     day TEXT NOT NULL,
-     PRIMARY KEY (dish_id, period, day)
-   )`,
-  `CREATE TABLE IF NOT EXISTS dish_ratings (
-     dish_id TEXT NOT NULL,
-     person TEXT NOT NULL,
-     rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
-     updated_at INTEGER NOT NULL,
-     PRIMARY KEY (dish_id, person)
-   )`,
-  `CREATE INDEX IF NOT EXISTS dish_ratings_by_dish ON dish_ratings (dish_id)`,
-  `CREATE TABLE IF NOT EXISTS rater_writes (
-     person TEXT NOT NULL,
-     day TEXT NOT NULL,
-     count INTEGER NOT NULL,
-     PRIMARY KEY (person, day)
-   )`,
-  `CREATE TABLE IF NOT EXISTS leaderboard_cache (
-     key TEXT PRIMARY KEY,
-     payload TEXT NOT NULL,
-     computed_at INTEGER NOT NULL,
-     ratings INTEGER NOT NULL
-   )`
-];
-
-let schemaReady = false;
-
-/** `wrangler deploy` does not run schema.sql, so the tables are made on first use. */
-export async function ensureRatingsSchema(env: RatingsEnv): Promise<void> {
-  if (schemaReady) return;
-  for (const sql of SCHEMA_SQL) await env.RATINGS_DB.prepare(sql).run();
-  schemaReady = true;
-}
-
-/** Exposed so the tests can run the same statements against a fresh database. */
-export function ratingsSchemaStatements(): string[] {
-  return [...SCHEMA_SQL];
-}
-
-/** Must match `dishId()` in index.html so the widget and the API agree. */
-export function dishId(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function placeholders(count: number): string {
   return Array.from({ length: count }, () => '?').join(',');
-}
-
-/**
- * The day a request is about, as a half-open epoch-millisecond window.
- *
- * Ratings are stamped with `Date.now()`, so "today's ratings" has to be a
- * window over `updated_at`. The dashboard sends its own calendar date and its
- * UTC offset rather than the Worker deriving the date, because the hall is in
- * Vermont: at 8pm Eastern the UTC date has already rolled over, and a rating
- * cast over dinner would land on tomorrow's menu.
- *
- * `getTimezoneOffset()` counts minutes *behind* UTC (240 for EDT), so local
- * midnight in epoch milliseconds is UTC midnight plus that many minutes.
- */
-interface Scope {
-  date: string;
-  startMs: number;
-  endMs: number;
-}
-
-function resolveScope(request: Request): Scope {
-  const url = new URL(request.url);
-  const raw = url.searchParams.get('date');
-  const date = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayUtc();
-  const rawOffset = Number(url.searchParams.get('offset'));
-  // Anything beyond a day either way is nonsense; clamp rather than reject so a
-  // bad widget cannot blank the dashboard.
-  const offset = Number.isFinite(rawOffset) ? Math.max(-840, Math.min(840, rawOffset)) : 0;
-  const midnightUtc = Date.parse(`${date}T00:00:00Z`);
-  const startMs = midnightUtc + offset * 60_000;
-  return { date, startMs, endMs: startMs + 86_400_000 };
 }
 
 /**
@@ -158,39 +78,6 @@ function minuteStart(ms: number): number {
   return Math.floor(ms / MINUTE_MS) * MINUTE_MS;
 }
 
-/**
- * The station labels, folded together in SQL so the two spellings the source
- * site has used for the same kitchen ("Classic Kitchen" / "Classic") count as
- * one side everywhere the breakdown is computed.
- */
-const STATION_LABEL_SQL = `CASE
-             WHEN station LIKE 'classic%' THEN 'Classic Kitchen'
-             WHEN station LIKE 'global%' THEN 'Global Fare'
-             ELSE station
-           END`;
-
-/**
- * The permanent sections the menu carries below the two daily stations. They
- * are the same every day, but the widget catalogues them like a station so the
- * dashboard can break ratings down per section. Kept in sync with
- * `STATIC_SECTIONS` in index.html.
- */
-const STATIC_SECTIONS = ['Soupside', 'Sauce + Stone', 'Greens', 'Sandwich'];
-
-/** Resolves a caller's station name to the folded label, or null if unknown. */
-function stationMatcher(value: string): string | null {
-  const lower = value.trim().toLowerCase();
-  if (!lower) return null;
-  if (lower.startsWith('classic')) return 'Classic Kitchen';
-  if (lower.startsWith('global')) return 'Global Fare';
-  // The static sections are catalogued under their exact section name, so they
-  // are matched exactly rather than by prefix ("Sauce + Stone" would otherwise
-  // be ambiguous with nothing, but exactness keeps a typo from silently
-  // matching a different section).
-  const section = STATIC_SECTIONS.find((name) => name.toLowerCase() === lower);
-  return section ?? null;
-}
-
 function parseDishList(value: string | null): string[] {
   if (!value) return [];
   const seen = new Set<string>();
@@ -206,63 +93,6 @@ function parseDishList(value: string | null): string[] {
   return dishes;
 }
 
-/**
- * `dish_stations` was added after the first deploy, and this Worker has no
- * migration step, so the table is created on first use. `wrangler deploy` does
- * not run schema.sql, so without this the per-side cards would silently stay
- * empty on the live database until someone applied the schema by hand. The
- * statement is idempotent, so running it per catalogue call is cheap.
- */
-function ensureStationsTable(env: RatingsEnv): Promise<unknown> {
-  return env.RATINGS_DB
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS dish_stations (
-         dish_id TEXT NOT NULL,
-         station TEXT NOT NULL,
-         day TEXT NOT NULL,
-         PRIMARY KEY (dish_id, station, day)
-       )`
-    )
-    .run()
-    // A failure here should not take the whole request down; the per-side
-    // cards will just be empty.
-    .catch(() => undefined);
-}
-
-/**
- * The meal periods a dish can be served in. The source site publishes three,
- * and the widget catalogues each dish under the one it was listed in, so the
- * dashboard can answer "what did people think of breakfast" rather than only
- * "what did people think".
- */
-const PERIODS = ['breakfast', 'lunch', 'dinner'] as const;
-
-function periodMatcher(value: string): (typeof PERIODS)[number] | null {
-  const lower = value.trim().toLowerCase();
-  return (PERIODS as readonly string[]).includes(lower) ? (lower as (typeof PERIODS)[number]) : null;
-}
-
-/** `dish_stations`'s counterpart for meal periods. */
-function ensurePeriodsTable(env: RatingsEnv): Promise<unknown> {
-  return env.RATINGS_DB
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS dish_periods (
-         dish_id TEXT NOT NULL,
-         period TEXT NOT NULL,
-         day TEXT NOT NULL,
-         PRIMARY KEY (dish_id, period, day)
-       )`
-    )
-    .run()
-    .catch(() => undefined);
-}
-
-interface RatingRow {
-  dish_id: string;
-  count: number;
-  average: number;
-}
-
 interface MyRatingRow {
   dish_id: string;
   rating: number;
@@ -272,33 +102,31 @@ interface MyRatingRow {
  * The rating for every requested dish: how many people rated it, the average
  * to one decimal, and — when the caller sends a rater id — that rater's own
  * rating so the widget can highlight their stars.
+ *
+ * The counts come from one cached row rather than a grouped scan. Only the
+ * caller's own rating is read live, and it is looked up by person, so it costs
+ * that person's rows and nothing more. The reply says when the counts were
+ * computed: a rating cast a minute ago can be missing from them, and the page
+ * can tell by reading `asOf`.
  */
-export async function getRatings(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function getRatings(request: Request, env: RatingsEnv): Promise<Response> {
   const url = new URL(request.url);
   const dishes = parseDishList(url.searchParams.get('dishes'));
   if (!dishes.length) {
     return json({ ratings: {} }, 200);
   }
 
-  const marks = placeholders(dishes.length);
-  const rows = await env.RATINGS_DB
-    .prepare(
-      `SELECT dish_id, COUNT(*) AS count, AVG(rating) AS average
-       FROM dish_ratings WHERE dish_id IN (${marks}) GROUP BY dish_id`
-    )
-    .bind(...dishes)
-    .all<RatingRow>();
+  const snapshot = await aggSnapshot(env);
+  const counts = (snapshot.payload.ratings ?? {}) as Record<
+    string,
+    { count: number; average: number }
+  >;
 
   const ratings: Record<string, { count: number; average: number; myRating: number | null }> = {};
-  for (const row of rows.results ?? []) {
-    ratings[row.dish_id] = {
-      count: Number(row.count) || 0,
-      average: Math.round((Number(row.average) || 0) * 10) / 10,
-      myRating: null
-    };
+  for (const id of dishes) {
+    const entry = counts[id];
+    if (!entry) continue;
+    ratings[id] = { count: entry.count, average: entry.average, myRating: null };
   }
 
   const personId = readPersonId(request);
@@ -306,7 +134,7 @@ export async function getRatings(
     const mine = await env.RATINGS_DB
       .prepare(
         `SELECT dish_id, rating FROM dish_ratings
-         WHERE person = ? AND dish_id IN (${marks})`
+         WHERE person = ? AND dish_id IN (${placeholders(dishes.length)})`
       )
       .bind(personId, ...dishes)
       .all<MyRatingRow>();
@@ -316,18 +144,33 @@ export async function getRatings(
     }
   }
 
-  return json({ ratings }, 200);
+  return cachedJson({ ratings }, snapshot.computedAt);
+}
+
+/** The count and average for one dish, from that dish's rows only. */
+async function dishAggregate(
+  env: RatingsEnv,
+  id: string
+): Promise<{ count: number; average: number }> {
+  const aggregate = await env.RATINGS_DB
+    .prepare('SELECT COUNT(*) AS count, AVG(rating) AS average FROM dish_ratings WHERE dish_id = ?')
+    .bind(id)
+    .first<{ count: number; average: number }>();
+  return {
+    count: Number(aggregate?.count) || 0,
+    average: Math.round((Number(aggregate?.average) || 0) * 10) / 10
+  };
 }
 
 /**
  * Records the caller's rating for one dish, replacing their previous rating
  * for it, and returns the dish's updated aggregate so the widget can repaint
  * without a second request.
+ *
+ * The returned figure is read from the dish's own rows, not from the cache, so
+ * it is true the moment it is sent even though the page caches lag by a tick.
  */
-export async function postRating(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function postRating(request: Request, env: RatingsEnv): Promise<Response> {
   const personId = readPersonId(request);
   if (!personId) {
     return json({ error: 'Missing person id.' }, 400);
@@ -375,24 +218,11 @@ export async function postRating(
       .bind(personId, day)
   ]);
 
-  const aggregate = await env.RATINGS_DB
-    .prepare(
-      `SELECT COUNT(*) AS count, AVG(rating) AS average
-       FROM dish_ratings WHERE dish_id = ?`
-    )
-    .bind(id)
-    .first<{ count: number; average: number }>();
+  // One row: the cron rebuilds the pages, not this request.
+  await markRatingsDirty(env);
 
-  return json(
-    {
-      rating: {
-        count: Number(aggregate?.count) || 0,
-        average: Math.round((Number(aggregate?.average) || 0) * 10) / 10,
-        myRating: rating
-      }
-    },
-    200
-  );
+  const aggregate = await dishAggregate(env, id);
+  return json({ rating: { ...aggregate, myRating: rating } }, 200);
 }
 
 /**
@@ -400,10 +230,7 @@ export async function postRating(
  * Deleting a rating does not refund the daily write cap, so clearing and
  * re-rating in a loop still costs writes like any other change.
  */
-export async function deleteRating(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function deleteRating(request: Request, env: RatingsEnv): Promise<Response> {
   const personId = readPersonId(request);
   if (!personId) {
     return json({ error: 'Missing person id.' }, 400);
@@ -426,24 +253,10 @@ export async function deleteRating(
     .bind(id, personId)
     .run();
 
-  const aggregate = await env.RATINGS_DB
-    .prepare(
-      `SELECT COUNT(*) AS count, AVG(rating) AS average
-       FROM dish_ratings WHERE dish_id = ?`
-    )
-    .bind(id)
-    .first<{ count: number; average: number }>();
+  await markRatingsDirty(env);
 
-  return json(
-    {
-      rating: {
-        count: Number(aggregate?.count) || 0,
-        average: Math.round((Number(aggregate?.average) || 0) * 10) / 10,
-        myRating: null
-      }
-    },
-    200
-  );
+  const aggregate = await dishAggregate(env, id);
+  return json({ rating: { ...aggregate, myRating: null } }, 200);
 }
 
 /**
@@ -455,10 +268,7 @@ export async function deleteRating(
  * that served them (`stations`). The grouped form is what lets the dashboard
  * break ratings down per side; a dish on both stations is recorded under both.
  */
-export async function catalogDishes(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function catalogDishes(request: Request, env: RatingsEnv): Promise<Response> {
   let body: {
     date?: unknown;
     dishes?: unknown;
@@ -534,9 +344,6 @@ export async function catalogDishes(
     return json({ catalogued: 0 }, 200);
   }
 
-  await ensureStationsTable(env);
-  await ensurePeriodsTable(env);
-
   const statements = [];
   for (const [id, name] of dishes) {
     const sides = [...(stationOf.get(id) ?? [])];
@@ -565,268 +372,29 @@ export async function catalogDishes(
   }
   await env.RATINGS_DB.batch(statements);
 
+  // The catalogue is what the dish list and the station breakdown are built
+  // from, so this rebuild re-reads those tables once; a rating write does not.
+  await markRatingsDirty(env, { catalog: true });
+
   return json({ catalogued: dishes.length }, 200);
 }
 
 /**
- * Aggregate counts for the dashboard. Rater ids are random per-browser values,
- * not accounts, so `raters` counts browsers rather than people.
+ * Aggregate counts for the dashboard, served from one cached row.
  *
  * Every figure is returned twice: all-time, and restricted to the ratings cast
  * on the request's day (`today`). `stations` breaks the same numbers down per
  * kitchen station, and each station carries its own `today` block. A dish
  * served on both stations counts toward both, so the station totals can exceed
  * the overall totals — they are a per-side view, not a partition.
+ *
+ * The caller gets `asOf`, so a figure from the last rebuild is never presented
+ * as if it were read live.
  */
-/**
- * Counts, never ids: how many people each table knows, and how many rows sit in
- * one table without the same person in the other. The unmatched rows are the
- * history from before the vote and the ratings page shared an id; they stay as
- * they are, and this is the size of that gap.
- */
-async function peopleReport(env: RatingsEnv): Promise<{
-  votes: number;
-  ratings: number;
-  both: number;
-  unmatched: { votes: number; ratings: number };
-}> {
-  let row: {
-    vote_people: number;
-    rating_people: number;
-    both_people: number;
-    votes_unmatched: number;
-    ratings_unmatched: number;
-  } | null = null;
-  try {
-    row = await env.RATINGS_DB.prepare(
-    `SELECT (SELECT COUNT(DISTINCT person) FROM votes) AS vote_people,
-            (SELECT COUNT(DISTINCT person) FROM dish_ratings) AS rating_people,
-            (SELECT COUNT(*) FROM votes
-               WHERE person IN (SELECT person FROM dish_ratings)) AS both_people,
-            (SELECT COUNT(*) FROM votes
-               WHERE person NOT IN (SELECT person FROM dish_ratings)) AS votes_unmatched,
-            (SELECT COUNT(*) FROM dish_ratings
-               WHERE person NOT IN (SELECT person FROM votes)) AS ratings_unmatched`
-    ).first<{
-      vote_people: number;
-      rating_people: number;
-      both_people: number;
-      votes_unmatched: number;
-      ratings_unmatched: number;
-    }>();
-  } catch {
-    // No votes table yet: nothing to compare against.
-    return { votes: 0, ratings: 0, both: 0, unmatched: { votes: 0, ratings: 0 } };
-  }
-
-  return {
-    votes: Number(row?.vote_people) || 0,
-    ratings: Number(row?.rating_people) || 0,
-    both: Number(row?.both_people) || 0,
-    unmatched: {
-      votes: Number(row?.votes_unmatched) || 0,
-      ratings: Number(row?.ratings_unmatched) || 0
-    }
-  };
-}
-
-export async function ratingStats(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function ratingStats(request: Request, env: RatingsEnv): Promise<Response> {
   const scope = resolveScope(request);
-  const row = await env.RATINGS_DB
-    .prepare(
-      `SELECT (SELECT COUNT(*) FROM dish_ratings) AS total_ratings,
-              (SELECT COUNT(DISTINCT person) FROM dish_ratings) AS raters,
-              (SELECT COUNT(*) FROM dishes) AS catalogue,
-              (SELECT COUNT(DISTINCT dish_id) FROM dish_ratings) AS rated_dishes,
-              (SELECT AVG(rating) FROM dish_ratings) AS average,
-              (SELECT COUNT(*) FROM dish_ratings
-                 WHERE updated_at >= ?1 AND updated_at < ?2) AS today_ratings,
-              (SELECT COUNT(DISTINCT person) FROM dish_ratings
-                 WHERE updated_at >= ?1 AND updated_at < ?2) AS today_raters,
-              (SELECT COUNT(DISTINCT dish_id) FROM dish_ratings
-                 WHERE updated_at >= ?1 AND updated_at < ?2) AS today_dishes,
-              (SELECT AVG(rating) FROM dish_ratings
-                 WHERE updated_at >= ?1 AND updated_at < ?2) AS today_average`
-    )
-    .bind(scope.startMs, scope.endMs)
-    .first<{
-      total_ratings: number;
-      raters: number;
-      catalogue: number;
-      rated_dishes: number;
-      average: number | null;
-      today_ratings: number;
-      today_raters: number;
-      today_dishes: number;
-      today_average: number | null;
-    }>();
-
-  const totalRatings = Number(row?.total_ratings) || 0;
-  const raters = Number(row?.raters) || 0;
-  const todayRatings = Number(row?.today_ratings) || 0;
-  const todayRaters = Number(row?.today_raters) || 0;
-
-  const perRater = (n: number, people: number) =>
-    people === 0 ? 0 : Math.round((n / people) * 10) / 10;
-
-  // A dish counts toward a station if it was ever catalogued under it. Sorting
-  // the days out first is what keeps the counts right: dish_stations holds one
-  // row per dish, station and day, so joining ratings to it directly would
-  // multiply a long-running dish's ratings by the days it was served. Grouping
-  // by the label rather than the raw string also folds the two spellings of
-  // "Classic Kitchen" together.
-  await ensureStationsTable(env);
-  const stationRows = await env.RATINGS_DB
-    .prepare(
-      `WITH dish_side AS (
-         SELECT DISTINCT dish_id,
-           ${STATION_LABEL_SQL} AS station
-         FROM dish_stations
-       )
-       SELECT dish_side.station AS station,
-              COUNT(*) AS ratings,
-              COUNT(DISTINCT dr.person) AS raters,
-              COUNT(DISTINCT dr.dish_id) AS dishes,
-              AVG(dr.rating) AS average,
-              SUM(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2 THEN 1 ELSE 0 END) AS today_ratings,
-              COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                             THEN dr.person END) AS today_raters,
-              COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                             THEN dr.dish_id END) AS today_dishes,
-              AVG(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                       THEN dr.rating END) AS today_average
-       FROM dish_side
-       JOIN dish_ratings dr ON dr.dish_id = dish_side.dish_id
-       GROUP BY 1
-       ORDER BY 1`
-    )
-    .bind(scope.startMs, scope.endMs)
-    .all<{
-      station: string;
-      ratings: number;
-      raters: number;
-      dishes: number;
-      average: number;
-      today_ratings: number;
-      today_raters: number;
-      today_dishes: number;
-      today_average: number | null;
-    }>();
-
-  const round1 = (value: unknown) => Math.round((Number(value) || 0) * 10) / 10;
-  const stations = (stationRows.results ?? []).map((r) => ({
-    station: r.station,
-    ratings: Number(r.ratings) || 0,
-    raters: Number(r.raters) || 0,
-    dishes: Number(r.dishes) || 0,
-    average: round1(r.average),
-    today: {
-      ratings: Number(r.today_ratings) || 0,
-      raters: Number(r.today_raters) || 0,
-      dishes: Number(r.today_dishes) || 0,
-      average: r.today_average === null ? 0 : round1(r.today_average)
-    }
-  }));
-
-  // The same breakdown per meal period, so the dashboard can show "what did
-  // people think of breakfast". A dish served at both lunch and dinner counts
-  // toward both, exactly as a dish on two stations counts toward both, so these
-  // are a per-meal view rather than a partition of the totals.
-  await ensurePeriodsTable(env);
-  const periodRows = await env.RATINGS_DB
-    .prepare(
-      `WITH dish_meal AS (
-         SELECT DISTINCT dish_id, period FROM dish_periods
-       )
-       SELECT dish_meal.period AS period,
-              COUNT(*) AS ratings,
-              COUNT(DISTINCT dr.person) AS raters,
-              COUNT(DISTINCT dr.dish_id) AS dishes,
-              AVG(dr.rating) AS average,
-              SUM(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2 THEN 1 ELSE 0 END) AS today_ratings,
-              COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                             THEN dr.person END) AS today_raters,
-              COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                             THEN dr.dish_id END) AS today_dishes,
-              AVG(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                       THEN dr.rating END) AS today_average
-       FROM dish_meal
-       JOIN dish_ratings dr ON dr.dish_id = dish_meal.dish_id
-       GROUP BY 1
-       ORDER BY CASE period WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 ELSE 2 END`
-    )
-    .bind(scope.startMs, scope.endMs)
-    .all<{
-      period: string;
-      ratings: number;
-      raters: number;
-      dishes: number;
-      average: number;
-      today_ratings: number;
-      today_raters: number;
-      today_dishes: number;
-      today_average: number | null;
-    }>();
-
-  const byPeriod = new Map((periodRows.results ?? []).map((r) => [r.period, r]));
-  // Every period is listed even when nothing was rated in it, so the dashboard
-  // shows a stable Breakfast / Lunch / Dinner row set instead of the cards
-  // appearing and disappearing as ratings arrive.
-  const periods = PERIODS.map((name) => {
-    const r = byPeriod.get(name);
-    const ratings = Number(r?.ratings) || 0;
-    const ratersIn = Number(r?.raters) || 0;
-    const todayIn = Number(r?.today_ratings) || 0;
-    const todayRatersIn = Number(r?.today_raters) || 0;
-    return {
-      period: name,
-      ratings,
-      raters: ratersIn,
-      dishes: Number(r?.dishes) || 0,
-      average: round1(r?.average),
-      ratingsPerRater: perRater(ratings, ratersIn),
-      today: {
-        ratings: todayIn,
-        raters: todayRatersIn,
-        dishes: Number(r?.today_dishes) || 0,
-        average: r?.today_average === null || r?.today_average === undefined ? 0 : round1(r.today_average),
-        ratingsPerRater: perRater(todayIn, todayRatersIn)
-      }
-    };
-  });
-
-  return json(
-    {
-      totalRatings,
-      raters,
-      catalogue: Number(row?.catalogue) || 0,
-      ratedDishes: Number(row?.rated_dishes) || 0,
-      // Rounded to one decimal so the dashboard does not show 3.666666.
-      average: round1(row?.average),
-      ratingsPerRater: perRater(totalRatings, raters),
-      date: scope.date,
-      today: {
-        totalRatings: todayRatings,
-        raters: todayRaters,
-        ratedDishes: Number(row?.today_dishes) || 0,
-        average: row?.today_average === null || row?.today_average === undefined
-          ? 0
-          : round1(row.today_average),
-        ratingsPerRater: perRater(todayRatings, todayRaters)
-      },
-      stations,
-      periods,
-      // How far the one person id reaches. Counts only: no id leaves the
-      // server. `unmatched` is the number of rows written before the ids were
-      // joined, so they cannot be linked to the other table — a real figure to
-      // report, not a guessed one.
-      people: await peopleReport(env),
-    },
-    200
-  );
+  const snapshot = await statsSnapshot(env, scope);
+  return cachedJson(snapshot.payload, snapshot.computedAt);
 }
 
 /**
@@ -846,11 +414,12 @@ export async function ratingStats(
  * A point also carries its `day`, so the dashboard can tell a quiet Tuesday from
  * a quiet month: a gap of minutes and a gap of days look the same on a line
  * chart drawn by index.
+ *
+ * One dish is read live: the query is an index lookup on that dish and the
+ * drill-down is where a fresh number matters. A station or a meal spans many
+ * dishes, so its timeline comes from the cache like the other page numbers.
  */
-export async function ratingHistory(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function ratingHistory(request: Request, env: RatingsEnv): Promise<Response> {
   const url = new URL(request.url);
   const scope = resolveScope(request);
   const dishParam = url.searchParams.get('dish');
@@ -861,57 +430,34 @@ export async function ratingHistory(
     return json({ error: 'A dish, station or period is required.' }, 400);
   }
 
-  const offsetMinutes = Math.round((scope.startMs - Date.parse(`${scope.date}T00:00:00Z`)) / 60_000);
-  // SQLite's modifier is the negation of the browser's getTimezoneOffset.
-  const dayModifier = `${-offsetMinutes} minutes`;
-
-  let filter: string;
-  let params: unknown[];
-  let label: string;
-  let station: boolean;
-
-  if (dishParam) {
-    const id = dishId(dishParam);
-    if (!id || id.length > MAX_DISH_ID_LENGTH) {
-      return json({ error: 'A valid dish is required.' }, 400);
+  if (!dishParam) {
+    if (stationParam) {
+      const match = stationMatcher(String(stationParam));
+      if (!match) return json({ error: 'Unknown station.' }, 400);
+      const snapshot = await timelineSnapshot(env, scope, 'station', match);
+      return cachedJson(snapshot.payload, snapshot.computedAt);
     }
-    const named = await env.RATINGS_DB
-      .prepare('SELECT name FROM dishes WHERE id = ?')
-      .bind(id)
-      .first<{ name: string }>();
-    filter = 'dish_id = ?';
-    params = [id];
-    // Fall back to the id so an uncatalogued dish still resolves.
-    label = named?.name ?? id;
-    station = false;
-  } else if (stationParam) {
-    const match = stationMatcher(String(stationParam));
-    if (!match) {
-      return json({ error: 'Unknown station.' }, 400);
-    }
-    await ensureStationsTable(env);
-    filter = `dish_id IN (SELECT DISTINCT dish_id FROM dish_stations WHERE ${STATION_LABEL_SQL} = ?)`;
-    params = [match];
-    label = match;
-    station = true;
-  } else {
     const match = periodMatcher(String(periodParam));
-    if (!match) {
-      return json({ error: 'Unknown period.' }, 400);
-    }
-    await ensurePeriodsTable(env);
-    filter = 'dish_id IN (SELECT DISTINCT dish_id FROM dish_periods WHERE period = ?)';
-    params = [match];
-    label = match;
-    // Treated as a side, not a dish: a meal holds many dishes, so the
-    // individual-rating list would be meaningless and the dashboard only graphs
-    // it.
-    station = true;
+    if (!match) return json({ error: 'Unknown period.' }, 400);
+    const snapshot = await timelineSnapshot(env, scope, 'period', match);
+    return cachedJson(snapshot.payload, snapshot.computedAt);
   }
 
-  // The day modifier is bound first because it sits in the outer SELECT list.
-  // Points are per minute, not per day: `date()`/`strftime()` also need the
-  // modifier so the timestamps they render are the caller's wall clock.
+  const id = dishId(dishParam);
+  if (!id || id.length > MAX_DISH_ID_LENGTH) {
+    return json({ error: 'A valid dish is required.' }, 400);
+  }
+  const named = await env.RATINGS_DB
+    .prepare('SELECT name FROM dishes WHERE id = ?')
+    .bind(id)
+    .first<{ name: string }>();
+  // Fall back to the id so an uncatalogued dish still resolves.
+  const label = named?.name ?? id;
+
+  // SQLite's modifier is the negation of the browser's getTimezoneOffset. It is
+  // bound first because it sits in the outer SELECT list; `date()`/`strftime()`
+  // also need it so the timestamps they render are the caller's wall clock.
+  const dayModifier = `${-scope.offset} minutes`;
   const timelineRows = await env.RATINGS_DB
     .prepare(
       `WITH per_minute AS (
@@ -921,7 +467,7 @@ export async function ratingHistory(
                 AVG(rating) AS average,
                 MAX(updated_at) AS last_at
          FROM dish_ratings
-         WHERE ${filter}
+         WHERE dish_id = ?
          GROUP BY 1
        )
        SELECT minute,
@@ -935,7 +481,7 @@ export async function ratingHistory(
        FROM per_minute
        ORDER BY minute`
     )
-    .bind(dayModifier, dayModifier, ...params)
+    .bind(dayModifier, dayModifier, id)
     .all<{
       minute: string;
       day: string;
@@ -969,25 +515,22 @@ export async function ratingHistory(
 
   // The individual rows are only meaningful for a single dish; a station can
   // hold thousands and the dashboard only graphs those.
-  let ratings: { rater: string; rating: number; updatedAt: number }[] = [];
-  if (!station) {
-    const ratingRows = await env.RATINGS_DB
-      .prepare(
-        `SELECT person, rating, updated_at FROM dish_ratings
-         WHERE ${filter} ORDER BY updated_at DESC LIMIT 500`
-      )
-      .bind(...params)
-      .all<{ person: string; rating: number; updated_at: number }>();
-    ratings = (ratingRows.results ?? []).map((r) => ({
-      rater: shortPerson(r.person),
-      rating: Number(r.rating) || 0,
-      updatedAt: Number(r.updated_at) || 0
-    }));
-  }
+  const ratingRows = await env.RATINGS_DB
+    .prepare(
+      `SELECT person, rating, updated_at FROM dish_ratings
+       WHERE dish_id = ? ORDER BY updated_at DESC LIMIT 500`
+    )
+    .bind(id)
+    .all<{ person: string; rating: number; updated_at: number }>();
+  const ratings = (ratingRows.results ?? []).map((r) => ({
+    rater: shortPerson(r.person),
+    rating: Number(r.rating) || 0,
+    updatedAt: Number(r.updated_at) || 0
+  }));
 
   return json(
     {
-      scope: dishParam ? 'dish' : periodParam ? 'period' : 'station',
+      scope: 'dish',
       label,
       date: scope.date,
       count: summary.count,
@@ -1008,96 +551,30 @@ export async function ratingHistory(
  * filters: the dish list comes from `dish_days` (what the menu served) while the
  * ratings come from the `updated_at` window (what people rated), so a dish that
  * is on today's menu but has not been rated today reports zero rather than
- * disappearing.
+ * disappearing. Nothing here is aggregated on the request: the cron builds both
+ * lists.
  */
-export async function listDishes(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function listDishes(request: Request, env: RatingsEnv): Promise<Response> {
   const url = new URL(request.url);
   const scope = resolveScope(request);
   const todayOnly = url.searchParams.get('scope') === 'today';
-  if (todayOnly) await ensureStationsTable(env);
 
   // `period=breakfast|lunch|dinner` narrows to the dishes the widget listed
   // under that meal. An unknown period is rejected rather than ignored, so a
   // typo shows up as an error instead of quietly returning everything.
   const periodRaw = url.searchParams.get('period');
-  const period = periodRaw ? periodMatcher(periodRaw) : null;
+  const period: Period | null = periodRaw ? periodMatcher(periodRaw) : null;
   if (periodRaw && !period) {
     return json({ error: 'Unknown period.' }, 400);
   }
-  if (period) await ensurePeriodsTable(env);
 
-  const scopeParams = todayOnly ? [scope.startMs, scope.endMs] : [];
-
-  // The period filter is two different questions depending on scope: with
-  // `scope=today` it means "on that meal today", matching the day-scoped dish
-  // list; on its own it means "ever listed under that meal". The second is the
-  // one the all-time dashboard uses, so a breakfast dish rated weeks ago still
-  // shows under Breakfast.
-  const clauses: string[] = [];
-  const servedParams: unknown[] = [];
-  if (todayOnly) {
-    clauses.push('d.id IN (SELECT dish_id FROM dish_days WHERE day = ?)');
-    clauses.push('d.id IN (SELECT dish_id FROM dish_stations WHERE day = ?)');
-    servedParams.push(scope.date, scope.date);
-  }
-  if (period) {
-    if (todayOnly) {
-      clauses.push('d.id IN (SELECT dish_id FROM dish_periods WHERE period = ? AND day = ?)');
-      servedParams.push(period, scope.date);
-    } else {
-      clauses.push('d.id IN (SELECT dish_id FROM dish_periods WHERE period = ?)');
-      servedParams.push(period);
-    }
-  }
-  const servedClause = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-
-  // MAX_CATALOG_DISHES mirrors how many dishes one catalogue call can add, so a
-  // day's browse covers the whole catalogue rather than an arbitrary prefix.
-  const rows = await env.RATINGS_DB
-    .prepare(
-      `SELECT d.id, d.name, d.first_seen, d.last_seen,
-              COUNT(r.person) AS count, AVG(r.rating) AS average
-       FROM dishes d
-       LEFT JOIN dish_ratings r
-         ON r.dish_id = d.id${todayOnly ? ' AND r.updated_at >= ? AND r.updated_at < ?' : ''}
-       ${servedClause}
-       GROUP BY d.id
-       ORDER BY d.last_seen DESC, d.name ASC
-       LIMIT ${MAX_CATALOG_DISHES}`
-    )
-    .bind(...scopeParams, ...servedParams)
-    .all<{
-      id: string;
-      name: string;
-      first_seen: string;
-      last_seen: string;
-      count: number;
-      average: number | null;
-    }>();
-
-  return json(
-    {
-      scope: todayOnly ? 'today' : 'all',
-      period,
-      date: scope.date,
-      dishes: (rows.results ?? []).map((row) => ({
-        id: row.id,
-        name: row.name,
-        firstSeen: row.first_seen,
-        lastSeen: row.last_seen,
-        count: Number(row.count) || 0,
-        average: row.average === null ? null : Math.round(Number(row.average) * 10) / 10
-      }))
-    },
-    200
-  );
+  const snapshot = await dishListSnapshot(env, todayOnly ? scope : null, period);
+  return cachedJson(snapshot.payload, snapshot.computedAt);
 }
 
 /**
- * How many ratings were cast on each day, for the dashboard's volume graph.
+ * How many ratings were cast on each day, for the dashboard's volume graph,
+ * served from the cached histogram.
  *
  * One rating is one count, so unlike the average-over-time line this is a
  * simple histogram. Days run in the caller's timezone (same reason as
@@ -1108,18 +585,10 @@ export async function listDishes(
  * Optionally narrowed to one meal (`period=`) or one category (`category=`,
  * either a station like "Global Fare" or a static section like "Greens").
  */
-export async function dailyCounts(
-  request: Request,
-  env: RatingsEnv
-): Promise<Response> {
+export async function dailyCounts(request: Request, env: RatingsEnv): Promise<Response> {
   const url = new URL(request.url);
   const scope = resolveScope(request);
 
-  const offsetMinutes = Math.round((scope.startMs - Date.parse(`${scope.date}T00:00:00Z`)) / 60_000);
-  const dayModifier = `${-offsetMinutes} minutes`;
-
-  // The same meal / category filter the other endpoints take, so the volume
-  // graph can answer "ratings per day at dinner" as well as overall.
   const periodRaw = url.searchParams.get('period');
   const period = periodRaw ? periodMatcher(periodRaw) : null;
   if (periodRaw && !period) {
@@ -1127,61 +596,19 @@ export async function dailyCounts(
   }
 
   const categoryRaw = url.searchParams.get('category');
-  let filter = '';
-  const params: unknown[] = [];
+  let filter: DailyFilter = { kind: 'all' };
   if (period) {
-    await ensurePeriodsTable(env);
-    filter = 'WHERE dish_id IN (SELECT DISTINCT dish_id FROM dish_periods WHERE period = ?)';
-    params.push(period);
+    filter = { kind: 'period', value: period };
   } else if (categoryRaw) {
     const match = stationMatcher(categoryRaw);
     if (!match) {
       return json({ error: 'Unknown category.' }, 400);
     }
-    await ensureStationsTable(env);
-    filter = `WHERE dish_id IN (SELECT DISTINCT dish_id FROM dish_stations WHERE ${STATION_LABEL_SQL} = ?)`;
-    params.push(match);
+    filter = { kind: 'station', value: match };
   }
 
-  const rows = await env.RATINGS_DB
-    .prepare(
-      `SELECT date(updated_at / 1000, 'unixepoch', ?) AS day, COUNT(*) AS count
-       FROM dish_ratings
-       ${filter}
-       GROUP BY 1
-       ORDER BY 1`
-    )
-    .bind(dayModifier, ...params)
-    .all<{ day: string; count: number }>();
-
-  const byDay = new Map((rows.results ?? []).map((r) => [r.day, Number(r.count) || 0]));
-  const days: { day: string; count: number }[] = [];
-  if (byDay.size) {
-    // Walk the calendar from the first rated day to the last, filling the quiet
-    // days with zero so the histogram has an even time axis. Capped so a
-    // database left running for years cannot emit an unbounded payload.
-    const keys = [...byDay.keys()].sort();
-    const start = Date.parse(`${keys[0]}T00:00:00Z`);
-    const end = Date.parse(`${keys[keys.length - 1]}T00:00:00Z`);
-    const MAX_DAYS = 366;
-    let at = start;
-    for (let n = 0; n < MAX_DAYS && at <= end; n++) {
-      const day = new Date(at).toISOString().slice(0, 10);
-      days.push({ day, count: byDay.get(day) ?? 0 });
-      at += 86_400_000;
-    }
-  }
-
-  return json(
-    {
-      date: scope.date,
-      period,
-      category: categoryRaw ? stationMatcher(categoryRaw) : null,
-      total: days.reduce((sum, d) => sum + d.count, 0),
-      days
-    },
-    200
-  );
+  const snapshot = await dailySnapshot(env, scope, filter);
+  return cachedJson(snapshot.payload, snapshot.computedAt);
 }
 
 export async function handleRatings(
@@ -1195,7 +622,8 @@ export async function handleRatings(
   if (method === 'OPTIONS') return preflight();
 
   // A first-ever request has no tables yet. Make them before any query, so an
-  // empty database answers an empty result instead of a 503.
+  // empty database answers an empty result instead of a 503. Both calls are
+  // remembered per isolate, so a warm isolate pays nothing for them.
   await ensureRatingsSchema(env);
   // Every ratings route reads or writes `person`, so the one rename that makes
   // the vote, the side score and the dish rating share an id runs next here.

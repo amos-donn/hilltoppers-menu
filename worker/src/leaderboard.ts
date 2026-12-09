@@ -29,7 +29,9 @@
 import { json } from './http';
 import { fitBradleyTerry, type BtPair } from './bt';
 import { LOG_CAP } from './bt';
-import { ensureRatingsSchema } from './ratings';
+import { ensureRatingsSchema } from './shared';
+import { freshness, pageCacheHeaders, type CacheEnv } from './cache';
+import { DEFAULT_OFFSETS } from './snapshots';
 
 export interface LeaderboardEnv {
   RATINGS_DB: D1Database;
@@ -55,8 +57,6 @@ export const MIN_RATERS = 3;
  * carrying a dish. `/api/leaderboard?k=` recomputes with another value.
  */
 export const PRIOR_K = 3;
-/** How long a cached fit is served before it is rebuilt. */
-const CACHE_MS = 10 * 60 * 1000;
 /** Ratings this recent are counted fully; older ones fade. */
 const HALF_LIFE_DAYS = 90;
 /** A rater with many ratings would make pairs by the thousand. */
@@ -379,8 +379,8 @@ export async function buildLeaderboard(
 }
 
 /**
- * The cached fit, rebuilt at most once per ten minutes (or at once when the
- * ratings count changed, so a new batch of ratings shows up on the next view).
+ * The cached fit. A view reads one row; the cron rebuilds it at the fixed
+ * times, so a page view never pays for the fit or for a ratings count.
  */
 export async function getLeaderboard(request: Request, env: LeaderboardEnv): Promise<Response> {
   const url = new URL(request.url);
@@ -397,43 +397,87 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   // an empty database gives an empty board instead of a 503.
   await ensureRatingsSchema(env);
 
-  const counter = await env.RATINGS_DB.prepare(
-    'SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS latest FROM dish_ratings'
-  ).first<{ n: number; latest: number }>();
-  const ratings = Number(counter?.n) || 0;
-  const latest = Number(counter?.latest) || 0;
-
   // The day and offset are part of the key: the meal line is about that day.
   // Bump the version when the model changes, so a cached fit from the old
   // rules is never served under the new ones.
-  const key = `v7:${prior}:${day}:${offset}`;
+  const key = boardKey(prior, day, offset);
+  // One row, whatever the number of ratings. The fit used to be rebuilt on a
+  // view whenever a rating had landed, which meant a page load could pay for a
+  // full read; now the cron owns that and the reply says how old it is.
   const cached = await env.RATINGS_DB.prepare(
-    'SELECT payload, computed_at, ratings FROM leaderboard_cache WHERE key = ?'
+    'SELECT payload, computed_at FROM leaderboard_cache WHERE key = ?'
   )
     .bind(key)
-    .first<{ payload: string; computed_at: number; ratings: number }>();
+    .first<{ payload: string; computed_at: number }>();
 
-  const age = cached ? Date.now() - Number(cached.computed_at) : Number.POSITIVE_INFINITY;
-  if (cached && Number(cached.ratings) === ratings && age < CACHE_MS) {
-    return json({ ...(JSON.parse(cached.payload) as object), cached: true, computedAt: new Date(Number(cached.computed_at)).toISOString() }, 200);
+  if (cached) {
+    const computedAt = Number(cached.computed_at) || 0;
+    return json(
+      {
+        ...(JSON.parse(cached.payload) as object),
+        cached: true,
+        computedAt: new Date(computedAt).toISOString(),
+        ...freshness(computedAt)
+      },
+      200,
+      pageCacheHeaders()
+    );
   }
 
+  // A key the cron has not built yet: the first view of a day, or a check with
+  // another prior. Built once here, then read like any other row.
+  const built = await rebuildLeaderboard(env, { date: day, offset, prior });
+  return json(
+    {
+      ...built.payload,
+      cached: false,
+      computedAt: new Date(built.computedAt).toISOString(),
+      ...freshness(built.computedAt)
+    },
+    200,
+    pageCacheHeaders()
+  );
+}
+
+function boardKey(prior: number, day: string, offset: number): string {
+  return `v8:${prior}:${day}:${offset}`;
+}
+
+/** Builds one fit and stores it. Exported for the tests and the cron. */
+export async function rebuildLeaderboard(
+  env: LeaderboardEnv,
+  { date, offset, prior = PRIOR_K }: { date: string; offset: number; prior?: number }
+): Promise<{ payload: Record<string, unknown>; computedAt: number }> {
   // One timestamp for the row and the reply, so a later cached read reports the
   // same moment this fit was made.
   const computedAt = Date.now();
-  const payload = await buildLeaderboard(env, { date: day, offset, prior });
+  const payload = await buildLeaderboard(env, { date, offset, prior });
   await env.RATINGS_DB.prepare(
     `INSERT INTO leaderboard_cache (key, payload, computed_at, ratings) VALUES (?, ?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET
        payload = excluded.payload,
-       computed_at = excluded.computed_at,
-       ratings = excluded.ratings`
+       computed_at = excluded.computed_at`
   )
-    .bind(key, JSON.stringify(payload), computedAt, ratings)
+    .bind(boardKey(prior, date, offset), JSON.stringify(payload), computedAt, 0)
     .run();
+  return { payload, computedAt };
+}
 
-  return json(
-    { ...payload, cached: false, computedAt: new Date(computedAt).toISOString(), ratingsLatest: latest },
-    200
-  );
+/**
+ * Rebuilds the fit for the days the dashboard is looking at: the school day at
+ * the two offsets Vermont uses. Called by the cron at the fixed times, not by a
+ * request, so a page view costs one row.
+ */
+export async function refreshLeaderboards(env: CacheEnv, now: number = Date.now()): Promise<number> {
+  await ensureRatingsSchema(env);
+  const today = new Date(now).toISOString().slice(0, 10);
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  let built = 0;
+  for (const date of [today, yesterday]) {
+    for (const offset of DEFAULT_OFFSETS) {
+      await rebuildLeaderboard(env, { date, offset });
+      built += 1;
+    }
+  }
+  return built;
 }
