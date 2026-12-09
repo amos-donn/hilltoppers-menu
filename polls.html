@@ -163,6 +163,8 @@
       /* The explainer. Hairline and type only, like the rest of the page. */
       .sheet {
         width: min(520px, calc(100vw - 32px));
+        max-height: calc(100vh - 40px);
+        overflow: auto;
         border: 1px solid var(--line);
         border-radius: 12px;
         padding: 22px 22px 18px;
