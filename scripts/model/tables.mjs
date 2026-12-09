@@ -13,6 +13,12 @@ export const SIDES = ['classicKitchen', 'globalFare'];
 
 export const normName = (name) => String(name).trim().toLowerCase().replace(/\s+/g, ' ');
 
+/**
+ * Did this person eat this side on this day? A side score for the side, or a
+ * vote for it, says so. Anything else is a guess, and a guess may not count.
+ */
+export const ateSide = (eaters, person, side) => eaters.get(String(person))?.has(side) ?? false;
+
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 export function assertBefore(rows, bound, table) {
@@ -130,7 +136,25 @@ export function tables({ menu, dishRatings = [], sideScores = [], votes = [], di
     },
     votesOn(day) {
       return ballots.filter((r) => r.day === day);
-        },
+    },
+
+    /**
+     * Who is known to have eaten each side on this day: person -> Set of sides.
+     * A side score for a side or a vote for it, from the same person on the same
+     * day. This is what lets a dish mark count toward a line score; without it,
+     * the mark is about the dish only.
+     */
+    eatersOn(day) {
+      const out = new Map();
+      const add = (person, side) => {
+        const set = out.get(person) ?? new Set();
+        set.add(side);
+        out.set(person, set);
+      };
+      for (const row of scores) if (row.day === day) add(row.person, row.side);
+      for (const row of ballots) if (row.day === day) add(row.person, row.side);
+      return out;
+    },
 
     counts() {
       return {

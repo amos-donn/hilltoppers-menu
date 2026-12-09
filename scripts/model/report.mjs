@@ -5,7 +5,7 @@
 //
 // Nothing here is served. It is a script, not an endpoint.
 
-import { tables, normName } from './tables.mjs';
+import { tables, normName, ateSide } from './tables.mjs';
 import { readMenu, readSnapshot } from './data.mjs';
 import { LINE_SCORE_WEIGHTS, MIN_SIDE_SCORES, runAll } from './part-a.mjs';
 import { predictDay } from './part-b.mjs';
@@ -51,10 +51,21 @@ function main() {
     (t.dishSides(r.day, 'lunch').get(normName(r.dish)) ?? []).length
   ).length;
 
+  // A mark may enter a line score only when the same person, that day, gave a
+  // side score or a vote for the side the dish was on.
+  const eatersByDay = new Map();
+  const knownEater = snapshot.dishRatings.filter((r) => {
+    const sides = t.dishSides(r.day, 'lunch').get(normName(r.dish)) ?? [];
+    if (!eatersByDay.has(r.day)) eatersByDay.set(r.day, t.eatersOn(r.day));
+    const eaters = eatersByDay.get(r.day);
+    return sides.some((side) => ateSide(eaters, r.person, side));
+  }).length;
+
   console.log(`snapshot captured ${snapshot.captured}`);
   console.log(
     `menu days ${counts.menuDays}   dish marks ${counts.dishRatings} on ${counts.ratedDays} days ` +
-      `(${onLunchLine} on a lunch line)   side scores ${counts.sideScores}   votes ${counts.votes}`
+      `(${onLunchLine} on a lunch line, ${knownEater} from a known eater)   ` +
+      `side scores ${counts.sideScores}   votes ${counts.votes}`
   );
   console.log('');
 
@@ -161,7 +172,15 @@ function main() {
         ['term', 'raw', '0..1', 'n', 'shrunk', 'weight', 'share'],
         [
           ['side score', num(sideScore.raw), num(sideScore.value01), sideScore.n, num(sideScore.weight), '0.58', num(sideScore.contribution)],
-          ['dish rating', num(dishRating.raw), num(dishRating.value01), dishRating.n, num(dishRating.weight), '0.30', num(dishRating.contribution)],
+          [
+            'dish rating',
+            num(dishRating.raw),
+            num(dishRating.value01),
+            `${dishRating.n} (${dishRating.unattributed} no side)`,
+            num(dishRating.weight),
+            '0.30',
+            num(dishRating.contribution)
+          ],
           ['vote share', num(voteShare.share), num(voteShare.value01), voteShare.n, num(voteShare.weight), '0.04', num(voteShare.contribution)],
           ['agreement (penalty)', num(agreement.raw), num(agreement.value01), agreement.n, num(agreement.weight), '0.08', `-${num(agreement.penalty)}`]
         ]

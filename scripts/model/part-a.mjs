@@ -6,6 +6,7 @@
 // information boundary. See `fitLevels` in centring.mjs.
 
 import { fitLevels, CENTRING_K } from './centring.mjs';
+import { ateSide } from './tables.mjs';
 
 /** The weights, in one constant. They sum to 1.00. */
 export const LINE_SCORE_WEIGHTS = Object.freeze({
@@ -59,6 +60,24 @@ export function band(n) {
 export const shrink = (n, k) => (n > 0 ? n / (n + k) : 0);
 
 /**
+ * The dish marks that may count toward a side's line score.
+ *
+ * A dish on a line is open to anyone who taps it, so a mark on it says how the
+ * dish looks, not which line ate better. A mark counts here only when the same
+ * person, on the same day, is known to have eaten this side: they gave a side
+ * score for it, or their vote was for it. Every other mark is dropped from the
+ * side term and still reaches the dish's own belief and Part B.
+ *
+ * One side's term is built from this function's output and nothing else, so a
+ * mark with no known side cannot reach it.
+ */
+export function dishMarksForSide(marks, eaters, side) {
+  return marks.filter(
+    (m) => m.separates && m.sides.includes(side) && ateSide(eaters, m.person, side)
+  );
+}
+
+/**
  * Weigh one day without mapping it to Elo. The value is on the 0..1 scale.
  *
  * The shrink is applied to a signal's distance from the day's centre: a signal
@@ -96,6 +115,8 @@ export function weighDay(tables, day, { meal = 'lunch', weights = LINE_SCORE_WEI
       ...dishLevels.adjust({ person: m.person, value: m.value, sides: m.sides })
     }));
   const ballot = tables.votesOn(day);
+  // Who is known to have eaten which side today. The dish term needs this.
+  const eaters = tables.eatersOn(day);
 
   const sides = {};
   for (const side of Object.keys(line)) {
@@ -110,11 +131,15 @@ export function weighDay(tables, day, { meal = 'lunch', weights = LINE_SCORE_WEI
     sideScore.weight = shrink(sideScore.n, SIGNAL_K.sideScore);
 
     // -------------------------------------------------- mean adjusted dish mark
-    const dishRows = dishMarks.filter((m) => m.sides.includes(side) && m.separates);
+    // Known eaters only: a mark from someone whose side we do not know says
+    // what the dish looks like, not how the meal went. See `dishMarksForSide`.
+    const onSide = dishMarks.filter((m) => m.sides.includes(side) && m.separates);
+    const dishRows = dishMarksForSide(dishMarks, eaters, side);
     const dishRating = {
       raw: dishRows.length ? mean(dishRows.map((m) => m.adjusted)) : null,
       n: dishRows.length,
-      from: dishMarks.filter((m) => m.sides.includes(side)).length
+      from: onSide.length,
+      unattributed: onSide.length - dishRows.length
     };
     dishRating.value01 = dishRating.raw === null ? null : unit(dishRating.raw);
     dishRating.weight = shrink(dishRating.n, SIGNAL_K.dishRating);

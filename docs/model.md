@@ -79,9 +79,45 @@ it.** Before any mark is used, it is centred on the person who gave it:
 Both numeric terms then use adjusted marks, and nothing else about them changes:
 
 - **mean side score (0.58)** is the mean of adjusted side scores, for that side
-  on that day,
+  on that day, from people who scored that side,
 - **mean dish rating (0.30)** is the mean of adjusted dish marks on that line,
-  for that side on that day.
+  from people who are known to have eaten that side that day. See the next
+  section.
+
+## A dish mark counts only when we know who ate the side
+
+A dish on a line can be rated by anyone who taps it. On a busy day that is
+hundreds of people, and many of them ate the other line. A mark like that says
+what the dish looks like. It does not say how the meal went for the person who
+ate it. If it counted, the 0.30 would measure how appealing a line's dishes
+look, not how good the meal was: the tenders draw taps from people who ate
+curry, and Classic gains on a signal that is meant to come from people who ate
+Classic. That is popularity inside quality, under another name. The side score
+at 0.58 is already defined as the people who ate the side, so the two terms
+would disagree about who counts. A reader would get the wrong lunch from it.
+
+So one rule holds the dish term:
+
+- **A dish mark counts toward a side's dish term only when the same person, on
+  the same day, is known to have eaten that side**: they gave a side score for
+  that side, or their vote was for that side (`side_scores`, `votes`).
+- **Every other mark still counts toward the dish's own belief, and Part B reads
+  it there.** A mark with no known side is evidence about the dish. It is not
+  evidence about which line ate better, because we do not know which line that
+  person ate. So it never enters a side's line score.
+- **`dishRating.n` is the count of marks from known eaters.** It is the `n` that
+  the shrink `n / (n + k)` uses. The marks on the line that were dropped are
+  reported beside it as `unattributed`, and they never enter the side's mean.
+
+Nothing else about the term changes: the same weight of 0.30, the same shrink,
+and the same centring rule on adjusted marks. A dish on both lines can still
+count for both sides, but only from people who ate each side.
+
+This is also why side scores and votes must exist before the dish term can say
+anything: on a day with neither, no mark has a known side, so every line's dish
+term is empty. That is correct, and the report prints it that way.
+
+
 
 This is the same person effect Part B removes, applied at the target as well.
 Part A and Part B now define a mark the same way.
@@ -99,7 +135,7 @@ table below is that constant.
 | signal | weight | why this weight |
 | --- | --- | --- |
 | mean **adjusted** side score, 1 to 5 | **0.58** | The only signal that answers the question directly, from people who ate the side. It is one response per person per day, so there are few of them, but each one is about the meal as a whole. It carries the most weight because it is the closest thing to the truth we have. |
-| mean **adjusted** dish rating on that side | **0.30** | Many more rows than side scores: every dish can be rated by anyone. It sees individual dishes, which the side score cannot. It is still below the side score because a dish rating is about one plate, not the meal, and a person may rate a dish they did not eat as their own meal. It rises from 0.24 to 0.30 because it now shares the score with only one measure of the meal and one measure of how secure that measure is, and because it is the many-rows signal that sees individual plates. |
+| mean **adjusted** dish rating on that side, from known eaters | **0.30** | Many more rows than side scores: every dish on the line can be rated. It sees individual dishes, which the side score cannot. It is still below the side score because a dish rating is about one plate, not the meal, and even from a known eater it is one dish out of the line. It counts a mark only from a person who is known to have eaten that side that day, so it cannot measure how appealing a line's dishes look to people who ate the other line. It rises from 0.24 to 0.30 because it now shares the score with only one measure of the meal and one measure of how secure that measure is, and because it is the many-rows signal that sees individual plates. |
 | agreement (spread of the scores) | **0.08** | A **penalty**, not a signal. A line everyone splits on is not a secure 4. Wide disagreement pulls the line score toward the middle, where we are sure of less. It may only ever move a line score **down**: it never pushes a line up, and a line that is not split is not moved by it at all. |
 | **vote share** | **0.04** | The smallest weight of all, on purpose, and the **only count-based term left in the score**. It says who came, not how good the food was. Its only job is to record that one line drew the crowd, which is a real thing about the day but a poor thing to call quality. |
 |  | **1.00** | |
@@ -135,7 +171,7 @@ These were left open above. The code sets them, and this table is the code.
 | --- | --- | --- |
 | `CENTRING_K` | **8** | The marks show a median of 3 marks per person and 5.25 on average, so at 8 a typical person's own level counts about a third of the way and a regular with 20 marks counts most of the way. |
 | `SIGNAL_K.sideScore` | **5** | One side score per person per day and few of them. At 5, three scores keep a little over a third of their distance from the rest. |
-| `SIGNAL_K.dishRating` | **10** | Many more rows, so a line's dish mean needs more evidence before it is treated as its own level. |
+| `SIGNAL_K.dishRating` | **10** | Many more rows than side scores, so a line's dish mean needs more evidence before it is treated as its own level. It counts known eaters only, so it shrinks slower than the side score's 5 on a day when every mark has a known side. |
 | `SIGNAL_K.voteShare` | **8** | Votes are the most numerous signal and the smallest weight. The shrink only keeps them from being loud on a thin day. |
 | `SIGNAL_K.agreement` | **5** | Shares the side scores' `n`, with its own `k`. A split line needs more than one score to register as split. |
 | `AGREEMENT_SCALE` | **2** | The widest spread a 1..5 mark can have is 2, so `sd / 2` lands the agreement term in 0..1. |
@@ -197,6 +233,16 @@ Coverage is now two things, and neither is the score:
   score must not fall. Only their presence at the population level may count.
 - **A one-side rater cannot shift that side.** The same case, held exactly: add
   that person and neither side's number moves at all.
+- **A dish mark from someone who did not eat that side must not move that side's
+  line score.** Take a day where one person rates the dishes on the other line,
+  with no side score and no vote. Neither line score moves at all. The mark still
+  moves the dish's own belief for later days, and that is asserted too.
+- **A dish mark from a known eater does count.** The same day, with that person's
+  side score or vote for the side: the line score moves, and the dish term's `n`
+  grows by their marks.
+- **No dish mark reaches a side term** without a matching side score or vote row
+  for that person and day. The test recounts the term's `n` from the input and
+  asserts that counted plus `unattributed` is every mark on the line.
 
 The code also holds these, because they are the same rules seen from another
 side: the band is `n` and more evidence is never wider; side scores are centred
@@ -479,7 +525,9 @@ count, as it does today for votes.
 
 So Part A cannot be published yet, and Part B has nothing to match. The dish
 ratings alone are enough to rank dishes, not to fit jobs, pairs or person
-effects.
+effects. They also cannot feed the 0.30 dish term, because with no side score and
+no vote no mark has a known side: the term is empty on every line, as the rule
+above requires.
 
 ## Where the code is
 
