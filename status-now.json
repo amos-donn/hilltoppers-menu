@@ -1,10 +1,10 @@
 {
-  "lastCheckAt": "2026-12-09T13:49Z",
+  "lastCheckAt": "2026-12-09T13:59Z",
   "open": {
     "id": "2026-12-09T07:05Z-database",
     "title": "Ratings database refused reads — Cloudflare's free daily read limit was reached",
     "short": "Ratings database refused reads",
-    "part": "database",
+    "part": "Account",
     "start": "2026-12-09T07:05Z"
   }
 }
