@@ -3,7 +3,8 @@
 // silent, so a missing or broken file leaves the page exactly as it was.
 (function () {
   var STYLE_ID = 'incident-banner-style';
-  var LIB = './scripts/status-lib.js';
+  // Versioned so a cached script never pairs with a newer banner loader.
+  var LIB = './scripts/status-lib.js?v=4';
 
   function paint(lib, data) {
     var html = lib.bannerHtml(data, new Date());

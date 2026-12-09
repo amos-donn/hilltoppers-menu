@@ -8,14 +8,20 @@
     <link rel="apple-touch-icon" href="./logo.png" />
     <style>
       :root {
-        --bg: #ffffff;
+        --page: #ffffff;
+        --panel: #ffffff;
         --text: #161b22;
         --muted: #7d8591;
-        --line: rgba(17, 17, 17, 0.12);
+        --line: rgba(17, 17, 17, 0.1);
+        --track: #e8eaee;
         --green: #1a7f37;
+        --green-soft: #eaf4ed;
+        --green-line: #cbe3d3;
         --amber: #b26a00;
+        --amber-soft: #fbf3e6;
         --red: #b42318;
-        --none: #e6e8ec;
+        --red-soft: #fbeceb;
+        --red-line: #f2d2cf;
       }
 
       * {
@@ -26,7 +32,7 @@
       body {
         margin: 0;
         padding: 0;
-        background: var(--bg);
+        background: var(--page);
         color: var(--text);
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         font-size: 14px;
@@ -45,54 +51,127 @@
       .page {
         max-width: 860px;
         margin: 0 auto;
-        padding: 22px 16px 56px;
+        padding: 26px 20px 64px;
       }
 
       .back {
         display: inline-block;
         font-size: 11.5px;
         color: var(--muted);
-        margin-bottom: 14px;
+        margin-bottom: 16px;
       }
 
       h1 {
-        margin: 0 0 6px;
-        font-size: 22px;
+        margin: 0 0 4px;
+        font-size: 24px;
         font-weight: 600;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.015em;
       }
 
       .lede {
-        margin: 0 0 20px;
+        margin: 0 0 4px;
         color: var(--muted);
         font-size: 12.5px;
-        max-width: 56ch;
+        max-width: 60ch;
       }
 
       .loading,
       .failed {
         color: var(--muted);
         font-size: 13px;
-        margin: 0;
+        margin: 16px 0;
       }
 
-      /* Three plain numbers, separated by hairlines. */
+      .updated {
+        margin: 14px 0 0;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      /* The wide state card: one shape, two colours. */
+      .banner {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin: 10px 0 0;
+        padding: 16px 18px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+      }
+
+      .banner--ok {
+        background: var(--green-soft);
+        border-color: var(--green-line);
+      }
+
+      .banner--bad {
+        background: var(--red-soft);
+        border-color: var(--red-line);
+      }
+
+      .banner-icon {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #ffffff;
+      }
+
+      .banner--ok .banner-icon {
+        color: var(--green);
+        border: 1px solid var(--green-line);
+      }
+
+      .banner--bad .banner-icon {
+        color: var(--red);
+        border: 1px solid var(--red-line);
+      }
+
+      .banner-text {
+        min-width: 0;
+      }
+
+      .banner-title {
+        margin: 2px 0 0;
+        font-size: 14.5px;
+        font-weight: 600;
+      }
+
+      .banner-sub {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .honesty {
+        margin: 8px 0 0;
+        font-size: 11.5px;
+        color: var(--muted);
+        max-width: 70ch;
+      }
+
+      /* Three plain numbers, hairline dividers, no cards inside cards. */
       .figures {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-        border-top: 1px solid var(--line);
-        border-bottom: 1px solid var(--line);
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        margin: 18px 0 0;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+        overflow: hidden;
       }
 
       .figure {
-        padding: 12px 10px 12px 0;
+        padding: 12px 14px;
         border-left: 1px solid var(--line);
-        padding-left: 10px;
       }
 
       .figure:first-child {
         border-left: none;
-        padding-left: 0;
       }
 
       .figure-label {
@@ -100,132 +179,190 @@
         font-size: 11px;
         font-weight: 500;
         color: var(--muted);
-        letter-spacing: 0.01em;
       }
 
       .figure-value {
-        margin: 2px 0 1px;
-        font-size: 22px;
+        margin: 2px 0 0;
+        font-size: 19px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
         letter-spacing: -0.01em;
       }
 
       .figure-value.is-none {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 500;
         color: var(--muted);
-        padding: 5px 0;
+        padding: 4px 0;
       }
 
       .figure-note {
-        margin: 0;
+        margin: 1px 0 0;
         font-size: 11px;
         color: var(--muted);
+      }
+
+      /* The history card: one row per day, 24 thin bars per row. */
+      .history {
+        margin: 20px 0 0;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+        overflow: hidden;
+      }
+
+      .history-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 14px 16px 10px;
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .history-days {
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .row {
+        padding: 9px 16px 11px;
+        border-top: 1px solid var(--line);
+      }
+
+      .row-head {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 7px;
+      }
+
+      .row-icon {
+        display: inline-flex;
+        width: 16px;
+        height: 16px;
+      }
+
+      .row-icon--ok {
+        color: var(--green);
+      }
+
+      .row-icon--bad {
+        color: var(--red);
+      }
+
+      .row-icon--amber {
+        color: var(--amber);
+      }
+
+      .row-day {
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .row-uptime {
+        margin-left: auto;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .row-bars {
+        display: flex;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 2px;
+        height: 32px;
+      }
+
+      .bar {
+        flex: 1 1 0;
+        max-width: 14px;
+        min-width: 2px;
+        border-radius: 2px;
+        background: var(--track);
+      }
+
+      .bar--green {
+        background: var(--green);
+      }
+
+      .bar--amber {
+        background: var(--amber);
+      }
+
+      .bar--red {
+        background: var(--red);
+      }
+
+      .bar--later {
+        background: var(--track);
       }
 
       .legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px 16px;
-        padding: 12px 0;
-        font-size: 11.5px;
+        gap: 4px 14px;
+        margin: 0;
+        padding: 10px 16px 14px;
+        border-top: 1px solid var(--line);
+        font-size: 11px;
         color: var(--muted);
       }
 
       .legend-item {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
       }
 
-      .legend .cell {
+      .legend-key {
         display: inline-block;
-        width: 14px;
-        height: 10px;
-      }
-
-      .cell {
-        display: block;
+        width: 4px;
         height: 12px;
         border-radius: 2px;
-        background: var(--none);
+        background: var(--track);
       }
 
-      .cell--green {
+      .legend-key--green {
         background: var(--green);
       }
 
-      .cell--amber {
+      .legend-key--amber {
         background: var(--amber);
       }
 
-      .cell--red {
+      .legend-key--red {
         background: var(--red);
       }
 
-      .cell--none {
-        background: var(--none);
+      .legend-key--later {
+        background: var(--track);
       }
 
-      .sr {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-      }
-
-      .grid-wrap {
-        padding: 4px 0 8px;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .grid {
-        width: 100%;
-        table-layout: fixed;
-        border-collapse: separate;
-        border-spacing: 2px 2px;
+      .history-note {
         margin: 0;
-        font-size: 9px;
-        color: var(--muted);
-      }
-
-      .grid-day {
-        width: 50px;
-        text-align: left;
-        font-weight: 500;
-        font-size: 10px;
-        color: var(--muted);
-        white-space: nowrap;
-      }
-
-      .grid-hour {
-        font-size: 8px;
-        font-weight: 400;
-        padding: 0;
-        text-align: center;
-      }
-
-      .grid-cell {
-        padding: 0;
-      }
-
-      .grid-note {
-        margin: 6px 0 0;
+        padding: 0 16px 14px;
         font-size: 11px;
         color: var(--muted);
       }
 
       .incidents {
-        padding-top: 20px;
+        margin-top: 26px;
       }
 
-      .section-title {
-        margin: 0 0 4px;
-        font-size: 13px;
-        font-weight: 600;
+      .incidents .section-title {
+        margin-bottom: 4px;
       }
 
       .empty {
@@ -238,11 +375,12 @@
         list-style: none;
         margin: 0;
         padding: 0;
+        border-top: 1px solid var(--line);
       }
 
       .incident {
         padding: 12px 0;
-        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
       }
 
       .incident-title {
@@ -260,7 +398,7 @@
       .incident-meaning {
         margin: 0;
         font-size: 13px;
-        max-width: 68ch;
+        max-width: 72ch;
       }
 
       .incident-evidence {
@@ -272,26 +410,64 @@
       }
 
       .foot {
-        margin-top: 28px;
+        margin-top: 30px;
         padding-top: 12px;
         border-top: 1px solid var(--line);
         font-size: 11.5px;
         color: var(--muted);
-        max-width: 70ch;
+        max-width: 74ch;
       }
 
       .foot p {
         margin: 0 0 4px;
       }
 
-      @media (max-width: 420px) {
-        .figure-value {
-          font-size: 19px;
+      @media (max-width: 560px) {
+        .figures {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
         }
 
-        .grid-day {
-          width: 42px;
-          font-size: 9px;
+        .figure {
+          padding: 10px 8px;
+        }
+
+        .figure-label {
+          font-size: 10px;
+        }
+
+        .figure-value {
+          font-size: 17px;
+        }
+
+        .figure-note {
+          font-size: 10px;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .page {
+          padding: 20px 14px 56px;
+        }
+
+        h1 {
+          font-size: 21px;
+        }
+
+        .banner {
+          padding: 14px;
+        }
+
+        .row {
+          padding: 9px 12px 11px;
+        }
+
+        .row-bars {
+          height: 28px;
+          gap: 2px;
+        }
+
+        .bar {
+          max-width: 100%;
         }
       }
     </style>
@@ -301,9 +477,8 @@
       <a class="back" href="./">Hilltoppers Menu</a>
       <h1>Status</h1>
       <p class="lede">
-        Thirteen checks run every 15 minutes: the three pages, eight Worker routes (two of them
-        sampled twice) and the saved menu file. Times are UTC. Grey means monitoring had not
-        started yet.
+        Thirteen checks every 15 minutes: the three pages, eight Worker routes and the saved menu
+        file.
       </p>
 
       <div id="status-body">
@@ -316,13 +491,14 @@
           never calls the Worker. The raw record is <a href="./status-data.json">status-data.json</a>,
           written by the “Status checks” GitHub Actions workflow.
         </p>
-        <p>15-minute schedule, 40 days of raw checks, 30 days on the grid.</p>
+        <p>15-minute schedule, 40 days of raw checks, history back to 25 September 2026.</p>
       </footer>
     </main>
 
-    <script src="./status-banner.js"></script>
     <script type="module">
-      import { renderStatusHtml } from './scripts/status-lib.js';
+      // The version on the module URL keeps a cached script from pairing with a
+      // newer page. Bump it whenever status-lib.js changes.
+      import { renderStatusHtml } from './scripts/status-lib.js?v=4';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {
