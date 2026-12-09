@@ -164,8 +164,9 @@
         text-overflow: ellipsis;
       }
 
-      /* One beat: a small lift and a single turn, 200 ms, ease-out. */
-      @keyframes pick-lift {
+      /* One beat, on the icon alone: it lifts and turns once, 200 ms, ease-out.
+         The button never moves, so the row stays put. */
+      @keyframes mark-spin {
         0% {
           transform: translateY(0) rotate(0deg);
         }
@@ -177,8 +178,8 @@
         }
       }
 
-      .choice.is-picking {
-        animation: pick-lift 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+      .choice.is-picking .mark {
+        animation: mark-spin 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
       }
 
       .choice.is-done {
@@ -234,7 +235,7 @@
 
       /* No jump and no spin: the tick and the line, that is all. */
       @media (prefers-reduced-motion: reduce) {
-        .choice.is-picking {
+        .choice.is-picking .mark {
           animation: none;
         }
 
