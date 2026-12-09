@@ -9,8 +9,9 @@
 // body. A content check (the saved menu file, the scores in a route's reply)
 // carries `detail` instead.
 //
-// Nothing here invents a fact. A class is read from the recorded check, and an
-// hour is only coloured by a check or by an incident that covers it.
+// Nothing here invents a fact. A class is read from the recorded check. A day
+// is green when no incident was recorded on it, and a percentage appears only
+// when checks are behind it.
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -25,8 +26,8 @@ export const TREND_MIN_MS = 200;
 export const STALE_MS = 45 * MIN_MS;
 /** How much history status-data.json keeps. */
 export const HISTORY_DAYS = 40;
-/** How many days the grid shows. */
-export const GRID_DAYS = 30;
+/** The first day of the menu archive. The grid starts here. */
+export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 2;
 
@@ -319,6 +320,14 @@ export function formatPercent(failed, made) {
   return `${shown}%`;
 }
 
+/** A day's uptime, or nothing at all when no check was made that day. */
+export function formatUptime(made, failed) {
+  if (!made) return '';
+  const passed = made - failed;
+  const pct = Math.round((passed / made) * 1000) / 10;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}% uptime`;
+}
+
 /** group checks into runs: one run is one workflow run (same UTC minute). */
 export function groupRuns(checks) {
   const runs = [];
@@ -494,11 +503,12 @@ function incidentCovers(incident, from, to, nowMs) {
   return start < to && end >= from;
 }
 
+/** The four hour states. `later` is an hour that has not happened yet. */
 const CELL_TEXT = {
-  green: 'every check passed',
-  amber: 'some checks failed or were slow',
+  green: 'no incident recorded',
+  amber: 'some checks were slow or failed',
   red: 'site or ratings were down',
-  none: 'no report',
+  later: 'later today',
 };
 
 function stateFromChecks(checksInHour) {
@@ -539,9 +549,9 @@ function figureWindow(label, checks, from, to) {
 }
 
 /**
- * The small file the page reads. It holds 30 rows of hour states, the three
- * figures and the incidents, so a phone downloads a few kilobytes rather than
- * forty days of raw checks.
+ * The small file the page reads: the banner state, the three figures, one row
+ * per day back to the archive start, and the incidents. A phone downloads a few
+ * kilobytes rather than forty days of raw checks.
  */
 export function buildPayload(data, now = new Date()) {
   const source = data || {};
@@ -549,7 +559,6 @@ export function buildPayload(data, now = new Date()) {
   const nowMs = now.getTime();
   const incidents = incidentsFor(source).map(incidentView);
   const firstCheckAt = checks.length ? checks[0].at : null;
-  const firstMs = firstCheckAt ? Date.parse(firstCheckAt) : NaN;
   const todayStart = utcDayStart(nowMs);
 
   const windows = [
@@ -558,21 +567,35 @@ export function buildPayload(data, now = new Date()) {
     figureWindow('Downtime, last 30 days', checks, todayStart - 29 * DAY_MS, nowMs),
   ];
 
+  const archiveStart = Date.parse(`${ARCHIVE_START}T00:00:00Z`);
   const rows = [];
-  for (let i = 0; i < GRID_DAYS; i++) {
-    const dayStart = todayStart - i * DAY_MS;
+  for (let dayStart = todayStart; dayStart >= archiveStart; dayStart -= DAY_MS) {
+    const dayEnd = dayStart + DAY_MS;
+    const dayChecks = checks.filter((check) => {
+      const t = atMs(check);
+      return t >= dayStart && t < dayEnd;
+    });
+    const made = dayChecks.length;
+    const failed = dayChecks.filter(checkFailed).length;
+    const slow = dayChecks.filter(checkSlow).length;
+
     const cells = [];
     for (let hour = 0; hour < 24; hour++) {
       const from = dayStart + hour * HOUR_MS;
       const to = from + HOUR_MS;
-      const inHour = checks.filter((check) => {
+
+      // An hour that has not happened is not green and not counted.
+      if (from >= nowMs) {
+        cells.push({ state: 'later' });
+        continue;
+      }
+
+      const inHour = dayChecks.filter((check) => {
         const t = atMs(check);
         return t >= from && t < to;
       });
-
       if (inHour.length) {
-        const state = stateFromChecks(inHour);
-        cells.push({ state, note: CELL_TEXT[state] });
+        cells.push({ state: stateFromChecks(inHour), checked: true });
         continue;
       }
 
@@ -585,40 +608,37 @@ export function buildPayload(data, now = new Date()) {
         continue;
       }
 
-      if (from >= nowMs) {
-        cells.push({ state: 'none', note: 'not yet: this hour has not happened' });
-        continue;
-      }
-
-      if (!Number.isFinite(firstMs) || to <= firstMs) {
-        cells.push({ state: 'none', note: 'before monitoring started' });
-        continue;
-      }
-
-      cells.push({ state: 'amber', note: 'monitoring was running, but no check landed in this hour' });
+      // Nothing recorded and nothing wrong: green, with the reason in the tip.
+      cells.push({ state: 'green' });
     }
-    rows.push({ day: dayKey(dayStart), cells });
+
+    rows.push({
+      day: dayKey(dayStart),
+      cells,
+      made,
+      failed,
+      uptime: made ? ((made - failed) / made) * 100 : null,
+      state: failed ? 'bad' : slow ? 'amber' : 'ok',
+    });
   }
 
   const lastRun = groupRuns(checks).pop();
   const trend = lastRun ? slowTrend(lastRun.checks) : null;
-  const noReport = rows.reduce(
-    (total, row) => total + row.cells.filter((cell) => cell.state === 'none').length,
-    0
-  );
+  const open = incidents.find((incident) => !incident.end) || null;
 
   return {
     schema: SCHEMA,
     generatedAt: new Date(nowMs).toISOString(),
     firstCheckAt,
     lastCheckAt: checks.length ? checks[checks.length - 1].at : null,
+    archiveStart: ARCHIVE_START,
     windows,
     rows,
     incidents,
     notes: {
-      noReportHours: noReport,
-      gridHours: GRID_DAYS * 24,
+      days: rows.length,
       trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
+      open: open ? open.id : null,
     },
   };
 }
@@ -639,41 +659,105 @@ function figureHtml(window) {
   );
 }
 
-function gridHtml(payload) {
-  const hours = [];
-  for (let hour = 0; hour < 24; hour++) {
-    const label = hour % 6 === 0 ? String(hour).padStart(2, '0') : '';
-    hours.push(`<th class="grid-hour" scope="col">${label}</th>`);
-  }
+const ICON_OK = `<svg viewBox="0 0 20 20" width="YY" height="YY" aria-hidden="true" focusable="false">
+<circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<path d="M6.1 10.3l2.6 2.6 5.2-5.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
 
-  const body = payload.rows
+const ICON_ALERT = `<svg viewBox="0 0 20 20" width="YY" height="YY" aria-hidden="true" focusable="false">
+<circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<path d="M10 5.4v5.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="10" cy="13.9" r="1" fill="currentColor"/>
+</svg>`;
+
+function icon(kind, size) {
+  const source = kind === 'ok' ? ICON_OK : ICON_ALERT;
+  return source.replaceAll('YY', String(size));
+}
+
+function uptimeText(percent) {
+  if (percent === null || percent === undefined || !Number.isFinite(percent)) return '';
+  const rounded = Math.round(percent * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}% uptime`;
+}
+
+function rowIcon(state) {
+  if (state === 'bad') return `<span class="row-icon row-icon--bad">${icon('alert', 16)}</span>`;
+  if (state === 'amber') return `<span class="row-icon row-icon--amber">${icon('alert', 16)}</span>`;
+  return `<span class="row-icon row-icon--ok">${icon('ok', 16)}</span>`;
+}
+
+function bannerCard(open, nowMs) {
+  if (!open) {
+    return (
+      `<div class="banner banner--ok" role="status">` +
+      `<span class="banner-icon">${icon('ok', 20)}</span>` +
+      `<div class="banner-text"><p class="banner-title">All systems operational</p>` +
+      `<p class="banner-sub">No incident is open right now.</p></div></div>`
+    );
+  }
+  const start = Date.parse(open.start);
+  return (
+    `<div class="banner banner--bad" role="status">` +
+    `<span class="banner-icon">${icon('alert', 20)}</span>` +
+    `<div class="banner-text"><p class="banner-title">${escapeHtml(open.title)}</p>` +
+    `<p class="banner-sub">${escapeHtml(open.part)} · started ${
+      open.approximate ? 'about ' : ''
+    }${escapeHtml(formatUtc(start))} · ongoing ${escapeHtml(formatDuration(nowMs - start))}</p></div></div>`
+  );
+}
+
+function historyHtml(payload) {
+  const rows = payload.rows || [];
+  const body = rows
     .map((row) => {
-      const cells = row.cells
+      const bars = row.cells
         .map((cell, hour) => {
-          const time = `${row.day} ${String(hour).padStart(2, '0')}:00`;
-          return (
-            `<td class="grid-cell" title="${escapeHtml(`${time} UTC — ${cell.note}`)}">` +
-            `<span class="cell cell--${cell.state}"><span class="sr">${escapeHtml(cell.note)}</span></span>` +
-            `</td>`
-          );
+          const time = `${row.day} ${String(hour).padStart(2, '0')}:00 UTC`;
+          const note =
+            cell.note ||
+            (cell.checked && cell.state === 'green' ? 'every check passed' : CELL_TEXT[cell.state]) ||
+            'no report';
+          return `<span class="bar bar--${cell.state}" title="${escapeHtml(`${time} — ${note}`)}"></span>`;
         })
         .join('');
-      return `<tr><th class="grid-day" scope="row">${escapeHtml(
-        formatDay(Date.parse(`${row.day}T00:00:00Z`))
-      )}</th>${cells}</tr>`;
+      const uptime = uptimeText(row.uptime);
+      return (
+        `<li class="row">` +
+        `<div class="row-head">${rowIcon(row.state)}` +
+        `<span class="row-day">${escapeHtml(formatDay(Date.parse(`${row.day}T00:00:00Z`)))}</span>` +
+        (uptime ? `<span class="row-uptime">${escapeHtml(uptime)}</span>` : '') +
+        `</div>` +
+        `<div class="row-bars" aria-hidden="true">${bars}</div>` +
+        `</li>`
+      );
     })
     .join('');
 
+  const legend = [
+    ['green', 'Every check passed'],
+    ['amber', 'Slow or failed'],
+    ['red', 'Incident covered this hour'],
+    ['later', 'Later today'],
+  ]
+    .map(
+      ([state, text]) =>
+        `<span class="legend-item"><span class="legend-key legend-key--${state}"></span>${escapeHtml(text)}</span>`
+    )
+    .join('');
+
   return (
-    `<table class="grid"><thead><tr><th class="grid-day" scope="col">Day</th>${hours.join('')}</tr></thead>` +
-    `<tbody>${body}</tbody></table>` +
-    `<p class="grid-note">One bar per hour, UTC. ${payload.notes.noReportHours.toLocaleString(
-      'en-US'
-    )} of the last ${payload.notes.gridHours} hours are grey: monitoring had not started, or the hour has not happened.</p>` +
-    `<p class="grid-note">A red hour is covered by an incident. It does not mean a check ran in that hour.</p>` +
-    (payload.notes.trend
-      ? `<p class="grid-note">Slow trend on the last run: ${escapeHtml(payload.notes.trend)}. Amber, not an incident.</p>`
-      : '')
+    `<section class="history" aria-label="Checks by hour">` +
+    `<div class="history-head"><h2 class="section-title">History</h2>` +
+    `<span class="history-days">${rows.length} days</span></div>` +
+    `<ul class="rows">${body}</ul>` +
+    `<p class="legend">${legend}</p>` +
+    (payload.notes && payload.notes.trend
+      ? `<p class="history-note">Slow trend on the last run: ${escapeHtml(
+          payload.notes.trend
+        )}. Amber, not an incident.</p>`
+      : '') +
+    `</section>`
   );
 }
 
@@ -701,44 +785,25 @@ function incidentHtml(incident, nowMs) {
 export function renderStatusHtml(payload, now = new Date()) {
   const source = payload || { windows: [], rows: [], incidents: [], notes: {} };
   const nowMs = now.getTime();
-
-  const legendItems = [
-    ['green', 'Every check passed'],
-    ['amber', 'Some checks failed or were slow'],
-    ['red', 'Site or ratings were down'],
-    ['none', 'Grey: before monitoring started'],
-  ]
-    .map(
-      ([state, text]) =>
-        `<span class="legend-item"><span class="cell cell--${state}" aria-hidden="true"></span>${escapeHtml(
-          text
-        )}</span>`
-    )
-    .join('');
-
   const incidents = Array.isArray(source.incidents) ? source.incidents : [];
+  const open = incidents.find((incident) => !incident.end) || null;
+  const generated = Date.parse(source.generatedAt);
+
   const list = incidents.length
     ? `<ul class="incident-list">${incidents.map((incident) => incidentHtml(incident, nowMs)).join('')}</ul>`
     : `<p class="empty">No incidents reported.</p>`;
 
-  const notes = source.notes || {};
-
   return (
+    (Number.isFinite(generated) ? `<p class="updated">Updated ${escapeHtml(formatUtc(generated))}</p>` : '') +
+    bannerCard(open, nowMs) +
+    `<p class="honesty">Before 9 December 2026 we did not check every hour. A green day means no incident was recorded.</p>` +
     `<section class="figures" aria-label="Downtime">${(source.windows || []).map(figureHtml).join('')}</section>` +
-    `<section class="legend" aria-label="Legend">${legendItems}</section>` +
-    `<section class="grid-wrap" aria-label="Checks by hour, last ${GRID_DAYS} days">${gridHtml({
-      rows: source.rows || [],
-      notes: {
-        noReportHours: Number(notes.noReportHours) || 0,
-        gridHours: Number(notes.gridHours) || GRID_DAYS * 24,
-        trend: notes.trend || null,
-      },
-    })}</section>` +
+    historyHtml(source) +
     `<section class="incidents" aria-label="Incidents"><h2 class="section-title">Incidents</h2>${list}</section>`
   );
 }
 
-/** Small red banner for every page. Empty string means show nothing. */
+/** Small red banner for the other pages. Empty string means show nothing. */
 export function bannerHtml(nowData, now = new Date()) {
   if (!nowData || typeof nowData !== 'object') return '';
   const open = nowData.open;
