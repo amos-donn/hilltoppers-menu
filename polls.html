@@ -460,8 +460,11 @@
               questionEl.textContent = 'The poll has not opened for this day.';
             }
 
+            // A closed day already names itself in the line above; the day that
+            // is not up yet has to name the day whose result it shows.
+            const label = data.reason === 'closed' ? '' : humanDate(data.date) + ': ';
             noteEl.textContent = data.total
-              ? humanDate(data.date) + ': ' + votesLabel(data.total) + ' · ' + splitLine(data)
+              ? label + votesLabel(data.total) + ' · ' + splitLine(data)
               : '';
             footEl.textContent = '';
           }
