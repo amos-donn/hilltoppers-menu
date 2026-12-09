@@ -1915,11 +1915,19 @@
           const timer = controller ? setTimeout(() => controller.abort(), RATING_PROBE_MS) : 0;
           let readings = null;
           try {
-            const response = await fetch(API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')), {
-              cache: 'no-store',
-              headers: { 'X-Person-ID': person },
-              signal: controller ? controller.signal : undefined
-            });
+            // The day on screen, not the lifetime figure: a first load must not
+            // read across all days.
+            const day = (state && state.date) || nyToday();
+            const offset = new Date().getTimezoneOffset();
+            const response = await fetch(
+              API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')) +
+                '&date=' + encodeURIComponent(day) + '&offset=' + offset,
+              {
+                cache: 'no-store',
+                headers: { 'X-Person-ID': person },
+                signal: controller ? controller.signal : undefined
+              }
+            );
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
             if (!data || typeof data.ratings !== 'object') throw new Error('bad reply');
@@ -3075,13 +3083,12 @@
             lockVoteControls();
           }
 
-          // The day and the history are independent, so they go together.
+          // Today's split only. The history graph is a deliberate ask: the
+          // percentile block fetches it when it has something to show, and keeps
+          // it for the session. A first load reads across no other day.
           let day;
-          let days;
           try {
-            const both = await Promise.all([get('/api/votes/day'), get('/api/votes/history')]);
-            day = both[0];
-            days = both[1];
+            day = await get('/api/votes/day');
           } catch (error) {
             // The votes failed, but the menu does not depend on them. Draw it
             // from the static file and say plainly that the votes are down.
@@ -3094,7 +3101,6 @@
             return;
           }
 
-          history = days;
           state = day;
           votesDown = false;
           render();

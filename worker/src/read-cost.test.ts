@@ -108,6 +108,42 @@ const LIMITS: Record<string, number> = {
   '/api/leaderboard': 1
 };
 
+/**
+ * What a page reads before anyone has asked for history: today's ratings on the
+ * menu page, today's vote and side score on the poll page. None of these may
+ * read across all days.
+ */
+const FIRST_LOAD = [
+  '/api/ratings?dishes=salmon,poutine',
+  '/api/dishes?scope=today',
+  '/api/stats',
+  '/api/votes/day',
+  '/api/side-scores/day'
+];
+
+/** The deliberate asks: history, one call each, from the cache. */
+const HISTORY = [
+  '/api/ratings?scope=all&dishes=salmon,poutine',
+  '/api/dishes?scope=all',
+  '/api/leaderboard',
+  '/api/ratings/daily'
+];
+
+/**
+ * A first-load statement must be bounded by a day, a narrow filter, a LIMIT, or
+ * a cache row. Anything else reads across all days and fails.
+ */
+function dayBounded(sql: string): boolean {
+  if (/snapshot_cache|leaderboard_cache/i.test(sql)) return true;
+  const text = sql.replace(/\s+/g, ' ');
+  return (
+    /\bday\s*=\s*\?|\bdate\s*=\s*\?/i.test(text) ||
+    /updated_at\s*[<>]=?\s*\?/i.test(text) ||
+    /dish_id\s*=\s*\?|person\s*=\s*\?/i.test(text) ||
+    /limit\s+\?|limit\s+\d+/i.test(text)
+  );
+}
+
 beforeAll(async () => {
   mf = new Miniflare({
     modules: true,
@@ -154,7 +190,7 @@ beforeAll(async () => {
   // The cron's rebuild, then a warm pass so every cold key exists before the
   // measurement: a page view in normal use finds the row already there.
   await refreshSnapshots(env, { force: true });
-  for (const path of Object.keys(LIMITS)) {
+  for (const path of [...Object.keys(LIMITS), ...FIRST_LOAD, ...HISTORY]) {
     const response = await get(path);
     expect(response.status, `${path} warms`).toBe(200);
     await response.text();
@@ -231,6 +267,37 @@ describe('read routes cost a row, not a scan', () => {
       expect(narrow(sql), `write scans: ${sql.replace(/\s+/g, ' ').slice(0, 140)}`).toBe(true);
     }
     expect(statements.some((sql) => /insert into cache_state/i.test(sql))).toBe(true);
+  });
+
+  test('a first page load runs no statement without a day bound or a cache row', async () => {
+    const lines: string[] = [];
+    for (const path of FIRST_LOAD) {
+      const statements = await measure(path);
+      lines.push(`${path.padEnd(44)} ${String(statements.length).padStart(2)} statement(s)`);
+      for (const sql of statements) {
+        const flat = sql.replace(/\s+/g, ' ').slice(0, 110);
+        lines.push(`    ${flat}`);
+        expect(dayBounded(sql), `${path} reads across days: ${flat}`).toBe(true);
+      }
+    }
+    console.log(lines.join('\n'));
+  });
+
+  test('a history view is a small fixed number of statements, and only reads the cache', async () => {
+    const lines: string[] = [];
+    for (const path of HISTORY) {
+      const statements = await measure(path);
+      lines.push(`${path.padEnd(44)} ${String(statements.length).padStart(2)} statement(s)`);
+      expect(statements.length, `${path} ran ${statements.length} statements`).toBeLessThanOrEqual(2);
+      for (const sql of statements) {
+        const flat = sql.replace(/\s+/g, ' ').slice(0, 110);
+        lines.push(`    ${flat}`);
+        if (/from dish_ratings/i.test(sql)) {
+          expect(narrow(sql), `${path} scans: ${flat}`).toBe(true);
+        }
+      }
+    }
+    console.log(lines.join('\n'));
   });
 
   test('the cron rebuild is the only place that reads the whole ratings table', async () => {
