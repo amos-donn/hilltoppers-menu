@@ -375,14 +375,16 @@
       /* One thin row: 38 px tall with its two lines, so the block barely moves
          the lists below it. */
       .percentile {
-        margin: 18px 0 0;
+        margin: 16px 0 0;
+        padding-top: 11px;
+        border-top: 1px solid var(--line);
       }
 
       .pct-graph {
         display: flex;
         align-items: flex-end;
         gap: 1px;
-        height: 10px;
+        height: 14px;
         border-bottom: 1px solid var(--line);
       }
 
@@ -390,7 +392,8 @@
         flex: 1 1 3px;
         max-width: 6px;
         min-width: 1px;
-        background: rgba(17, 17, 17, 0.16);
+        border-radius: 1px 1px 0 0;
+        background: rgba(17, 17, 17, 0.18);
       }
 
       .pct-bar.is-today {
@@ -398,15 +401,15 @@
       }
 
       .pct-line {
-        margin: 2px 0 0;
-        font-size: 11.5px;
-        line-height: 13px;
+        margin: 6px 0 0;
+        font-size: 12.5px;
+        line-height: 16px;
       }
 
       .pct-crowd {
-        margin: 0;
-        font-size: 11px;
-        line-height: 13px;
+        margin: 1px 0 0;
+        font-size: 11.5px;
+        line-height: 15px;
         color: var(--muted);
       }
 
