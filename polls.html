@@ -770,6 +770,12 @@
         font-weight: 600;
         white-space: nowrap;
         min-width: 0;
+      }
+
+      /* The unavailable line is longer than a score, so it may wrap rather
+         than run out of a narrow column. */
+      .rating-summary.is-unavailable {
+        white-space: normal;
         overflow-wrap: anywhere;
       }
 
@@ -1271,6 +1277,10 @@
     <script>
       (function () {
         const API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
+        // The menu is one static file. The page never asks the Worker for a
+        // day: the lists and the nutrition come from here, so a refused D1
+        // read cannot empty them.
+        const MENU_FILE = './menu-all.json';
         // One id per browser, shared with the menu page: the vote, the side
         // score and every dish rating carry it, so a person's answers join up.
         const PERSON_KEY = 'hilltoppers.person-id';
@@ -1389,8 +1399,17 @@
           return 0;
         }
 
+        let votesUnavailable = false; // the count read failed; say so, do not guess
+
         /** Flat bar: the fill against the threshold, and one quiet line under it. */
         function paintVoteProgress(count) {
+          if (votesUnavailable) {
+            progressFill.style.width = '0%';
+            progressTrack.setAttribute('aria-valuemax', String(TRUSTED_VOTES));
+            progressTrack.setAttribute('aria-valuenow', '0');
+            progressLabel.textContent = 'Votes are not available right now';
+            return;
+          }
           const votes = Math.max(0, Number(count) || 0);
           progressFill.style.width = (Math.min(votes, TRUSTED_VOTES) / TRUSTED_VOTES) * 100 + '%';
           progressTrack.setAttribute('aria-valuemax', String(TRUSTED_VOTES));
@@ -1404,14 +1423,18 @@
           }
         }
 
-        /** Today's count from the existing day route. A failure leaves the bar empty. */
+        /** Today's count from the existing day route. A failure says so in the bar. */
         async function loadVoteProgress() {
           try {
             const data = await get('/api/votes/day?date=' + encodeURIComponent(nyToday()));
             if (!data || (data.total === undefined && !data.split)) throw new Error('No count');
             voteCount = voteCountOf(data);
+            votesUnavailable = false;
           } catch (error) {
-            voteCount = 0;
+            // A refused read is not zero votes: never show a count that was
+            // not read.
+            voteCount = null;
+            votesUnavailable = true;
           }
           paintVoteProgress(voteCount);
         }
@@ -1429,9 +1452,13 @@
         }
 
         /** Lunch first, because this is the lunch poll; otherwise the whole day. */
-        function lineupOf(menu) {
+        function lineupOf(menu, wanted) {
           const days = (menu && menu.days) || {};
-          const date = Object.keys(days)[0];
+          const sorted = Object.keys(days).sort();
+          // The day asked for, else the latest day not after it, else the first.
+          const date = wanted && days[wanted]
+            ? wanted
+            : sorted.filter((day) => !wanted || day <= wanted).pop() || sorted[0];
           if (!date) return null;
           const meals = days[date] || {};
           const lunch = meals.lunch || {};
@@ -1546,10 +1573,23 @@
           const summary = el.querySelector('.rating-summary')
             || el.closest('.dish-meta')?.querySelector('.rating-summary');
           if (!summary) return;
+          summary.classList.remove('is-unavailable');
           if (!count) {
             summary.textContent = 'No ratings yet';
           } else {
             summary.textContent = `${average.toFixed(1)} (${count})${mine ? ` · you ${mine}` : ''}`;
+          }
+        }
+
+        /** A refused rating read says so; it never shows a score it did not get. */
+        function paintRatingsUnavailable(el) {
+          el.querySelectorAll('.star').forEach((star) => star.classList.remove('filled'));
+          ratingsById.set(el.dataset.dishId, null);
+          const summary = el.querySelector('.rating-summary')
+            || el.closest('.dish-meta')?.querySelector('.rating-summary');
+          if (summary) {
+            summary.textContent = 'Ratings not available right now';
+            summary.classList.add('is-unavailable');
           }
         }
 
@@ -1571,7 +1611,9 @@
               paintRating(node, map[node.dataset.dishId] || null);
             });
           } catch (error) {
-            // The dash stays: the lists are still readable without a score.
+            // The lists and the nutrition stay; only the scores say they are
+            // not available.
+            lineupsEl.querySelectorAll('.dish-rating').forEach(paintRatingsUnavailable);
           }
         }
 
@@ -2354,29 +2396,57 @@
           }
         }
 
+        // Read once per visit: the file holds every day, so asking for another
+        // day costs nothing more.
+        let menuFile = null;
+        let menuFilePromise = null;
+
+        async function readMenuFile() {
+          if (menuFile) return menuFile;
+          if (!menuFilePromise) {
+            menuFilePromise = fetch(MENU_FILE, { cache: 'no-cache' })
+              .then((res) => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+              })
+              .then((data) => {
+                if (!data || !data.days) throw new Error('missing days');
+                menuFile = data;
+                return data;
+              })
+              .catch((error) => {
+                menuFilePromise = null;
+                throw error;
+              });
+          }
+          return menuFilePromise;
+        }
+
         async function loadMenu(date) {
-          const query = date ? '?date=' + encodeURIComponent(date) : '';
           try {
-            const menu = await get('/api/menu/day' + query);
-            const lineup = lineupOf(menu);
+            const menu = await readMenuFile();
+            const lineup = lineupOf(menu, date);
             if (!lineup) return;
-            dishDetails = (menu && menu.dishes) || {};
+            dishDetails = menu.dishes || {};
             shown = lineup.date;
             cachedLineup = lineup;
             ckHead.textContent = 'Classic Kitchen';
             gfHead.textContent = 'Global Fare';
             renderLineups(lineup);
           } catch (error) {
-            // The split is still useful without the dishes.
+            // The vote still works without the lists.
           }
         }
 
         /** The last day that has a menu, so a closed poll still shows a result. */
         async function lastClosedDay() {
           try {
-            const list = await get('/api/menu/days');
-            const today = state.date;
-            const past = (list.days || []).filter((day) => day < today);
+            const menu = await readMenuFile();
+            const today = state && state.date ? state.date : nyToday();
+            const dates = Array.isArray(menu.menuDates)
+              ? menu.menuDates
+              : Object.keys(menu.days || {});
+            const past = dates.filter((day) => day < today).sort();
             return past.length ? past[past.length - 1] : null;
           } catch (error) {
             return null;
@@ -2408,7 +2478,12 @@
             day = both[0];
             days = both[1];
           } catch (error) {
-            if (!state) showError('The poll is not available right now. Please try again.');
+            // The votes failed, but the menu does not depend on them. Draw it
+            // from the static file and say plainly that the votes are down.
+            if (!state) showError('Votes are not available right now. The menu is below.');
+            votesUnavailable = true;
+            paintVoteProgress(null);
+            await loadMenu(nyToday());
             return;
           }
 

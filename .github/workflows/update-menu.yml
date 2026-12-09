@@ -16,6 +16,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/fetch-menu.mjs'
+      - 'scripts/build-menu-static.mjs'
+      - 'scripts/archive/menu-history.json.gz'
       - '.github/workflows/update-menu.yml'
 
 permissions:
@@ -46,14 +48,19 @@ jobs:
       - name: Fetch the menu
         run: node scripts/fetch-menu.mjs
 
+      # One static file with every day, which is what the pages read. The menu
+      # then needs no database read at all.
+      - name: Build the static menu file
+        run: node scripts/build-menu-static.mjs
+
       - name: Commit when the menu changed
         run: |
-          if git diff --quiet -- menu.json; then
+          if git diff --quiet -- menu.json menu-all.json menu-all.json.gz; then
             echo "No menu change to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add menu.json
+          git add menu.json menu-all.json menu-all.json.gz
           git commit -m "Update menu data"
           git push

@@ -500,6 +500,12 @@
         overflow-wrap: anywhere;
       }
 
+      /* The unavailable line is longer than a score, so it may wrap rather
+         than run out of a narrow column. */
+      .rating-summary.is-unavailable {
+        white-space: normal;
+      }
+
       .rating-dialog {
         border: none;
         border-radius: 12px;
@@ -2248,29 +2254,28 @@
       <footer id="footnote"></footer>
 
       <script>
-      // Today's menu now comes from the Worker, which serves the day and its
-      // dish detail from the database in one small response. These files are
-      // the fallback: this repo's menu.json is rewritten by
-      // .github/workflows/update-menu.yml and holds today's menu only, and the
-      // reference project's published feed is the last resort.
+      // The menu is one static file: every day, with each dish's nutrition,
+      // allergens, diet flags, ingredients and portion. No database read is
+      // needed to show a menu, so a refused D1 read cannot blank the page.
+      // menu.json is only the one-day fallback for a day the build has not
+      // run yet. The reference project's feed is the last resort.
       const MENU_URLS = [
+        './menu-all.json',
         './menu.json',
         'https://hilltoppers.pages.dev/menu.json'
       ];
-      // The widget is meant to show new data almost immediately, so it polls
-      // often and also refreshes the moment the tab regains focus. The poll
-      // revalidates the small Worker response instead of downloading a file.
-      const MENU_POLL_MS = 15 * 1000;
+      // The file changes only when the menu workflow commits, so it is checked
+      // every few minutes rather than every few seconds. The conditional
+      // request is small when the file did not change.
+      const MENU_POLL_MS = 5 * 60 * 1000;
       const RATINGS_POLL_MS = 20 * 1000;
 
       // Ratings backend (see worker/). Leave empty to fall back to ratings
       // stored in this browser only; set it to the deployed Worker URL to share
       // ratings between everyone.
       const RATINGS_API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
-      // The menu endpoints live on the same Worker. If the day cannot be read
-      // within this budget, the file is used so nobody waits on a dead host.
-      const MENU_API = RATINGS_API;
-      const MENU_API_TIMEOUT_MS = 4000;
+      // The menu does not use the Worker at all. The ratings do, and a refused
+      // rating read says so on screen instead of showing a made-up score.
       // One id per browser, shared with the poll page: the vote, the side score
       // and every dish rating carry it, so a person's answers join up.
       const RATER_ID_KEY = 'hilltoppers.person-id';
@@ -2311,8 +2316,6 @@
       let ratingsBusy = false;
       // Latest known aggregate per dish, so the dialog can preload your rating.
       const ratingsById = new Map();
-      // The Worker's stamp per day, sent back so an unchanged day is a tiny reply.
-      const menuStamps = new Map();
 
       const menuDisplay = document.getElementById('menuDisplay');
       const dayPickerEl = document.getElementById('dayPicker');
@@ -2516,6 +2519,7 @@
 
         const summary = el.querySelector('.rating-summary')
           || el.closest('.dish-meta')?.querySelector('.rating-summary');
+        summary.classList.remove('is-unavailable');
         if (!count) {
           summary.textContent = 'No ratings yet';
         } else {
@@ -2527,14 +2531,34 @@
         return Array.from(menuDisplay.querySelectorAll('.dish-rating'));
       }
 
+      // A failed or refused rating read is not "no ratings yet": it says so,
+      // and it never borrows a number from another source to fill the gap.
+      function paintRatingsUnavailable(el) {
+        el.querySelectorAll('.star').forEach((star) => star.classList.remove('filled'));
+        ratingsById.set(el.dataset.dishId, null);
+        const summary = el.querySelector('.rating-summary')
+          || el.closest('.dish-meta')?.querySelector('.rating-summary');
+        if (summary) {
+          summary.textContent = 'Ratings not available right now';
+          summary.classList.add('is-unavailable');
+        }
+      }
+
       async function refreshRatings() {
         const nodes = ratingNodes();
         if (!nodes.length) return;
         const ids = nodes.map((node) => node.dataset.dishId);
+        if (!RATINGS_API) {
+          nodes.forEach((node) => paintRating(node, localEntry(node.dataset.dishId)));
+          return;
+        }
         const shared = await fetchSharedRatings(ids);
+        if (!shared) {
+          nodes.forEach(paintRatingsUnavailable);
+          return;
+        }
         nodes.forEach((node) => {
-          const id = node.dataset.dishId;
-          paintRating(node, shared ? (shared[id] || null) : localEntry(id));
+          paintRating(node, shared[node.dataset.dishId] || null);
         });
       }
 
@@ -3231,61 +3255,8 @@
 
       /* ---------- data loading ---------- */
 
-      // Today's menu and its dish detail, from the Worker.
-      // `{ payload }` on new data, `{ unchanged: true }` when the day is the
-      // copy already held, and null on any error, timeout or empty day — the
-      // caller then falls back to the file.
-      async function fetchWorkerDay(date) {
-        if (!MENU_API) return null;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), MENU_API_TIMEOUT_MS);
-        try {
-          const offset = new Date().getTimezoneOffset();
-          const since = menuStamps.get(date);
-          const url = `${MENU_API}/api/menu/day?date=${encodeURIComponent(date)}&offset=${offset}`
-            + (since ? `&since=${since}` : '');
-          const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-          if (!response.ok) return null;
-          const data = await response.json();
-          if (data && data.unchanged) return { unchanged: true };
-          const day = data && data.days ? data.days[date] : null;
-          if (!day) return null;
-          const populated = Object.keys(day).some((period) => {
-            const entry = day[period] || {};
-            return normalizeItems(entry.globalFare).length > 0
-              || normalizeItems(entry.classicKitchen).length > 0;
-          });
-          if (!populated) return null;
-          if (data.stamp) menuStamps.set(date, data.stamp);
-          return { payload: data };
-        } catch (error) {
-          return null;
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-
-      /** The dates the day arrows can step through, or null when unreachable. */
-      async function fetchWorkerDates() {
-        if (!MENU_API) return null;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), MENU_API_TIMEOUT_MS);
-        try {
-          const response = await fetch(`${MENU_API}/api/menu/days`, {
-            cache: 'no-store',
-            signal: controller.signal
-          });
-          if (!response.ok) return null;
-          const data = await response.json();
-          return Array.isArray(data && data.days) ? data.days : null;
-        } catch (error) {
-          return null;
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-
-      // The one-day file. It carries no dish records, only names and ids.
+      // The menu file holds every day, so the menu needs no Worker route and no
+      // database read. A refused rating read cannot stop it from drawing.
       async function fetchFileMenu() {
         let lastError = null;
         for (const base of MENU_URLS) {
@@ -3329,26 +3300,19 @@
           const today = todayKey();
           const target = date || selectedDate || today;
 
-          const fromWorker = await fetchWorkerDay(target);
-          let payload = fromWorker && fromWorker.payload ? fromWorker.payload : null;
-          // A day the Worker says is unchanged needs no file fetch either.
-          if (!fromWorker) {
-            try {
-              payload = await fetchFileMenu();
-              if (payload && payload.menuDate) menuStamps.delete(payload.menuDate);
-            } catch (fileError) {
-              // Keep whatever is already on screen.
-              if (!menuData) throw fileError;
-              payload = null;
-            }
+          let payload = null;
+          try {
+            payload = await fetchFileMenu();
+          } catch (fileError) {
+            // Keep whatever is already on screen.
+            if (!menuData) throw fileError;
+            payload = null;
           }
 
           const merged = mergeMenuPayload(payload);
           if (merged || menuData) lastFetchTime = Date.now();
 
-          const workerDates = await fetchWorkerDates();
           const dates = new Set(listDates(menuData));
-          if (workerDates) workerDates.forEach((key) => dates.add(key));
           availableDates = [...dates].sort();
 
           if (!availableDates.length) {

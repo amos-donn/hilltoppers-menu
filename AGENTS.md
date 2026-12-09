@@ -39,16 +39,14 @@ git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 
 - Never echo, print, or commit a token. There are none: the Worker holds no secret and the repo has no Actions secrets, so do not add one back.
 
-## The menu lives in D1
+## The menu is static; D1 keeps ratings only
 
-`menu.json` is a one-day fallback. Today's menu, every dish's nutrition, allergens and ingredients, and the history are in D1 (`menu_dishes`, `menu_days`), read through `/api/menu/day`. The page tries the Worker first and falls back to the file on any error, a 4-second timeout, or an empty day.
+`menu-all.json` holds every menu day: each day's meals, both serving lines, and every dish's nutrition, allergens, diet flags, ingredients and portion. The pages read that file directly. They make **no** Worker request for the menu, so a refused D1 read cannot blank them and the menu never waits on ratings.
 
-Consequences to keep in mind:
-
-- **A Worker deploy is needed for the menu detail.** Until `/api/menu/*` is live, the widget renders the day from `menu.json` and every card says "Nutrition not available." The menu itself still shows, so the site does not go dark.
-- Nothing is configured for this. The Worker's cron (`*/5` in `wrangler.toml`) fetches `menu.json` from Pages and writes it with `storeMenu`; there is no ingest endpoint and no token. The scraper only writes the file.
-- The tables are created on demand, so there is no migration step. Replaying the old history is automatic on the first cron run against an empty database.
-- Older days replayed from the archive have `legacy-<slug>` ids because the old file never stored the source id. Do not treat those ids as authoritative.
+- `scripts/build-menu-static.mjs` rebuilds the file from `scripts/archive/menu-history.json.gz` plus today's `menu.json`, and writes `menu-all.json` and `menu-all.json.gz`. Safe to run every day: newest day wins, no duplicate days, sorted by date. The update workflow runs it after the scrape.
+- D1 (`RATINGS_DB`) keeps only the rows people write: votes, side scores and dish ratings. Nothing about the menu needs a database read.
+- `/api/menu/*` and the `menu_dishes` / `menu_days` tables still exist unchanged for other callers. No page depends on them.
+- A failed rating read must say "Ratings not available right now". Never fall back to a made-up or borrowed score or count.
 - Ratings are still keyed by dish name (the ratings tables were left alone). A rename therefore starts a new rating history for that dish; keep names as the source gives them.
 
 ## The dish strength table is read-only

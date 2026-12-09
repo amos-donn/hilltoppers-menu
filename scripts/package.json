@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "fetch": "node fetch-menu.mjs",
+    "build-menu": "node build-menu-static.mjs",
     "test": "node --test"
   },
   "dependencies": {
     "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
   }
 }
