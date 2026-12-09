@@ -68,15 +68,34 @@
         letter-spacing: 0.01em;
       }
 
+      /* Two quiet words under the header, from this device's own votes. */
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 14px;
+        margin: 6px 0 0;
+        font-size: 12px;
+        line-height: 17px;
+        color: var(--muted);
+      }
+
+      .yesterday {
+        margin: 2px 0 0;
+        font-size: 12px;
+        line-height: 17px;
+        color: var(--muted);
+      }
+
       .stem {
         margin: 0 0 16px;
         font-size: 12px;
         color: var(--muted);
       }
 
+      /* The question is the page header now. */
       .question {
-        margin: 0 0 12px;
-        font-size: 19px;
+        margin: 0 0 4px;
+        font-size: 21px;
         font-weight: 600;
         letter-spacing: -0.01em;
       }
@@ -289,34 +308,42 @@
 
       /* The line sits where the question was, above the buttons, because the
          buttons stay put after a vote. */
+      /* When there is a vote this line is the header. */
       .said {
-        margin: 0 0 12px;
-        font-size: 14px;
-        line-height: 20px;
+        margin: 0;
+        font-size: 16px;
+        line-height: 22px;
       }
 
       .said strong {
         font-weight: 600;
       }
 
+      .said-rest {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
       /* Where today sits against every past day. One flat row of hairlines,
          today in the site's green. */
+      /* One thin row: 38 px tall with its two lines, so the block barely moves
+         the lists below it. */
       .percentile {
-        margin: 12px 0 0;
+        margin: 6px 0 0;
       }
 
       .pct-graph {
         display: flex;
         align-items: flex-end;
-        gap: 2px;
-        height: 30px;
+        gap: 1px;
+        height: 10px;
         border-bottom: 1px solid var(--line);
       }
 
       .pct-bar {
-        flex: 1 1 6px;
-        max-width: 12px;
-        min-width: 2px;
+        flex: 1 1 3px;
+        max-width: 6px;
+        min-width: 1px;
         background: rgba(17, 17, 17, 0.16);
       }
 
@@ -325,15 +352,15 @@
       }
 
       .pct-line {
-        margin: 8px 0 0;
-        font-size: 13px;
-        line-height: 18px;
+        margin: 2px 0 0;
+        font-size: 11.5px;
+        line-height: 13px;
       }
 
       .pct-crowd {
-        margin: 2px 0 0;
-        font-size: 12px;
-        line-height: 17px;
+        margin: 0;
+        font-size: 11px;
+        line-height: 13px;
         color: var(--muted);
       }
 
@@ -459,8 +486,12 @@
         /* Three short lines still fit the row's height at 360, so the
            lineups keep their place when the buttons become the line. */
         .said {
-          font-size: 13px;
-          line-height: 17px;
+          font-size: 14px;
+          line-height: 19px;
+        }
+
+        .said-rest {
+          font-size: 12px;
         }
 
         .callout {
@@ -477,11 +508,11 @@
     <main class="poll">
       <a class="back" href="./">Hilltoppers Menu</a>
 
-      <h1>Rate the Lunch</h1>
-      <p class="stem" id="stem">One tap. No login.</p>
-
       <p class="question" id="question">Which did you get today?</p>
+      <p class="stem" id="stem"></p>
       <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+      <p class="stats" id="stats" hidden></p>
+      <p class="yesterday" id="yesterday" hidden></p>
 
       <div class="percentile" id="percentile" hidden>
         <div class="pct-graph" id="pctGraph" aria-hidden="true"></div>
@@ -542,6 +573,8 @@
         const saidEl = document.getElementById('said');
         const noteEl = document.getElementById('note');
         const calloutEl = document.getElementById('callout');
+        const statsEl = document.getElementById('stats');
+        const yesterdayEl = document.getElementById('yesterday');
         const pctEl = document.getElementById('percentile');
         const pctGraph = document.getElementById('pctGraph');
         const pctLine = document.getElementById('pctLine');
@@ -557,6 +590,8 @@
         const footEl = document.getElementById('foot');
 
         let state = null; // the day's poll state from the Worker
+        let history = null; // the days already voted, for the graph and yesterday
+        let cachedLineup = null; // the two lists painted before the network answers
         let shown = null; // the day whose lineups are on screen
         let busy = false;
 
@@ -708,16 +743,19 @@
             return;
           }
 
-          let history;
-          try {
-            history = await get('/api/votes/history');
-          } catch (error) {
-            pctEl.hidden = true;
-            return;
+          let data = history;
+          if (!data) {
+            try {
+              data = await get('/api/votes/history');
+              history = data;
+            } catch (error) {
+              pctEl.hidden = true;
+              return;
+            }
           }
           pctKey = key;
 
-          const days = ((history && history.days) || []).filter((day) => day.total > 0);
+          const days = ((data && data.days) || []).filter((day) => day.total > 0);
           const today = days.find((day) => day.date === state.date);
           const past = days.filter((day) => day.date < state.date);
 
@@ -752,16 +790,105 @@
             SHORT[mine] +
             ' ' +
             pct(share) +
-            ' today — higher than ' +
+            ' — higher than ' +
             rank +
-            '% of the ' +
+            '% of ' +
             past.length +
-            ' days so far.';
+            ' days.';
           pctCrowd.textContent =
             share >= 0.5
               ? 'You are with the majority.'
               : 'You are in the minority — ' + pct(share) + ' picked ' + SHORT[mine] + '.';
           pctEl.hidden = false;
+        }
+
+        /* ---------- small helpers ---------- */
+
+        const CACHE_KEY = 'hilltoppers.polls.v1';
+
+        /** The school's calendar day, on the reader's clock. */
+        const nyToday = () =>
+          new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/New_York',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+          }).format(new Date());
+
+        function previousDay(date) {
+          return new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+        }
+
+        function readCache() {
+          try {
+            return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+          } catch (error) {
+            return null;
+          }
+        }
+
+        function writeCache() {
+          try {
+            if (!state || !state.open) {
+              localStorage.removeItem(CACHE_KEY);
+              return;
+            }
+            localStorage.setItem(
+              CACHE_KEY,
+              JSON.stringify({ at: Date.now(), state, menu: cachedLineup, history })
+            );
+          } catch (error) {
+            // Storage full or blocked: the page still works.
+          }
+        }
+
+        /** "Closes in 2h 10m", read from the school's clock. */
+        function windowLine() {
+          const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/New_York',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23'
+          }).formatToParts(new Date());
+          const value = (type) => Number((parts.find((part) => part.type === type) || {}).value);
+          const hour = value('hour');
+          const minute = value('minute');
+          const left = (23 - hour) * 60 + (59 - minute) + 1;
+          if (!Number.isFinite(left) || left <= 0) return 'Closes at 11:59 pm';
+          if (left < 60) return 'Closes in ' + left + ' min';
+          const h = Math.floor(left / 60);
+          const m = left % 60;
+          return 'Closes in ' + h + 'h' + (m ? ' ' + m + 'm' : '');
+        }
+
+        /** This device's own record, or nothing at all when it has no votes. */
+        function renderStats(data) {
+          statsEl.innerHTML = '';
+          const stats = data.stats;
+          const items = [];
+          if (stats && stats.daysVoted > 0) {
+            if (stats.streak >= 2) items.push(stats.streak + ' days in a row');
+            else items.push(stats.daysVoted === 1 ? '1 day voted' : stats.daysVoted + ' days voted');
+            if (stats.callable > 0) items.push('called the winner ' + stats.called + ' of ' + stats.callable);
+          }
+          for (const text of items.slice(0, 3)) {
+            const span = document.createElement('span');
+            span.textContent = text;
+            statsEl.appendChild(span);
+          }
+          statsEl.hidden = items.length === 0;
+        }
+
+        function renderYesterday(data) {
+          const prev = previousDay(nyToday());
+          const day = ((history && history.days) || []).find((entry) => entry.date === prev && entry.total > 0);
+          if (!day || data.date !== nyToday()) {
+            yesterdayEl.hidden = true;
+            return;
+          }
+          const classic = Math.round(day.shares.classicKitchen * 100);
+          yesterdayEl.textContent = 'Yesterday: Classic ' + classic + ' to ' + (100 - classic) + '.';
+          yesterdayEl.hidden = false;
         }
 
         function render() {
@@ -786,32 +913,49 @@
               saidEl.innerHTML =
                 'You picked <strong>' +
                 NAMES[mine] +
-                '</strong>. ' +
-                (data.total ? votesLabel(data.total) + ' today · ' + splitLine(data) : 'You are the first vote today.');
+                '</strong><span class="said-rest"> · ' +
+                (data.total ? votesLabel(data.total) + ' today · ' + splitLine(data) : 'first vote today') +
+                '</span>';
+
+              const change = document.createElement('button');
+              change.type = 'button';
+              change.className = 'unvote';
+              change.textContent = 'Change';
+              change.addEventListener('click', () => {
+                const other = choicesEl.querySelector(
+                  '.choice[data-side="' + (mine === 'classicKitchen' ? 'globalFare' : 'classicKitchen') + '"]'
+                );
+                if (other) other.focus({ preventScroll: false });
+              });
+              saidEl.appendChild(change);
+
               const remove = document.createElement('button');
               remove.type = 'button';
               remove.className = 'unvote';
-              remove.textContent = 'Remove my vote';
+              remove.textContent = 'Remove';
               remove.addEventListener('click', removeVote);
               saidEl.appendChild(remove);
             }
 
-            stemEl.textContent = 'Today, ' + humanDate(data.date) + '. Open until 11:59 pm.';
+            renderStats(data);
+            renderYesterday(data);
+            stemEl.textContent = windowLine();
             calloutEl.hidden = false;
             noteEl.textContent = '';
-            footEl.textContent =
-              'One vote per device. No name, no email. You can change or remove your vote until 11:59 pm.';
+            footEl.textContent = 'One vote per device. No name, no email.';
           } else {
             choicesEl.hidden = true;
             questionEl.hidden = false;
             saidEl.hidden = true;
             calloutEl.hidden = true;
+            statsEl.hidden = true;
+            yesterdayEl.hidden = true;
             pctEl.hidden = true;
             pctKey = null;
 
             if (data.reason === 'menu-not-up') {
               questionEl.textContent = "Today's menu is not up yet.";
-              stemEl.textContent = 'The poll opens when the menu goes up, and closes at 11:59 pm.';
+              stemEl.textContent = 'Opens when the menu goes up, closes at 11:59 pm.';
             } else if (data.reason === 'closed') {
               questionEl.textContent = 'The poll is closed for this day.';
               stemEl.textContent = humanDate(data.date) + '.';
@@ -836,6 +980,7 @@
             const lineup = lineupOf(menu);
             if (!lineup) return;
             shown = lineup.date;
+            cachedLineup = lineup;
             ckHead.textContent = 'Classic Kitchen';
             gfHead.textContent = 'Global Fare';
             renderLineups(lineup);
@@ -858,16 +1003,39 @@
 
         async function load() {
           clearError();
+
+          // Paint the last visit before any request: a returning person sees the
+          // day, the buttons and the lists at once instead of an empty page.
+          const cached = readCache();
+          if (cached && cached.state && cached.state.date === nyToday()) {
+            state = cached.state;
+            history = cached.history || null;
+            if (cached.menu) {
+              cachedLineup = cached.menu;
+              renderLineups(cached.menu);
+            }
+            render();
+          }
+
+          // The day and the history are independent, so they go together.
+          let day;
+          let days;
           try {
-            state = await get('/api/votes/day');
+            const both = await Promise.all([get('/api/votes/day'), get('/api/votes/history')]);
+            day = both[0];
+            days = both[1];
           } catch (error) {
-            showError('The poll is not available right now. Please try again.');
+            if (!state) showError('The poll is not available right now. Please try again.');
             return;
           }
 
+          history = days;
+          state = day;
+          render();
+
           if (state.open) {
-            render();
-            await loadMenu(state.date);
+            if (!cachedLineup || cachedLineup.date !== state.date) await loadMenu(state.date);
+            writeCache();
             return;
           }
 
@@ -882,11 +1050,12 @@
             } catch (error) {
               // Keep the "not up yet" line.
             }
-            await loadMenu(last);
+            if (!cachedLineup || cachedLineup.date !== last) await loadMenu(last);
           } else if (state.reason === 'closed') {
-            await loadMenu(state.date);
+            if (!cachedLineup || cachedLineup.date !== state.date) await loadMenu(state.date);
           }
           render();
+          writeCache();
         }
 
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -990,6 +1159,11 @@
         });
 
         load();
+
+        // The window line ticks over once a minute, so "2h 10m" stays true.
+        setInterval(() => {
+          if (state && state.open) stemEl.textContent = windowLine();
+        }, 60000);
 
         // Keep the count honest while the window is open.
         setInterval(async () => {

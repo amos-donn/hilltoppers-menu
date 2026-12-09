@@ -145,6 +145,70 @@ interface DayState {
   mine: Side | null;
   split: Split;
   prediction: { ready: boolean; days: number; daysNeeded: number };
+  stats: DeviceStats | null;
+}
+
+/**
+ * What this device has done, for the two or three words under the question.
+ * Nothing here is a guess: a day only counts as called once it has closed and a
+ * side took more votes than the other.
+ */
+export interface DeviceStats {
+  daysVoted: number;
+  streak: number;
+  called: number;
+  callable: number;
+}
+
+function previousDay(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+async function deviceStats(env: VotesEnv, device: string, today: string): Promise<DeviceStats> {
+  const mine = await env.RATINGS_DB.prepare(
+    'SELECT day, side FROM votes WHERE device = ? ORDER BY day DESC LIMIT 400'
+  )
+    .bind(device)
+    .all<{ day: string; side: string }>();
+  const rows = (mine.results ?? []).filter((row) => isDate(row.day) && isSide(row.side));
+  const daysVoted = rows.length;
+
+  const voted = new Set(rows.map((row) => row.day));
+  let streak = 0;
+  let cursor = voted.has(today) ? today : previousDay(today);
+  while (voted.has(cursor)) {
+    streak += 1;
+    cursor = previousDay(cursor);
+  }
+
+  const closed = rows.filter((row) => row.day < today);
+  if (!closed.length) return { daysVoted, streak, called: 0, callable: 0 };
+
+  const totals = await env.RATINGS_DB.prepare(
+    `SELECT day,
+            SUM(CASE WHEN side = 'classicKitchen' THEN 1 ELSE 0 END) AS ck,
+            SUM(CASE WHEN side = 'globalFare' THEN 1 ELSE 0 END) AS gf
+       FROM votes WHERE day < ? GROUP BY day`
+  )
+    .bind(today)
+    .all<{ day: string; ck: number; gf: number }>();
+
+  const byDay = new Map(
+    (totals.results ?? []).map((row) => [row.day, { ck: Number(row.ck) || 0, gf: Number(row.gf) || 0 }])
+  );
+
+  let called = 0;
+  let callable = 0;
+  for (const row of closed) {
+    const day = byDay.get(row.day);
+    if (!day) continue;
+    // A tie is nobody's call.
+    if (day.ck === day.gf) continue;
+    callable += 1;
+    if ((day.ck > day.gf ? 'classicKitchen' : 'globalFare') === row.side) called += 1;
+  }
+
+  return { daysVoted, streak, called, callable };
 }
 
 async function dayState(env: VotesEnv, date: string, device: string | null): Promise<DayState> {
@@ -176,7 +240,8 @@ async function dayState(env: VotesEnv, date: string, device: string | null): Pro
     reason,
     mine,
     split,
-    prediction: { ready: days >= PREDICTION_DAYS, days, daysNeeded: PREDICTION_DAYS }
+    prediction: { ready: days >= PREDICTION_DAYS, days, daysNeeded: PREDICTION_DAYS },
+    stats: device ? await deviceStats(env, device, today) : null
   };
 }
 
@@ -189,7 +254,8 @@ function statePayload(state: DayState): Record<string, unknown> {
     split: state.split.split,
     shares: state.split.shares,
     mine: state.mine,
-    prediction: state.prediction
+    prediction: state.prediction,
+    stats: state.stats
   };
 }
 

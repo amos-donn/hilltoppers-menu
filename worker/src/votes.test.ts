@@ -188,6 +188,55 @@ describe('removing a vote', () => {
   });
 });
 
+describe('this device\'s own record', () => {
+  const seed = (day: string, side: string, device = 'phone-a') =>
+    env.RATINGS_DB.prepare(
+      'INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    )
+      .bind(day, device, side, 1, 1)
+      .run();
+
+  const shift = (date: string, days: number) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+  test('counts a streak over the days the device voted', async () => {
+    await seed(shift(DAY, -3), 'classicKitchen');
+    await seed(shift(DAY, -2), 'classicKitchen');
+    await seed(shift(DAY, -1), 'globalFare');
+    await menuUp();
+    const body = await bodyOf(await worker.fetch(req('/api/votes/day', 'GET', undefined, 'phone-a'), env));
+    expect(body.stats).toMatchObject({ daysVoted: 3, streak: 3 });
+  });
+
+  test('a gap ends the streak', async () => {
+    await seed(shift(DAY, -6), 'classicKitchen');
+    await seed(shift(DAY, -1), 'classicKitchen');
+    await menuUp();
+    const body = await bodyOf(await worker.fetch(req('/api/votes/day', 'GET', undefined, 'phone-a'), env));
+    expect(body.stats).toMatchObject({ daysVoted: 2, streak: 1 });
+  });
+
+  test('counts only closed days where one side took more votes', async () => {
+    const twoAgo = shift(DAY, -2);
+    const oneAgo = shift(DAY, -1);
+    await seed(twoAgo, 'classicKitchen');
+    await seed(oneAgo, 'classicKitchen');
+    // Two days ago: Classic 2 to 1, so the device called it.
+    await seed(twoAgo, 'classicKitchen', 'other-1');
+    await seed(twoAgo, 'globalFare', 'other-2');
+    // Yesterday: a tie, so it is nobody's call.
+    await seed(oneAgo, 'globalFare', 'other-3');
+    await menuUp();
+    const body = await bodyOf(await worker.fetch(req('/api/votes/day', 'GET', undefined, 'phone-a'), env));
+    expect(body.stats).toMatchObject({ called: 1, callable: 1 });
+  });
+
+  test('is null without a device id', async () => {
+    await menuUp();
+    expect((await bodyOf(await day())).stats).toBeNull();
+  });
+});
+
 describe('the window', () => {
   test('today is open once the menu is up', async () => {
     await menuUp();
