@@ -32,6 +32,12 @@ import {
   type CacheEnv,
   type Snapshot
 } from './cache';
+import {
+  readEarlier,
+  writeEarlier,
+  type EarlierBundle,
+  type EarlierVotes
+} from './budget';
 
 /** Bump when a payload shape changes, so an old row is never served. */
 const V = 'v1';
@@ -277,13 +283,24 @@ async function loadData(env: CacheEnv, dates: string[], options: { catalogDirty?
 
   let votePeople: string[] = [];
   try {
-    const votes = await env.RATINGS_DB.prepare('SELECT person FROM votes LIMIT ?')
+    // One row per person ever, not one per person per day: the trigger on
+    // `votes` keeps this table, and the people count no longer reads every
+    // vote row on every rebuild.
+    const votes = await env.RATINGS_DB.prepare('SELECT person FROM voters LIMIT ?')
       .bind(MAX_ROWS)
       .all<{ person: string }>();
     votePeople = (votes.results ?? []).map((row) => String(row.person));
   } catch {
-    // No votes table yet: nothing to compare against.
-    votePeople = [];
+    // No voters table yet (a database from before it): fall back to the votes
+    // once, and let the votes routes fill the small table.
+    try {
+      const votes = await env.RATINGS_DB.prepare('SELECT person FROM votes LIMIT ?')
+        .bind(MAX_ROWS)
+        .all<{ person: string }>();
+      votePeople = (votes.results ?? []).map((row) => String(row.person));
+    } catch {
+      votePeople = [];
+    }
   }
 
   const days = new Map<string, DaySet>();
@@ -892,7 +909,197 @@ export async function refreshSnapshots(
 
   await writeSnapshots(env, rows, now);
   await markCacheBuilt(env, now, { catalog: true });
+
+  // The same payloads go to KV, one value, so the read routes can answer from
+  // them on a day the free plan's rows are nearly spent. It is written here and
+  // not on a request: a request must not pay for the page it is about to read.
+  await writeEarlierBundle(env, rows, today, now);
+  await refreshEarlierVotes(env, { force: true });
+
   return { rebuilt: true, keys: rows.length, computedAt: now };
+}
+
+/**
+ * Copies the page payloads this rebuild just built into one KV value.
+ *
+ * Only today's rows are copied: the guard answers "the page as it was", and a
+ * past day is already frozen in D1, so it is still there when the allowance
+ * recovers.
+ */
+async function writeEarlierBundle(
+  env: CacheEnv,
+  rows: { key: string; payload: unknown }[],
+  today: string,
+  computedAt: number
+): Promise<void> {
+  const stats: Record<string, Record<string, unknown>> = {};
+  const dishesToday: Record<string, Record<string, Record<string, unknown>>> = {};
+  const agg: Record<string, Record<string, unknown>> = {};
+  const daily: Record<string, Record<string, Record<string, unknown>>> = {};
+  let dishesAll: Record<string, Record<string, unknown>> | undefined;
+
+  for (const row of rows) {
+    const statsMatch = /^stats:v1:(\d{4}-\d{2}-\d{2}):(-?\d+)$/.exec(row.key);
+    if (statsMatch && statsMatch[1] === today) {
+      stats[statsMatch[2]] = row.payload as Record<string, unknown>;
+      continue;
+    }
+    const dishesMatch = /^dishes:v1:today:(\d{4}-\d{2}-\d{2}):(-?\d+)$/.exec(row.key);
+    if (dishesMatch && dishesMatch[1] === today) {
+      const bundle = row.payload as Record<string, Record<string, unknown>>;
+      dishesToday[dishesMatch[2]] = bundle;
+      if (bundle.agg) agg[dishesMatch[2]] = bundle.agg;
+      continue;
+    }
+    if (row.key === dishListKey(null)) {
+      dishesAll = row.payload as Record<string, Record<string, unknown>>;
+      continue;
+    }
+    const dailyMatch = /^daily:v1:(\d{4}-\d{2}-\d{2}):(-?\d+)$/.exec(row.key);
+    if (dailyMatch && dailyMatch[1] === today) {
+      daily[dailyMatch[2]] = row.payload as Record<string, Record<string, unknown>>;
+    }
+  }
+
+  await writeEarlier(env, { stats, dishesToday, agg, daily, dishesAll }, computedAt);
+}
+
+/** The poll's day: New York, not UTC, the same day a vote lands on. */
+const POLL_TIME_ZONE = 'America/New_York';
+
+function schoolDay(now: number): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: POLL_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date(now));
+}
+
+/** One day's two vote counts, from that day's rows only. */
+async function dayCounts(env: CacheEnv, day: string): Promise<{ ck: number; gf: number }> {
+  const rows = await env.RATINGS_DB
+    .prepare('SELECT side, COUNT(*) AS n FROM votes WHERE day = ? GROUP BY side')
+    .bind(day)
+    .all<{ side: string; n: number }>();
+  const out = { ck: 0, gf: 0 };
+  for (const row of rows.results ?? []) {
+    if (row.side === 'classicKitchen') out.ck = Number(row.n) || 0;
+    if (row.side === 'globalFare') out.gf = Number(row.n) || 0;
+  }
+  return out;
+}
+
+/** Every day's two counts, read once, on the first run after this deploy. */
+async function everyDayCounts(env: CacheEnv): Promise<Record<string, { ck: number; gf: number }>> {
+  const out: Record<string, { ck: number; gf: number }> = {};
+  try {
+    const rows = await env.RATINGS_DB
+      .prepare(
+        `SELECT day,
+                SUM(CASE WHEN side = 'classicKitchen' THEN 1 ELSE 0 END) AS ck,
+                SUM(CASE WHEN side = 'globalFare' THEN 1 ELSE 0 END) AS gf
+           FROM votes GROUP BY day`
+      )
+      .all<{ day: string; ck: number; gf: number }>();
+    for (const row of rows.results ?? []) {
+      out[String(row.day)] = { ck: Number(row.ck) || 0, gf: Number(row.gf) || 0 };
+    }
+  } catch {
+    // No votes table yet: an empty map, and the poll says nothing is ready.
+  }
+  return out;
+}
+
+/** The day's mean score per side, from that day's score rows only. */
+async function dayMeans(env: CacheEnv, day: string): Promise<EarlierVotes['means']> {
+  const means: EarlierVotes['means'] = {
+    classicKitchen: { n: 0, mean: null },
+    globalFare: { n: 0, mean: null }
+  };
+  try {
+    const rows = await env.RATINGS_DB
+      .prepare('SELECT side, COUNT(*) AS n, AVG(score) AS mean FROM side_scores WHERE day = ? GROUP BY side')
+      .bind(day)
+      .all<{ side: string; n: number; mean: number | null }>();
+    for (const row of rows.results ?? []) {
+      if (row.side !== 'classicKitchen' && row.side !== 'globalFare') continue;
+      const n = Number(row.n) || 0;
+      means[row.side] = { n, mean: n ? Math.round((Number(row.mean) || 0) * 1000) / 1000 : null };
+    }
+  } catch {
+    // No scores table yet: both sides read zero.
+  }
+  return means;
+}
+
+/** Whether the day's menu is in the database: the same signal the poll opens on. */
+async function menuIsUp(env: CacheEnv, day: string): Promise<boolean> {
+  try {
+    const row = await env.RATINGS_DB.prepare('SELECT date FROM menu_days WHERE date = ?')
+      .bind(day)
+      .first<{ date: string }>();
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The poll numbers the whole page shares: today's split, today's means, and every
+ * closed day's two counts.
+ *
+ * The closed days are the expensive part, and they never change: a vote is only
+ * accepted for the school's today, so once a day has ended its counts are final.
+ * So the map is kept in KV and only today and yesterday are re-read. Before the
+ * first run there is no map, and the whole votes table is read once to make it.
+ */
+export async function refreshEarlierVotes(
+  env: CacheEnv,
+  options: { force?: boolean } = {}
+): Promise<boolean> {
+  const now = Date.now();
+  const today = schoolDay(now);
+  const previous: EarlierBundle | null = await readEarlier(env);
+  if (!options.force && previous?.votes?.date === today) return false;
+
+  const outcomes: Record<string, { ck: number; gf: number }> = previous?.votes?.outcomes
+    ? { ...previous.votes.outcomes }
+    : await everyDayCounts(env);
+
+  const yesterday = shiftDate(today, -1);
+  for (const day of [today, yesterday]) {
+    const counts = await dayCounts(env, day);
+    if (counts.ck + counts.gf > 0) outcomes[day] = counts;
+    else if (day === today) outcomes[day] = counts;
+    else delete outcomes[day];
+  }
+
+  // "Enough days to train on": a day with at least three votes, in the last 90
+  // days, capped at the fourteen the prediction needs.
+  const since = shiftDate(today, -90);
+  const ready = Object.entries(outcomes).filter(
+    ([day, entry]) => day >= since && entry.ck + entry.gf >= 3
+  ).length;
+
+  const counts = outcomes[today] ?? { ck: 0, gf: 0 };
+  const total = counts.ck + counts.gf;
+  const votes: EarlierVotes = {
+    date: today,
+    open: await menuIsUp(env, today),
+    total,
+    split: { classicKitchen: counts.ck, globalFare: counts.gf },
+    shares: {
+      classicKitchen: total ? Math.round((counts.ck / total) * 1000) / 1000 : 0,
+      globalFare: total ? Math.round((counts.gf / total) * 1000) / 1000 : 0
+    },
+    means: await dayMeans(env, today),
+    days: Math.min(14, ready),
+    outcomes
+  };
+
+  await writeEarlier(env, { votes }, now);
+  return true;
 }
 
 function scopeFor(date: string, offset: number): Scope {

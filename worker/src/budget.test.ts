@@ -1,0 +1,253 @@
+/**
+ * The day's read guard.
+ *
+ * The outage this prevents: the free plan allows five million rows read a day,
+ * the allowance ran out at about 12:05 UTC on 9 December 2026, and every
+ * ratings route answered 503 until midnight. These tests pin the three things
+ * that must hold now:
+ *
+ *   - Under the guard, a read route reads the database as before.
+ *   - At the guard, a read route answers from KV and touches no database at all.
+ *   - Above the guard, a vote still writes. The guard is a read limit, not a
+ *     freeze.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { Miniflare } from 'miniflare';
+import { readFileSync } from 'node:fs';
+import worker from './index';
+import { refreshSnapshots } from './snapshots';
+import {
+  GUARD_ROWS,
+  budgetKey,
+  readBudget,
+  readEarlier,
+  resetBudget,
+  resetBudgetCache,
+  spend,
+  utcDay,
+  type BudgetEnv
+} from './budget';
+import type { Env } from './dispatch';
+
+let mf: Miniflare;
+let db: D1Database;
+let kv: KVNamespace;
+
+const DAY = utcDay();
+
+/** A database that fails the test if anything reads it. */
+const NO_D1 = new Proxy({} as D1Database, {
+  get() {
+    throw new Error('the guard must not read D1');
+  }
+});
+
+const withDb = (): Env => ({ RATINGS_DB: db, STATUS_KV: kv }) as unknown as Env;
+const withoutDb = (): Env => ({ RATINGS_DB: NO_D1, STATUS_KV: kv }) as unknown as Env;
+
+const get = (path: string) => new Request(`https://example.org${path}`);
+
+beforeAll(async () => {
+  mf = new Miniflare({
+    modules: true,
+    script: 'export default { fetch() { return new Response("ok") } }',
+    d1Databases: ['RATINGS_DB'],
+    kvNamespaces: ['STATUS_KV']
+  });
+  db = await mf.getD1Database('RATINGS_DB');
+  kv = (await mf.getKVNamespace('STATUS_KV')) as unknown as KVNamespace;
+
+  for (const statement of readFileSync('schema.sql', 'utf8').split(';').filter((part) => part.trim())) {
+    await db.prepare(statement).run();
+  }
+
+  // A day with a menu, two votes and a rating, then the cron's rebuild: the
+  // same path a real day takes, and it leaves the KV bundle the guard serves.
+  await db
+    .prepare('INSERT OR REPLACE INTO menu_days (date, payload, updated_at) VALUES (?, ?, ?)')
+    .bind(DAY, '{}', Date.now())
+    .run();
+  await db
+    .prepare('INSERT OR REPLACE INTO votes (day, person, side, created_at, updated_at, changes) VALUES (?, ?, ?, ?, ?, 0)')
+    .bind(DAY, 'rater-a', 'classicKitchen', Date.now(), Date.now())
+    .run();
+  await db
+    .prepare('INSERT OR REPLACE INTO votes (day, person, side, created_at, updated_at, changes) VALUES (?, ?, ?, ?, ?, 0)')
+    .bind(DAY, 'rater-b', 'globalFare', Date.now(), Date.now())
+    .run();
+  await db
+    .prepare('INSERT OR REPLACE INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
+    .bind('salmon', 'rater-a', 5, Date.now())
+    .run();
+
+  await refreshSnapshots(withDb(), { force: true });
+});
+
+afterAll(async () => {
+  await mf.dispose();
+});
+
+beforeEach(async () => {
+  await kv.delete(budgetKey(DAY));
+  resetBudgetCache();
+});
+
+describe("the day's counter", () => {
+  test('starts at zero and does not trip', async () => {
+    const budget = await readBudget({ STATUS_KV: kv } as BudgetEnv);
+    expect(budget.rows).toBe(0);
+    expect(budget.tripped).toBe(false);
+  });
+
+  test('adds what a route read, and writes it to KV', async () => {
+    // The first spend in an isolate flushes at once, so the test does not wait
+    // for the five-minute batch window.
+    await spend({ STATUS_KV: kv } as BudgetEnv, 305);
+    const stored = Number(await kv.get(budgetKey(DAY)));
+    expect(stored).toBe(305);
+    const budget = await readBudget({ STATUS_KV: kv } as BudgetEnv);
+    expect(budget.rows).toBe(305);
+  });
+
+  test('trips at 80% of the five million rows', async () => {
+    expect(GUARD_ROWS).toBe(4_000_000);
+    await kv.put(budgetKey(DAY), String(GUARD_ROWS - 1));
+    expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).tripped).toBe(false);
+    await kv.put(budgetKey(DAY), String(GUARD_ROWS));
+    expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).tripped).toBe(true);
+  });
+
+  test('resets at midnight, and only once', async () => {
+    await kv.put(budgetKey(DAY), String(1234));
+    const kept = await resetBudget({ STATUS_KV: kv } as BudgetEnv);
+    expect(kept).toEqual({ day: DAY, started: false });
+    expect(Number(await kv.get(budgetKey(DAY)))).toBe(1234);
+
+    // A new UTC day has no key, so the first tick of that day starts it at zero.
+    const tomorrow = Date.parse(`${DAY}T00:00:00Z`) + 86_400_000;
+    const started = await resetBudget({ STATUS_KV: kv } as BudgetEnv, tomorrow);
+    expect(started?.started).toBe(true);
+    expect(await kv.get(budgetKey(utcDay(tomorrow)))).toBe('0');
+  });
+
+  test('a deploy without KV keeps working, and never trips', async () => {
+    await spend({} as BudgetEnv, 1000);
+    expect((await readBudget({} as BudgetEnv)).tripped).toBe(false);
+  });
+});
+
+describe('a normal day reads the database', () => {
+  test('a page number comes from D1 under the guard', async () => {
+    const response = await worker.fetch(get(`/api/stats?date=${DAY}&offset=240`), withDb());
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as any;
+    expect(body.showingEarlier).toBeUndefined();
+    expect(body.totalRatings).toBe(1);
+  });
+
+  test('the request is charged to the day', async () => {
+    await worker.fetch(get(`/api/stats?date=${DAY}&offset=240`), withDb());
+    // The spend writes on the first call of a fresh isolate.
+    expect(Number(await kv.get(budgetKey(DAY)))).toBeGreaterThan(0);
+  });
+});
+
+describe('at the guard the reads come from KV', () => {
+  beforeEach(async () => {
+    await kv.put(budgetKey(DAY), String(GUARD_ROWS));
+  });
+
+  test('a page number answers with the earlier data and reads no D1 row', async () => {
+    const response = await worker.fetch(get(`/api/stats?date=${DAY}&offset=240`), withoutDb());
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as any;
+    expect(body.showingEarlier).toBe(true);
+    expect(body.earlierAsOf).toBeTruthy();
+    expect(body.earlierReason).toContain('4,000,000');
+    expect(typeof body.totalRatings).toBe('number');
+  });
+
+  test('the dish list, the per-dish counts and the volume graph answer too', async () => {
+    for (const path of [
+      `/api/dishes?scope=today&date=${DAY}&offset=240`,
+      `/api/ratings?dishes=salmon&date=${DAY}&offset=240`,
+      `/api/ratings/daily?date=${DAY}&offset=240`
+    ]) {
+      const response = await worker.fetch(get(path), withoutDb());
+      expect(response.status, path).toBe(200);
+      const body = (await response.json()) as any;
+      expect(body.showingEarlier, path).toBe(true);
+    }
+  });
+
+  test('the poll split comes from KV, and the poll stays open', async () => {
+    const response = await worker.fetch(
+      get(`/api/votes/day?date=${DAY.replace(/-/g, '-')}`),
+      withoutDb()
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as any;
+    expect(body.showingEarlier).toBe(true);
+    // Two votes: one each side.
+    expect(body.split).toEqual({ classicKitchen: 1, globalFare: 1 });
+    // A vote is a write, and the guard is a read limit: the poll must stay open.
+    expect(body.open).toBe(true);
+  });
+
+  test('the person line is left blank rather than guessed', async () => {
+    const body = (await (
+      await worker.fetch(get('/api/votes/day'), withoutDb())
+    ).json()) as any;
+    expect(body.mine).toBeNull();
+    expect(body.stats).toBeNull();
+  });
+
+  test('a vote still writes while the guard is up', async () => {
+    const response = await worker.fetch(
+      new Request('https://example.org/api/votes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Person-ID': 'rater-c' },
+        body: JSON.stringify({ side: 'globalFare' })
+      }),
+      withDb()
+    );
+    expect(response.status).toBe(200);
+    const row = await db
+      .prepare('SELECT side FROM votes WHERE person = ?')
+      .bind('rater-c')
+      .first<{ side: string }>();
+    expect(row?.side).toBe('globalFare');
+  });
+
+  test('a rating still writes while the guard is up', async () => {
+    const response = await worker.fetch(
+      new Request('https://example.org/api/ratings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Person-ID': 'rater-d' },
+        body: JSON.stringify({ dish: 'Poutine', rating: 4 })
+      }),
+      withDb()
+    );
+    expect(response.status).toBe(200);
+    const row = await db
+      .prepare('SELECT rating FROM dish_ratings WHERE person = ?')
+      .bind('rater-d')
+      .first<{ rating: number }>();
+    expect(Number(row?.rating)).toBe(4);
+  });
+
+  test('a menu route is not answered with page data it does not have', async () => {
+    // The guard never invents an answer for a route outside the bundle: the
+    // menu routes keep their own path.
+    const response = await worker.fetch(get(`/api/menu/day?date=${DAY}`), withoutDb());
+    expect(response.status).toBe(503);
+  });
+
+  test('the bundle is written by the cron, not by a request', async () => {
+    const bundle = await readEarlier({ STATUS_KV: kv } as BudgetEnv);
+    expect(bundle).not.toBeNull();
+    expect(Object.keys(bundle?.stats ?? {})).toContain('240');
+    expect(bundle?.votes?.date).toBeTruthy();
+    expect(Object.keys(bundle?.votes?.outcomes ?? {}).length).toBeGreaterThan(0);
+  });
+});

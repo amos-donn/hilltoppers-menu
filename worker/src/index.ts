@@ -1,7 +1,8 @@
 import { dispatch, type Env } from './dispatch';
 import { refreshLeaderboards } from './leaderboard';
 import { syncMenu } from './sync';
-import { refreshSnapshots } from './snapshots';
+import { refreshEarlierVotes, refreshSnapshots } from './snapshots';
+import { resetBudget } from './budget';
 import { handleStatus, refreshStatus, type StatusEnv, type WorkerEnv } from './status';
 import { json } from './http';
 
@@ -31,6 +32,10 @@ async function refreshCaches(env: Env, now: number): Promise<void> {
 
   const result = await refreshSnapshots(env, { force: fixed });
   if (result.rebuilt) console.log('[cache]', JSON.stringify(result));
+
+  // After midnight in Vermont the bundle still holds yesterday's poll numbers.
+  // This reads one KV value and recomputes only when the day really rolled.
+  await refreshEarlierVotes(env);
 
   if (fixed) {
     const built = await refreshLeaderboards(env, now);
@@ -71,6 +76,16 @@ export default {
       refreshStatus(env as StatusEnv, Date.now())
         .then((result) => console.log('[status]', JSON.stringify(result)))
         .catch((error: unknown) => console.error('[status]', error))
+    );
+
+    // The day's read counter starts at zero. The key is per UTC day, so this is
+    // the midnight reset made visible: it writes only when the key is new.
+    ctx.waitUntil(
+      resetBudget(env)
+        .then((result) => {
+          if (result?.started) console.log('[budget]', JSON.stringify(result));
+        })
+        .catch((error: unknown) => console.error('[budget]', error))
     );
 
     if (MENU_SYNC_CRONS.includes(event.cron)) {

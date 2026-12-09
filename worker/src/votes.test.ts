@@ -142,7 +142,9 @@ describe('the vote', () => {
     expect(res.status).toBe(429);
     const body = await bodyOf(res);
     expect(body.total).toBe(1);
-  });
+    // Twenty-two round trips through a local database: the default five-second
+    // limit is a coin toss, and a timeout here leaks votes into the next test.
+  }, 30_000);
 });
 
 describe('removing a vote', () => {

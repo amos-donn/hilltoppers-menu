@@ -166,3 +166,10 @@ CREATE TABLE IF NOT EXISTS side_scores (
 );
 
 CREATE INDEX IF NOT EXISTS side_scores_by_day ON side_scores (day);
+
+-- One row per person who has ever voted. The dashboard counts people, and
+-- reading every vote row to do it is one row per person per day, so this table
+-- is the same answer for a fraction of the reads. The trigger that fills it is
+-- made by the Worker (ensureVotesSchema in src/votes.ts), because a schema file
+-- split on one semicolon per statement cannot carry a trigger body.
+CREATE TABLE IF NOT EXISTS voters (person TEXT PRIMARY KEY);

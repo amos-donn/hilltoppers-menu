@@ -1679,6 +1679,9 @@
         }
 
         let votesUnavailable = false; // the count read failed; say so, do not guess
+        // The worker answers from its saved copy when the day's database reads
+        // are nearly spent. The number is then real but older, and it says so.
+        let votesEarlier = false;
 
         /** Flat bar: the fill against the threshold, and one quiet line under it. */
         function paintVoteProgress(count) {
@@ -1693,12 +1696,13 @@
           progressFill.style.width = (Math.min(votes, TRUSTED_VOTES) / TRUSTED_VOTES) * 100 + '%';
           progressTrack.setAttribute('aria-valuemax', String(TRUSTED_VOTES));
           progressTrack.setAttribute('aria-valuenow', String(Math.min(votes, TRUSTED_VOTES)));
+          const earlier = votesEarlier ? ' · showing earlier data' : '';
           if (!votes) {
-            progressLabel.textContent = 'no votes yet today';
+            progressLabel.textContent = 'no votes yet today' + earlier;
           } else if (votes >= TRUSTED_VOTES) {
-            progressLabel.textContent = votes + ' of ' + TRUSTED_VOTES + ' votes today, enough';
+            progressLabel.textContent = votes + ' of ' + TRUSTED_VOTES + ' votes today, enough' + earlier;
           } else {
-            progressLabel.textContent = votes + ' of ' + TRUSTED_VOTES + ' votes today';
+            progressLabel.textContent = votes + ' of ' + TRUSTED_VOTES + ' votes today' + earlier;
           }
         }
 
@@ -1709,6 +1713,7 @@
             if (!data || (data.total === undefined && !data.split)) throw new Error('No count');
             voteCount = voteCountOf(data);
             votesUnavailable = false;
+            votesEarlier = Boolean(data.showingEarlier);
           } catch (error) {
             // A refused read is not zero votes: never show a count that was
             // not read.

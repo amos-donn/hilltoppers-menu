@@ -31,6 +31,7 @@ import { fitBradleyTerry, type BtPair } from './bt';
 import { LOG_CAP } from './bt';
 import { ensureRatingsSchema } from './shared';
 import { freshness, pageCacheHeaders, type CacheEnv } from './cache';
+import { writeEarlier } from './budget';
 import { DEFAULT_OFFSETS } from './snapshots';
 
 export interface LeaderboardEnv {
@@ -473,11 +474,16 @@ export async function refreshLeaderboards(env: CacheEnv, now: number = Date.now(
   const today = new Date(now).toISOString().slice(0, 10);
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   let built = 0;
+  // Today's board also goes into the gap-day bundle, so a page can still open
+  // the strength table on a day the database's rows are nearly spent.
+  const boards: Record<string, Record<string, unknown>> = {};
   for (const date of [today, yesterday]) {
     for (const offset of DEFAULT_OFFSETS) {
-      await rebuildLeaderboard(env, { date, offset });
+      const board = await rebuildLeaderboard(env, { date, offset });
+      if (date === today) boards[String(offset)] = board.payload;
       built += 1;
     }
   }
+  await writeEarlier(env, { leaderboard: boards }, now);
   return built;
 }

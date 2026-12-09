@@ -5571,10 +5571,14 @@
             `${tzOffset()} minute UTC offset, and only counts ratings cast that day. ` +
             'A dish served at two stations counts toward both, so the per-section figures can add up ' +
             `to more than the totals. A dish needs ${MIN_RATINGS} ratings to enter the ranked list.</p></details>`;
-          statusEl.textContent = `Updated ${new Date().toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit'
-          })}`;
+          // When the worker is answering from its saved copy, the numbers are
+          // real but older than the clock. Say which one this is.
+          statusEl.textContent = state.stats.showingEarlier
+            ? 'Showing earlier data. The ratings database has read its limit for today, so these numbers are from the last good copy.'
+            : `Updated ${new Date().toLocaleTimeString('en-US', {
+                hour: 'numeric',
+                minute: '2-digit'
+              })}`;
         } catch (error) {
           const message = `Could not reach the ratings API. ${error.message}`;
           if (state.stats) {

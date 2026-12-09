@@ -19,6 +19,12 @@ import { json } from './http';
 
 export interface CacheEnv {
   RATINGS_DB: D1Database;
+  /**
+   * The KV namespace the status checks use. The cron writes the last good page
+   * data here, so a read route can still answer on a day the database's free
+   * allowance is spent.
+   */
+  STATUS_KV?: KVNamespace;
 }
 
 /** A number older than this is still served, but it is marked stale. */

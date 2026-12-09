@@ -184,6 +184,16 @@ Every cached reply carries `asOf`, `ageSeconds` and `stale`, so an old number sa
 
 A key that is missing (the first view of a day, or a caller outside Vermont's two offsets) is computed once and stored, then refreshed with the rest.
 
+### The day's read budget (the guard)
+
+On 9 December 2026 the allowance ran out again at about 12:05 UTC, and the poll was the reason: `/api/votes/day` counted every day's votes to say whether the prediction was ready (90 days × 120 votes) and grouped every vote ever cast to count one person's right calls (36,000 rows). One page load read about 47,000 rows, and the five-minute status tick called the same route.
+
+Both reads now come from KV: the cron keeps a map of one entry per closed day, and a closed day cannot change because a vote is only accepted for the school's today. The same map answers `/api/votes/history`. The people count reads a `voters` table (one row per person, filled by a trigger) instead of one row per person per day.
+
+**The guard.** Every route that reads the database adds its rows to a counter in KV (`reads:v1:<UTC day>`, in the `STATUS_KV` namespace the status checks already use). At 4,000,000 rows — 80% of the allowance — the read routes answer from the last good page data, also in KV, with `showingEarlier: true`, and the pages say "Showing earlier data". Writes and votes keep working. The counter is per UTC day, so midnight is the reset, and the cron writes the new day's zero on its first tick.
+
+`docs/d1-reads.md` has the audit: the rows each route reads, the arithmetic for 120 voters a day, and the total (about 276,000 rows a day, 5.5% of the limit).
+
 ### Scopes and timezones
 
 `/api/stats` and `/api/dishes` answer twice: all-time, and restricted to a single day. The day is not the UTC day. Callers pass `date=YYYY-MM-DD&offset=<getTimezoneOffset()>` — the dashboard sends its own calendar date and offset — because the hall is in Vermont, and at 8pm Eastern the UTC date has already rolled over. Without the offset, a rating cast over dinner would land on tomorrow's menu. Ratings are stamped with `Date.now()`, so a day is a half-open window over `updated_at`; the history endpoint buckets with the same offset.

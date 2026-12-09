@@ -16,8 +16,9 @@ import { ensureMenuSchema, type MenuEnv } from './menu';
 import { ensurePersonSchema, readPersonId } from './person';
 import { markRatingsDirty } from './cache';
 import { ensureRatingsSchema } from './shared';
+import { readEarlier, type BudgetEnv } from './budget';
 
-export interface VotesEnv extends MenuEnv {}
+export interface VotesEnv extends MenuEnv, BudgetEnv {}
 
 const TIME_ZONE = 'America/New_York';
 const SIDES = ['classicKitchen', 'globalFare'] as const;
@@ -59,7 +60,16 @@ const SCHEMA_SQL = [
      changes INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY (day, person)
    )`,
-  `CREATE INDEX IF NOT EXISTS side_scores_by_day ON side_scores (day)`
+  `CREATE INDEX IF NOT EXISTS side_scores_by_day ON side_scores (day)`,
+  // One row per person who has ever voted. The dashboard's people count used
+  // to read every vote row, which is one row per person per day: the small
+  // table is the same answer for a fraction of the reads.
+  `CREATE TABLE IF NOT EXISTS voters (person TEXT PRIMARY KEY)`,
+  `CREATE TRIGGER IF NOT EXISTS votes_voter
+     AFTER INSERT ON votes
+   BEGIN
+     INSERT OR IGNORE INTO voters (person) VALUES (NEW.person);
+   END`
 ];
 
 let schemaReady = false;
@@ -75,6 +85,15 @@ export async function ensureVotesSchema(env: VotesEnv): Promise<void> {
   // The vote rows written before this used `device`; their old value becomes
   // `person`, so a person who already voted stays one person.
   await ensurePersonSchema(env.RATINGS_DB);
+  // The `voters` trigger only sees votes cast after it exists, so the votes
+  // written before it are copied once. The count is one row, so a warm isolate
+  // pays nothing and a first run pays one read of the votes table.
+  const voters = await env.RATINGS_DB
+    .prepare('SELECT COUNT(*) AS n FROM voters')
+    .first<{ n: number }>();
+  if (Number(voters?.n) === 0) {
+    await env.RATINGS_DB.prepare('INSERT OR IGNORE INTO voters (person) SELECT person FROM votes').run();
+  }
   schemaReady = true;
 }
 
@@ -149,6 +168,12 @@ async function menuIsUp(env: VotesEnv, day: string): Promise<boolean> {
  * entire votes table on every poll page view.
  */
 async function voteDays(env: VotesEnv): Promise<number> {
+  // The cron keeps this count in KV, from the daily totals it already reads.
+  // The query below stays as the fallback for a deploy without KV and for a
+  // KV value that has not been written yet.
+  const bundle = await readEarlier(env);
+  if (bundle?.votes && typeof bundle.votes.days === 'number') return bundle.votes.days;
+
   const since = new Date(Date.now() - PREDICTION_WINDOW_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -257,18 +282,7 @@ async function personStats(env: VotesEnv, person: string, today: string): Promis
   const closed = rows.filter((row) => row.day < today);
   if (!closed.length) return { daysVoted, streak, called: 0, callable: 0 };
 
-  const totals = await env.RATINGS_DB.prepare(
-    `SELECT day,
-            SUM(CASE WHEN side = 'classicKitchen' THEN 1 ELSE 0 END) AS ck,
-            SUM(CASE WHEN side = 'globalFare' THEN 1 ELSE 0 END) AS gf
-       FROM votes WHERE day < ? GROUP BY day`
-  )
-    .bind(today)
-    .all<{ day: string; ck: number; gf: number }>();
-
-  const byDay = new Map(
-    (totals.results ?? []).map((row) => [row.day, { ck: Number(row.ck) || 0, gf: Number(row.gf) || 0 }])
-  );
+  const byDay = await closedDayTotals(env, today);
 
   let called = 0;
   let callable = 0;
@@ -282,6 +296,41 @@ async function personStats(env: VotesEnv, person: string, today: string): Promis
   }
 
   return { daysVoted, streak, called, callable };
+}
+
+/**
+ * Every closed day's two counts: what the "called" tally compares against.
+ *
+ * It used to be one query over every vote row ever cast, on every page view and
+ * on every vote. The cron now keeps the same numbers in KV, one entry per day,
+ * and only the two days that can still gain a vote are re-read; a closed day
+ * cannot change, because a vote is only accepted for the school's today.
+ */
+async function closedDayTotals(
+  env: VotesEnv,
+  today: string
+): Promise<Map<string, { ck: number; gf: number }>> {
+  const bundle = await readEarlier(env);
+  if (bundle?.votes?.outcomes) {
+    return new Map(
+      Object.entries(bundle.votes.outcomes)
+        .filter(([day]) => day < today)
+        .map(([day, entry]) => [day, { ck: Number(entry.ck) || 0, gf: Number(entry.gf) || 0 }])
+    );
+  }
+
+  const totals = await env.RATINGS_DB.prepare(
+    `SELECT day,
+            SUM(CASE WHEN side = 'classicKitchen' THEN 1 ELSE 0 END) AS ck,
+            SUM(CASE WHEN side = 'globalFare' THEN 1 ELSE 0 END) AS gf
+       FROM votes WHERE day < ? GROUP BY day`
+  )
+    .bind(today)
+    .all<{ day: string; ck: number; gf: number }>();
+
+  return new Map(
+    (totals.results ?? []).map((row) => [String(row.day), { ck: Number(row.ck) || 0, gf: Number(row.gf) || 0 }])
+  );
 }
 
 async function dayState(env: VotesEnv, date: string, person: string | null): Promise<DayState> {
@@ -559,6 +608,37 @@ export async function getSideScoresDay(request: Request, env: VotesEnv): Promise
  */
 export async function votesHistory(env: VotesEnv): Promise<Response> {
   await ensureVotesSchema(env);
+
+  // The cron's day-by-day totals answer this without reading the votes table.
+  const bundle = await readEarlier(env);
+  if (bundle?.votes?.outcomes) {
+    const days = Object.entries(bundle.votes.outcomes)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .slice(-MAX_HISTORY_DAYS)
+      .map(([date, entry]) => {
+        const total = (Number(entry.ck) || 0) + (Number(entry.gf) || 0);
+        return {
+          date,
+          total,
+          split: { classicKitchen: Number(entry.ck) || 0, globalFare: Number(entry.gf) || 0 },
+          shares: {
+            classicKitchen: total ? Math.round(((Number(entry.ck) || 0) / total) * 1000) / 1000 : 0,
+            globalFare: total ? Math.round(((Number(entry.gf) || 0) / total) * 1000) / 1000 : 0
+          }
+        };
+      });
+    return json(
+      {
+        days,
+        prediction: {
+          ready: days.filter((day) => day.total >= PREDICTION_MIN_VOTES).length >= PREDICTION_DAYS,
+          daysNeeded: PREDICTION_DAYS
+        }
+      },
+      200
+    );
+  }
+
   const rows = await env.RATINGS_DB.prepare(
     `SELECT day, side, COUNT(*) AS n FROM votes GROUP BY day, side ORDER BY day LIMIT ?`
   )

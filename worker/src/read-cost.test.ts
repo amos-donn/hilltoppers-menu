@@ -23,6 +23,7 @@ import { refreshSnapshots } from './snapshots';
 
 let mf: Miniflare;
 let db: D1Database;
+let kv: KVNamespace;
 let env: RatingsEnv;
 
 /** Every statement the route ran, in order, since the last reset. */
@@ -46,6 +47,52 @@ function recorder(target: D1Database): D1Database {
           recorded.push(`BATCH of ${statements.length}`);
           return source.batch(statements);
         };
+      }
+      const value = Reflect.get(source, property, source);
+      return typeof value === 'function' ? value.bind(source) : value;
+    }
+  }) as D1Database;
+}
+
+/**
+ * A D1 handle that counts the rows each statement returned. A row read is what
+ * the free plan charges, so this is the number the guard adds up. Writes go
+ * through `run`, which returns one meta row and is not counted.
+ */
+function rowsDb(target: D1Database, counter: { rows: number }): D1Database {
+  return new Proxy(target, {
+    get(source, property) {
+      if (property === 'prepare') {
+        // `bind` must hand back a wrapped statement too, or the chain loses the
+        // counter at the first parameterised query.
+        const wrap = (statement: D1PreparedStatement): D1PreparedStatement =>
+          new Proxy(statement, {
+            get(inner, name) {
+              if (name === 'first') {
+                return async (...args: unknown[]) => {
+                  const row = await (inner.first as (...a: unknown[]) => Promise<unknown>)(...args);
+                  counter.rows += row ? 1 : 0;
+                  return row;
+                };
+              }
+              if (name === 'all') {
+                return async (...args: unknown[]) => {
+                  const result = (await (inner.all as (...a: unknown[]) => Promise<{ results?: unknown[] }>)(
+                    ...args
+                  )) as { results?: unknown[] };
+                  counter.rows += result.results?.length ?? 0;
+                  return result;
+                };
+              }
+              if (name === 'bind') {
+                return (...args: unknown[]) =>
+                  wrap((inner.bind as (...a: unknown[]) => D1PreparedStatement)(...args));
+              }
+              const value = Reflect.get(inner, name, inner);
+              return typeof value === 'function' ? value.bind(inner) : value;
+            }
+          });
+        return (sql: string) => wrap(source.prepare(sql));
       }
       const value = Reflect.get(source, property, source);
       return typeof value === 'function' ? value.bind(source) : value;
@@ -148,10 +195,12 @@ beforeAll(async () => {
   mf = new Miniflare({
     modules: true,
     script: 'export default { fetch() { return new Response("ok") } }',
-    d1Databases: ['RATINGS_DB']
+    d1Databases: ['RATINGS_DB'],
+    kvNamespaces: ['STATUS_KV']
   });
   db = await mf.getD1Database('RATINGS_DB');
-  env = { RATINGS_DB: recorder(db) } as unknown as RatingsEnv;
+  kv = (await mf.getKVNamespace('STATUS_KV')) as unknown as KVNamespace;
+  env = { RATINGS_DB: recorder(db), STATUS_KV: kv } as unknown as RatingsEnv;
 
   for (const statement of readFileSync('schema.sql', 'utf8').split(';').filter((part) => part.trim())) {
     await db.prepare(statement).run();
@@ -159,6 +208,12 @@ beforeAll(async () => {
 
   // A small, realistic day: two sides, three meals, a few raters.
   const day = new Date().toISOString().slice(0, 10);
+  // The poll only opens once the day's menu is in D1, the same signal the
+  // widget uses, so the vote measurement below needs it.
+  await db
+    .prepare('INSERT OR REPLACE INTO menu_days (date, payload, updated_at) VALUES (?, ?, ?)')
+    .bind(day, '{}', Date.now())
+    .run();
   await post('/api/dishes/catalog', {
     date: day,
     dishes: [],
@@ -187,6 +242,39 @@ beforeAll(async () => {
     expect(response.status).toBe(200);
   }
 
+  // A season of history at the size the outage met: 120 voters a day for 300
+  // days. Before the guard, one poll page load read all of it twice over.
+  const people = Array.from({ length: 120 }, (_, index) => `voter-${index}`);
+  const history: D1PreparedStatement[] = [];
+  const origin = Date.parse(`${day}T00:00:00Z`);
+  for (let back = 1; back <= 300; back++) {
+    const past = new Date(origin - back * 86_400_000).toISOString().slice(0, 10);
+    for (let at = 0; at < people.length; at += 15) {
+      // D1 caps a statement at 100 bound parameters, and this one binds five.
+      const chunk = people.slice(at, at + 15);
+      history.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO votes (day, person, side, created_at, updated_at, changes)
+             VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, 0)').join(', ')}`
+          )
+          .bind(
+            ...chunk.flatMap((person, index) => [
+              past,
+              person,
+              index % 2 ? 'globalFare' : 'classicKitchen',
+              origin,
+              origin
+            ])
+          )
+      );
+    }
+  }
+  for (let at = 0; at < history.length; at += 40) {
+    await db.batch(history.slice(at, at + 40));
+  }
+  await db.prepare('INSERT OR IGNORE INTO voters (person) SELECT person FROM votes').run();
+
   // The cron's rebuild, then a warm pass so every cold key exists before the
   // measurement: a page view in normal use finds the row already there.
   await refreshSnapshots(env, { force: true });
@@ -195,7 +283,9 @@ beforeAll(async () => {
     expect(response.status, `${path} warms`).toBe(200);
     await response.text();
   }
-});
+  // Thirty-six thousand seeded vote rows take longer than the default hook
+  // limit allows.
+}, 120_000);
 
 afterAll(async () => {
   await mf.dispose();
@@ -312,6 +402,83 @@ describe('read routes cost a row, not a scan', () => {
     // one invocation's statement budget on the free plan.
     console.log(`rebuild statements: ${recorded.length}`);
     expect(recorded.length).toBeLessThanOrEqual(40);
+  });
+
+  test('what one page load and one vote cost now', async () => {
+    const counted = { rows: 0 };
+    const pageEnv = { RATINGS_DB: rowsDb(db, counted), STATUS_KV: kv } as unknown as RatingsEnv;
+    const call = async (path: string) => {
+      counted.rows = 0;
+      const response = await worker.fetch(
+        new Request(`https://example.org${path}`, { headers: HEADERS }),
+        pageEnv
+      );
+      expect(response.status, path).toBe(200);
+      await response.text();
+      return counted.rows;
+    };
+
+    // The menu page: today's per-dish counts, today's dish list, the stats.
+    const menu = await call('/api/ratings?dishes=salmon,poutine');
+    const dishes = await call('/api/dishes?scope=today');
+    const stats = await call('/api/stats');
+
+    // The poll page: the day's split, and the same per-dish counts.
+    const poll = await call('/api/votes/day');
+    const pollRatings = await call('/api/ratings?dishes=salmon,poutine');
+
+    // One vote.
+    counted.rows = 0;
+    const voted = await worker.fetch(
+      new Request('https://example.org/api/votes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Person-ID': 'rater-a' },
+        body: JSON.stringify({ side: 'classicKitchen' })
+      }),
+      pageEnv
+    );
+    expect(voted.status).toBe(200);
+    await voted.text();
+    const vote = counted.rows;
+
+    const leaderboard = await call('/api/leaderboard');
+    const menuLoad = menu + dishes + stats;
+    const pollLoad = poll + pollRatings;
+    console.log(
+      [
+        `menu page load        ${String(menuLoad).padStart(4)} rows`,
+        `  /api/ratings        ${String(menu).padStart(4)}`,
+        `  /api/dishes         ${String(dishes).padStart(4)}`,
+        `  /api/stats          ${String(stats).padStart(4)}`,
+        `poll page load        ${String(pollLoad).padStart(4)} rows`,
+        `  /api/votes/day      ${String(poll).padStart(4)}`,
+        `one vote              ${String(vote).padStart(4)} rows`,
+        `one leaderboard view  ${String(leaderboard).padStart(4)} rows`
+      ].join('\n')
+    );
+
+    // The numbers in docs/d1-reads.md. A regression that scans a table shows up
+    // here as a jump, because a scan returns far more rows than the page holds.
+    expect(menuLoad).toBeLessThan(200);
+    expect(pollLoad).toBeLessThan(1_000);
+    expect(vote).toBeLessThan(1_000);
+    expect(leaderboard).toBeLessThan(5);
+  });
+
+  test("the day's split and the closed-day tally do not read every vote", async () => {
+    // The two reads that emptied the allowance: a 90-day group for the
+    // prediction, and one group over every vote ever cast for the person's
+    // "called" line. Both are bounded now.
+    const statements = await measure('/api/votes/day');
+    for (const sql of statements) {
+      const flat = sql.replace(/\s+/g, ' ');
+      if (/from votes/i.test(flat) && !/from voters/i.test(flat)) {
+        // A day bound or the caller's own rows: both are narrow, and the
+        // person query carries its own LIMIT.
+        const bounded = /\bday\s*=\s*\?/i.test(flat) || /person\s*=\s*\?/i.test(flat);
+        expect(bounded, `reads across days: ${flat.slice(0, 140)}`).toBe(true);
+      }
+    }
   });
 
   test('a cron tick with nothing to rebuild costs one row', async () => {
