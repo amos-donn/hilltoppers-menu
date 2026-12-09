@@ -31,6 +31,56 @@ and each signal is shrunk by how many people stood behind it.
 The line score is the number we try to match. **Not the vote count.** If a side
 wins the vote and scores badly, its line score goes down anyway.
 
+Every mark it uses is first centred on the person who gave it. See the centring
+rule below.
+
+## The centring rule: who gave the mark must not decide the number
+
+Both of Part A's numeric terms are means of marks, and a raw mean carries the
+person who gave it. A day that five generous graders rated scores high whatever
+was on the plate. A kitchen whose regulars mark hard reads as weak all year —
+and then Part B, which is asked to learn from food, learns "this kitchen is
+worse" when the truth is "its raters are harsher". The gap between the two
+halves would carry that error too, because Part B takes the person out and Part
+A would not.
+
+So one rule fixes what a mark is. **It is written here, once, and Part B cites
+it.** Before any mark is used, it is centred on the person who gave it:
+
+- **A person's own level** is the mean of their own marks, over all their marks,
+  across all days, on the same kind of thing. Side scores are centred on side
+  scores, and dish marks on dish marks. The two are never mixed: they are
+  different scales.
+- **A person's adjusted mark** is their mark, minus their own level, plus the
+  population level. The day's real level stays: a good day is still a good day.
+  The person's habit goes: a hard grader no longer sinks the side they picked.
+- **A person with few marks has no reliable personal level.** Their own level is
+  pulled toward the population level by `n / (n + k)`, with its own `k`. Someone
+  with one or two marks is treated close to an average grader, and cannot invent
+  a scale for themselves.
+- **A person who has only ever marked one side is a special case.** Their level
+  and that side's level cannot be separated from their marks alone: if they
+  always ate Classic and always mark low, nothing in their marks says whether
+  Classic is weak or they are strict. So their marks are **not** used to move
+  that side above or below the population level. Their marks join the population
+  level and stop there. Only a person with marks on both sides — or whose rated
+  dishes appear on both — may carry a personal offset that shifts a side's
+  number. That is the difference between a correction and a guess.
+
+Both numeric terms then use adjusted marks, and nothing else about them changes:
+
+- **mean side score (0.58)** is the mean of adjusted side scores, for that side
+  on that day,
+- **mean dish rating (0.30)** is the mean of adjusted dish marks on that line,
+  for that side on that day.
+
+This is the same person effect Part B removes, applied at the target as well.
+Part A and Part B now define a mark the same way.
+
+The two `k` values are separate. The centring rule has its own `k` for a
+person's level, and rule 2 below has a `k` for each signal. They are not the same
+number, and one does not replace the other.
+
 ## The signals and their weights
 
 All weights in one place. They must sum to 1.00, and a test asserts that. When
@@ -39,8 +89,8 @@ table below is that constant.
 
 | signal | weight | why this weight |
 | --- | --- | --- |
-| mean side score, 1 to 5 | **0.58** | The only signal that answers the question directly, from people who ate the side. It is one response per person per day, so there are few of them, but each one is about the meal as a whole. It carries the most weight because it is the closest thing to the truth we have. |
-| mean dish rating on that side | **0.30** | Many more rows than side scores: every dish can be rated by anyone. It sees individual dishes, which the side score cannot. It is still below the side score because a dish rating is about one plate, not the meal, and a person may rate a dish they did not eat as their own meal. It rises from 0.24 to 0.30 because it now shares the score with only one measure of the meal and one measure of how secure that measure is, and because it is the many-rows signal that sees individual plates. |
+| mean **adjusted** side score, 1 to 5 | **0.58** | The only signal that answers the question directly, from people who ate the side. It is one response per person per day, so there are few of them, but each one is about the meal as a whole. It carries the most weight because it is the closest thing to the truth we have. |
+| mean **adjusted** dish rating on that side | **0.30** | Many more rows than side scores: every dish can be rated by anyone. It sees individual dishes, which the side score cannot. It is still below the side score because a dish rating is about one plate, not the meal, and a person may rate a dish they did not eat as their own meal. It rises from 0.24 to 0.30 because it now shares the score with only one measure of the meal and one measure of how secure that measure is, and because it is the many-rows signal that sees individual plates. |
 | agreement (spread of the scores) | **0.08** | A **penalty**, not a signal. A line everyone splits on is not a secure 4. Wide disagreement pulls the line score toward the middle, where we are sure of less. It may only ever move a line score **down**: it never pushes a line up, and a line that is not split is not moved by it at all. |
 | **vote share** | **0.04** | The smallest weight of all, on purpose, and the **only count-based term left in the score**. It says who came, not how good the food was. Its only job is to record that one line drew the crowd, which is a real thing about the day but a poor thing to call quality. |
 |  | **1.00** | |
@@ -99,6 +149,14 @@ Coverage is now two things, and neither is the score:
   the same 4. The line score must not change, beyond floating point. Only the
   reported `n` and the band may change. With the old coverage weights this
   score rose. That was the bug, and this test is what proves it is gone.
+- **Leniency must not move a side.** Take one day. Rate it with a group of
+  generous people, and separately with a group of harsh people, where both
+  groups marked both sides on earlier days. Both groups must give the same two
+  line scores for that day. With raw means the generous day scored higher. That
+  was the bug.
+- **One strict regular must not sink their kitchen.** Add one person who marked
+  only Classic, every time, two points below the population. Classic's line
+  score must not fall. Only their presence at the population level may count.
 
 ## From the weighted mean to the Elo scale
 
@@ -167,16 +225,22 @@ lot". A 4 on a day of two strong dishes says "as good as the rest". Across the
 year the ratings stay in place and are preserved, so the same 4 means different
 things on different days unless the day and the plate are taken out first.
 
+Part A's centring rule is the first step here, and it is the same rule. The
+person's own level comes out of every dish mark, and a person who has only ever
+marked one side cannot move that side. Part B does not restate that step; it
+cites it. It adds one step of its own.
+
 So every rating is turned into a comparison: **this dish against the rest of
 what was on the plate that day, after removing the person's own scale and how
-good the day was overall.** Three things come out before anything is learned:
+good the day was overall.** The person's scale is the centring rule in Part A.
+Beyond it, two things come out before anything is learned:
 
-1. **the person's scale** — their own average mark, so a hard grader and a
-   generous grader land on the same footing,
-2. **the day's level** — how good that day's plates were overall,
-3. what is left: the dish's standing against its own plate that day.
+1. **the day's level** — how good that day's plates were overall,
+2. what is left: the dish's standing against its own plate that day.
 
-A dish is then judged on those residuals, not on raw stars.
+A dish is then judged on those residuals, not on raw stars. The target uses the
+same definition of a mark, so the gap between target and model is about the
+food, not about who rated.
 
 ## Dish numbers move like Elo
 
