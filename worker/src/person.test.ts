@@ -94,6 +94,17 @@ describe('the person header', () => {
   });
 });
 
+describe('the CORS answer', () => {
+  test('allows the person header the page sends', async () => {
+    const { corsHeaders } = await import('./http');
+    const allowed = corsHeaders()['Access-Control-Allow-Headers'];
+    expect(allowed).toContain('X-Person-ID');
+    // The old pages still send theirs, and a browser with one open must work.
+    expect(allowed).toContain('X-Device-ID');
+    expect(allowed).toContain('X-Rater-ID');
+  });
+});
+
 describe('the rename to one column', () => {
   test('moves the old id into person and keeps every row', async () => {
     for (const sql of OLD_SCHEMA) await db.prepare(sql).run();
