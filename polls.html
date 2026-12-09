@@ -575,11 +575,288 @@
         padding: 0;
       }
 
+      /* One dish, one hairline row: the name, its score, the stars from the
+         menu page, and the circled "i" that opens the same nutrition panel. */
       .lineup li {
-        padding: 9px 0;
+        padding: 8px 0;
         border-bottom: 1px solid var(--line);
         font-size: 13px;
         overflow-wrap: anywhere;
+      }
+
+      .dish-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .dish-name {
+        min-width: 0;
+      }
+
+      /* Small and quiet, the way the menu page writes it: the average and how
+         many ratings sit behind it. A dash when there are none. */
+      .dish-score {
+        flex: 0 0 auto;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .dish-tools {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 1px;
+      }
+
+      /* One tap sets the score. Each star keeps a 32 px target, so a thumb can
+         hit it at 360. */
+      .dish-stars {
+        display: inline-flex;
+        align-items: center;
+        margin-left: -6px;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .dish-stars:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+
+      .dish-stars[disabled] {
+        cursor: default;
+        opacity: 0.55;
+      }
+
+      .dish-stars .star {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        color: rgba(17, 17, 17, 0.22);
+      }
+
+      .dish-stars .star svg {
+        display: block;
+        width: 16px;
+        height: 16px;
+        fill: currentColor;
+      }
+
+      .dish-stars .star.is-on {
+        color: #e3a008;
+      }
+
+      .dish-info {
+        flex: 0 0 auto;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(17, 17, 17, 0.3);
+        border-radius: 50%;
+        background: none;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .dish-info-glyph {
+        width: 12px;
+        height: 12px;
+        display: block;
+        fill: currentColor;
+      }
+
+      .dish-info:hover {
+        color: #161b22;
+        border-color: rgba(17, 17, 17, 0.5);
+      }
+
+      .dish-info:focus-visible {
+        outline: 2px solid rgba(26, 127, 55, 0.55);
+        outline-offset: 2px;
+      }
+
+      /* The same nutrition panel the menu page opens, placed in JS so a card
+         or a column edge cannot clip it. */
+      .nutrition-panel {
+        position: fixed;
+        z-index: 80;
+        width: 244px;
+        max-width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+        overflow: auto;
+        padding: 10px 12px 11px;
+        background: #fbfcff;
+        border: 1px solid rgba(17, 17, 17, 0.16);
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(17, 17, 17, 0.1);
+        color: #161b22;
+        font-size: 11px;
+        line-height: 1.4;
+        text-align: left;
+      }
+
+      .nutrition-panel[hidden] {
+        display: none;
+      }
+
+      .nutrition-title {
+        margin: 0 0 2px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--green);
+      }
+
+      .ingredients-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 11px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .ingredients-toggle:focus-visible {
+        color: #161b22;
+        outline: 2px solid rgba(26, 127, 55, 0.45);
+        outline-offset: 2px;
+      }
+
+      .ingredients-caret {
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-top: 4px solid currentColor;
+        transition: transform 0.16s ease;
+      }
+
+      .ingredients-toggle[aria-expanded='true'] .ingredients-caret {
+        transform: rotate(180deg);
+      }
+
+      .ingredients-body {
+        display: grid;
+        grid-template-rows: 0fr;
+        visibility: hidden;
+        transition: grid-template-rows 0.16s ease, visibility 0s linear 0.16s;
+      }
+
+      .ingredients-body.open {
+        grid-template-rows: 1fr;
+        visibility: visible;
+        transition: grid-template-rows 0.16s ease;
+      }
+
+      .ingredients-body > div {
+        overflow: hidden;
+      }
+
+      .ingredient-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+        padding: 6px 0 2px;
+      }
+
+      .ingredient-pill {
+        background: rgba(17, 17, 17, 0.06);
+        color: #59616c;
+        border-radius: 4px;
+        padding: 0 5px;
+        font-size: 9px;
+        line-height: 1.7;
+      }
+
+      .ingredients-empty {
+        margin: 0;
+        padding: 4px 0 2px;
+        color: var(--muted);
+      }
+
+      .nutrition-pills {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        margin: 6px 0 0;
+      }
+
+      .nutrition-pills + .nutrition-pills {
+        margin-top: 4px;
+      }
+
+      .diet-pill,
+      .allergen-pill {
+        border-radius: 4px;
+        border: 1px solid transparent;
+        padding: 1px 6px;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .diet-pill {
+        background: rgba(26, 127, 55, 0.12);
+        color: #1f6f2b;
+      }
+
+      .allergen-pill {
+        background: #fdf1e4;
+        border-color: #eccaa5;
+        color: #9a5a1e;
+      }
+
+      .pills-label {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .nutrition-portion {
+        margin: 0 0 6px;
+        color: var(--muted);
+      }
+
+      .nutrition-list {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 10px;
+      }
+
+      .nutrition-list dt {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .nutrition-list dd {
+        margin: 0;
+        text-align: right;
+        font-weight: 600;
+      }
+
+      .nutrition-empty {
+        margin: 0;
+        color: var(--muted);
       }
 
       .lineup p {
@@ -616,8 +893,10 @@
           height: 18px;
         }
 
+        /* One column at 360: two narrow columns cannot hold a 32 px star row. */
         .lineups {
-          gap: 14px;
+          grid-template-columns: 1fr;
+          gap: 18px;
         }
 
         .said {
@@ -827,6 +1106,346 @@
           return out;
         }
 
+        /* ---------- dish ratings and the nutrition panel ---------- */
+
+        // The menu page's own rater id, so a rating here is the same rating there.
+        const RATER_KEY = 'hilltoppers-rater-id';
+        const STAR_PATH =
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.5 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z"/></svg>';
+        const NUTRIENT_ROWS = ['Calories', 'Total Fat', 'Sodium', 'Carbs', 'Protein', 'Sugars'];
+        const DIET_LABELS = new Set(['vegetarian', 'vegan', 'bewell']);
+
+        let dishDetails = {}; // name -> the day's nutrition record
+        let ratingBusy = false;
+
+        function escapeHtml(value) {
+          const div = document.createElement('div');
+          div.textContent = String(value);
+          return div.innerHTML;
+        }
+
+        function escapeAttr(value) {
+          return escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        /** The ratings store keys a dish by its name, the way the menu page does. */
+        function dishKey(name) {
+          return String(name).trim().toLowerCase().replace(/\s+/g, ' ');
+        }
+
+        function raterId() {
+          let id = null;
+          try {
+            id = localStorage.getItem(RATER_KEY);
+          } catch (error) {
+            // Private mode: a per-load id still lets a rating save.
+          }
+          if (!id) {
+            id =
+              crypto && crypto.randomUUID
+                ? crypto.randomUUID()
+                : 'r-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+            try {
+              localStorage.setItem(RATER_KEY, id);
+            } catch (error) {
+              // Ignore.
+            }
+          }
+          return id;
+        }
+
+        const RATER = raterId();
+
+        /** One dish row: name and score on top, stars and the glyph under it. */
+        function dishRow(name) {
+          const li = document.createElement('li');
+          li.dataset.dish = dishKey(name);
+
+          const head = document.createElement('div');
+          head.className = 'dish-head';
+          const label = document.createElement('span');
+          label.className = 'dish-name';
+          label.textContent = name;
+          const score = document.createElement('span');
+          score.className = 'dish-score';
+          score.textContent = '\u2014';
+          score.title = 'No ratings yet';
+          head.append(label, score);
+
+          const tools = document.createElement('div');
+          tools.className = 'dish-tools';
+
+          const stars = document.createElement('button');
+          stars.type = 'button';
+          stars.className = 'dish-stars';
+          stars.dataset.dish = dishKey(name);
+          stars.dataset.name = name;
+          stars.setAttribute('aria-label', 'Rate ' + name);
+          for (let value = 1; value <= 5; value += 1) {
+            const star = document.createElement('span');
+            star.className = 'star';
+            star.dataset.value = String(value);
+            star.innerHTML = STAR_PATH;
+            stars.appendChild(star);
+          }
+
+          const info = document.createElement('button');
+          info.type = 'button';
+          info.className = 'dish-info';
+          info.dataset.dishName = name;
+          info.setAttribute('aria-label', 'Nutrition for ' + name);
+          info.setAttribute('aria-expanded', 'false');
+          info.innerHTML =
+            '<svg class="dish-info-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8.35" cy="4.75" r="1.45"/><path d="M7.3 7.5h1.7l-1.1 5.2H6.2z"/></svg>';
+
+          tools.append(stars, info);
+          li.append(head, tools);
+          return li;
+        }
+
+        function paintDish(li, entry) {
+          if (!li) return;
+          const score = li.querySelector('.dish-score');
+          const stars = li.querySelector('.dish-stars');
+          const count = entry && entry.count ? Number(entry.count) : 0;
+          const mine = entry && entry.myRating ? Number(entry.myRating) : 0;
+          const average = count ? Number(entry.average) : 0;
+
+          // Never a fake zero: a dish with no ratings gets a dash.
+          if (count) {
+            score.textContent = average.toFixed(1) + ' (' + count + ')';
+            score.title = average.toFixed(1) + ' out of 5 from ' + count + (count === 1 ? ' rating' : ' ratings');
+          } else {
+            score.textContent = '\u2014';
+            score.title = 'No ratings yet';
+          }
+
+          const filled = Math.round(average);
+          stars.querySelectorAll('.star').forEach((star) => {
+            star.classList.toggle('is-on', Number(star.dataset.value) <= filled);
+          });
+          stars.dataset.mine = mine ? String(mine) : '';
+          stars.setAttribute(
+            'aria-label',
+            'Rate ' + stars.dataset.name + (mine ? ', your rating is ' + mine + ' of 5' : '')
+          );
+        }
+
+        /** Fills every row on screen from one request for all the names. */
+        async function loadRatings() {
+          const ids = [...new Set(
+            Array.from(lineupsEl.querySelectorAll('li[data-dish]')).map((li) => li.dataset.dish)
+          )];
+          if (!ids.length) return;
+          try {
+            const response = await fetch(API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')), {
+              cache: 'no-store',
+              headers: { 'X-Rater-ID': RATER }
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            const map = (data && data.ratings) || {};
+            lineupsEl.querySelectorAll('li[data-dish]').forEach((li) => {
+              paintDish(li, map[li.dataset.dish] || null);
+            });
+          } catch (error) {
+            // The dash stays: the lists are still readable without a score.
+          }
+        }
+
+        async function setRating(stars, value) {
+          if (ratingBusy) return;
+          const li = stars.closest('li');
+          const dish = stars.dataset.dish;
+          const mine = Number(stars.dataset.mine || 0);
+          ratingBusy = true;
+          stars.disabled = true;
+          try {
+            // A second tap on your own value removes it, through the same
+            // delete route the menu page uses.
+            const removing = mine === value;
+            const response = await fetch(API + '/api/ratings', {
+              method: removing ? 'DELETE' : 'POST',
+              cache: 'no-store',
+              headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER },
+              body: JSON.stringify(removing ? { dish } : { dish, rating: value })
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            paintDish(li, (data && data.rating) || null);
+            clearError();
+          } catch (error) {
+            showError('Could not save the rating. Try again.');
+          } finally {
+            stars.disabled = false;
+            ratingBusy = false;
+          }
+        }
+
+        /* ---------- the nutrition panel ---------- */
+
+        const nutritionPanel = document.createElement('div');
+        nutritionPanel.className = 'nutrition-panel';
+        nutritionPanel.hidden = true;
+        document.body.appendChild(nutritionPanel);
+        let nutritionOwner = null;
+
+        function nutrientValue(detail, label) {
+          const wanted = label.toLowerCase();
+          const row = (detail.nutrients || []).find(
+            (entry) => String(entry[0]).toLowerCase() === wanted
+          );
+          return row ? String(row[1] || '').trim() : '';
+        }
+
+        function ingredientPills(ingredients) {
+          const items = (Array.isArray(ingredients) ? ingredients : [])
+            .map((entry) => String(entry).trim())
+            .filter(Boolean);
+          if (!items.length) return '';
+          return `<div class="ingredient-pills">${items
+            .map((entry) => {
+              const label = entry.replace(/\s*[([].*$/, '').trim() || entry;
+              return `<span class="ingredient-pill" title="${escapeAttr(entry)}">${escapeHtml(label)}</span>`;
+            })
+            .join('')}</div>`;
+        }
+
+        function ingredientsBlock(detail) {
+          const ingredients = detail && Array.isArray(detail.ingredients) ? detail.ingredients : [];
+          const body = ingredients.length
+            ? ingredientPills(ingredients)
+            : '<p class="ingredients-empty">Not listed</p>';
+          return `
+            <button type="button" class="ingredients-toggle" aria-expanded="false">
+              <span>Ingredients</span>
+              <span class="ingredients-caret" aria-hidden="true"></span>
+            </button>
+            <div class="ingredients-body"><div>${body}</div></div>`;
+        }
+
+        function nutritionHtml(name) {
+          const detail = dishDetails[name] || null;
+          const title = `<p class="nutrition-title">${escapeHtml(name)}</p>`;
+          const ingredients = ingredientsBlock(detail);
+          if (!detail || !Array.isArray(detail.nutrients) || detail.nutrients.length === 0) {
+            return `${title}${ingredients}<p class="nutrition-empty">Nutrition not available.</p>`;
+          }
+
+          const rows = NUTRIENT_ROWS.map((label) => {
+            const value = nutrientValue(detail, label);
+            if (!value) return '';
+            return `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`;
+          }).join('');
+
+          const labels = Array.isArray(detail.labels) ? detail.labels : [];
+          const diets = labels
+            .filter((entry) => DIET_LABELS.has(String(entry[1]).toLowerCase()))
+            .map((entry) => entry[1]);
+          const allergens = labels
+            .filter((entry) => !DIET_LABELS.has(String(entry[1]).toLowerCase()))
+            .map((entry) => entry[1]);
+
+          const dietPills = diets.length
+            ? `<p class="nutrition-pills">${diets
+                .map((diet) => `<span class="diet-pill">${escapeHtml(diet)}</span>`)
+                .join('')}</p>`
+            : '';
+          const allergenPills = allergens.length
+            ? `<p class="nutrition-pills"><span class="pills-label">Contains</span>${allergens
+                .map((allergen) => `<span class="allergen-pill">${escapeHtml(allergen)}</span>`)
+                .join('')}</p>`
+            : '';
+
+          return `${title}
+            ${ingredients}
+            ${detail.portion ? `<p class="nutrition-portion">${escapeHtml(detail.portion)}</p>` : ''}
+            <dl class="nutrition-list">${rows}</dl>
+            ${dietPills}
+            ${allergenPills}`;
+        }
+
+        function placeNutritionPanel(anchor) {
+          nutritionPanel.style.left = '0px';
+          nutritionPanel.style.top = '0px';
+          nutritionPanel.hidden = false;
+
+          const rect = anchor.getBoundingClientRect();
+          const panel = nutritionPanel.getBoundingClientRect();
+          const margin = 8;
+
+          let left = rect.left;
+          if (left + panel.width + margin > window.innerWidth) left = rect.right - panel.width;
+          left = Math.max(margin, Math.min(left, window.innerWidth - panel.width - margin));
+
+          let top = rect.bottom + 6;
+          if (top + panel.height + margin > window.innerHeight) {
+            const above = rect.top - panel.height - 6;
+            top = above >= margin ? above : Math.max(margin, window.innerHeight - panel.height - margin);
+          }
+
+          nutritionPanel.style.left = Math.round(left) + 'px';
+          nutritionPanel.style.top = Math.round(top) + 'px';
+        }
+
+        function closeNutrition() {
+          if (nutritionOwner) nutritionOwner.setAttribute('aria-expanded', 'false');
+          nutritionOwner = null;
+          nutritionPanel.hidden = true;
+        }
+
+        function openNutrition(button) {
+          if (nutritionOwner === button) {
+            closeNutrition();
+            return;
+          }
+          if (nutritionOwner) nutritionOwner.setAttribute('aria-expanded', 'false');
+          nutritionOwner = button;
+          nutritionPanel.innerHTML = nutritionHtml(button.dataset.dishName || '');
+          button.setAttribute('aria-expanded', 'true');
+          placeNutritionPanel(button);
+        }
+
+        nutritionPanel.addEventListener('click', (event) => {
+          const toggle = event.target.closest('.ingredients-toggle');
+          if (!toggle) return;
+          const open = toggle.getAttribute('aria-expanded') !== 'true';
+          toggle.setAttribute('aria-expanded', String(open));
+          const body = nutritionPanel.querySelector('.ingredients-body');
+          if (body) body.classList.toggle('open', open);
+          if (nutritionOwner) {
+            requestAnimationFrame(() => {
+              if (nutritionOwner) placeNutritionPanel(nutritionOwner);
+            });
+          }
+        });
+
+        document.addEventListener('click', (event) => {
+          if (!nutritionOwner) return;
+          if (event.target.closest('.dish-info') || event.target.closest('.nutrition-panel')) return;
+          closeNutrition();
+        });
+
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && nutritionOwner) closeNutrition();
+        });
+
+        window.addEventListener('scroll', () => {
+          if (nutritionOwner) closeNutrition();
+        }, { passive: true });
+
+        lineupsEl.addEventListener('click', (event) => {
+          const info = event.target.closest('.dish-info');
+          if (info) {
+            openNutrition(info);
+            return;
+          }
+          const stars = event.target.closest('.dish-stars');
+          const star = event.target.closest('.star');
+          if (!stars || !star) return;
+          setRating(stars, Number(star.dataset.value));
+        });
+
         function renderLineups(lineup) {
           if (!lineup) return;
           ckList.innerHTML = '';
@@ -841,17 +1460,10 @@
             p.textContent = 'Nothing listed.';
             gfList.appendChild(p);
           }
-          for (const name of lineup.classicKitchen) {
-            const li = document.createElement('li');
-            li.textContent = name;
-            ckList.appendChild(li);
-          }
-          for (const name of lineup.globalFare) {
-            const li = document.createElement('li');
-            li.textContent = name;
-            gfList.appendChild(li);
-          }
+          for (const name of lineup.classicKitchen) ckList.appendChild(dishRow(name));
+          for (const name of lineup.globalFare) gfList.appendChild(dishRow(name));
           lineupsEl.hidden = false;
+          loadRatings();
         }
 
         function splitLine(data) {
@@ -996,7 +1608,7 @@
             }
             localStorage.setItem(
               CACHE_KEY,
-              JSON.stringify({ at: Date.now(), state, menu: cachedLineup, history })
+              JSON.stringify({ at: Date.now(), state, menu: cachedLineup, details: dishDetails, history })
             );
           } catch (error) {
             // Storage full or blocked: the page still works.
@@ -1153,6 +1765,7 @@
             const menu = await get('/api/menu/day' + query);
             const lineup = lineupOf(menu);
             if (!lineup) return;
+            dishDetails = (menu && menu.dishes) || {};
             shown = lineup.date;
             cachedLineup = lineup;
             ckHead.textContent = 'Classic Kitchen';
@@ -1186,6 +1799,7 @@
             history = cached.history || null;
             if (cached.menu) {
               cachedLineup = cached.menu;
+              dishDetails = cached.details || {};
               renderLineups(cached.menu);
             }
             render();
