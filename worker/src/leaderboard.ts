@@ -30,7 +30,7 @@ export interface LeaderboardEnv {
  * would let one ballot put a dish on top.
  */
 export const MIN_COMPARISONS = 5;
-export const MIN_RATERS = 4;
+export const MIN_RATERS = 3;
 /** How long a cached fit is served before it is rebuilt. */
 const CACHE_MS = 10 * 60 * 1000;
 /** Ratings this recent are counted fully; older ones fade. */

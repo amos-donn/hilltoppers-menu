@@ -4594,7 +4594,7 @@
           ? ''
           : ' The ratings cannot separate these dishes yet: the 95% ranges overlap, so the' +
             ' order below is not a confident one.';
-        const minRaters = Number(data.minRaters) || 4;
+        const minRaters = Number(data.minRaters) || 3;
         const thin = hidden
           ? ` ${fmt(hidden)} dish${hidden === 1 ? '' : 'es'} with fewer than ${min} ` +
             `comparisons or fewer than ${minRaters} ratings ${hidden === 1 ? 'is' : 'are'} ` +
