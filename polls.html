@@ -369,6 +369,13 @@
           gap: 14px;
         }
 
+        /* Three short lines still fit the row's height at 360, so the
+           lineups keep their place when the buttons become the line. */
+        .said {
+          font-size: 13px;
+          line-height: 17px;
+        }
+
         .lineup li {
           font-size: 12px;
         }
@@ -723,6 +730,7 @@
             picked.classList.add('is-picking');
           }
 
+          const started = performance.now();
           try {
             const res = await fetch(API + '/api/votes', {
               method: 'POST',
@@ -730,6 +738,7 @@
               body: JSON.stringify({ side })
             });
             const body = await res.json();
+            const arrived = performance.now();
             if (!res.ok) {
               picked.classList.remove('is-picking');
               for (const button of buttons) button.disabled = false;
@@ -746,8 +755,10 @@
             picked.classList.add('is-done');
             if (other) other.classList.add('is-gone');
 
-            // Hold the tick long enough to read it, then the line takes over.
-            await wait(calm() ? 0 : 200);
+            // The line lands 400 ms after the press, and never before the tick
+            // has had its 220 ms to draw.
+            const revealAt = calm() ? arrived : Math.max(started + 400, arrived + 220);
+            await wait(Math.max(0, revealAt - performance.now()));
 
             busy = false;
             state = body;
