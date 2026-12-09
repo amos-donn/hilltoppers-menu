@@ -12,6 +12,7 @@
     "cheerio": "^1.0.0"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1"
+    "jsdom": "^31.0.1",
+    "yaml": "^2.9.1"
   }
 }
