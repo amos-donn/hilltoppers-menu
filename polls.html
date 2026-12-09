@@ -100,10 +100,10 @@
         background: #ffffff;
         color: var(--green);
         font: inherit;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 600;
-        line-height: 20px;
-        padding: 15px 12px;
+        line-height: 22px;
+        padding: 14px 12px;
         cursor: pointer;
         text-align: center;
         white-space: nowrap;
@@ -129,28 +129,30 @@
         cursor: default;
       }
 
-      /* The mark holds both icons in one 16px box, so swapping them cannot
-         change the button's size. */
+      /* The mark holds three drawings in one 20px box: the side's own icon, a
+         scrambled shape for the middle of the change, and the tick. Swapping
+         them cannot change the button's size. */
       .choice .mark {
         position: relative;
         flex: 0 0 auto;
-        width: 16px;
-        height: 16px;
+        width: 20px;
+        height: 20px;
       }
 
       .choice .icon {
         position: absolute;
         inset: 0;
-        width: 16px;
-        height: 16px;
+        width: 20px;
+        height: 20px;
         fill: none;
         stroke: currentColor;
-        stroke-width: 1.4;
+        stroke-width: 1.5;
         stroke-linecap: round;
         stroke-linejoin: round;
       }
 
-      .choice .icon-tick {
+      .choice .icon-tick,
+      .choice .icon-scramble {
         opacity: 0;
       }
 
@@ -165,22 +167,35 @@
         text-overflow: ellipsis;
       }
 
-      /* One beat, on the icon alone: it lifts and turns once, 200 ms, ease-out.
-         The button never moves, so the row stays put. */
-      @keyframes mark-spin {
+      /* The icon alone moves. It jumps up small, grows at the top of the jump,
+         then turns 360 degrees as it falls into place. The button and the row
+         never move. */
+      @keyframes mark-rise {
         0% {
-          transform: translateY(0) rotate(0deg);
+          transform: translateY(0) scale(1) rotate(0deg);
         }
         55% {
-          transform: translateY(-4px) rotate(180deg);
+          transform: translateY(-9px) scale(1.32) rotate(120deg);
         }
         100% {
-          transform: translateY(0) rotate(360deg);
+          transform: translateY(-9px) scale(1.32) rotate(180deg);
+        }
+      }
+
+      @keyframes mark-fall {
+        0% {
+          transform: translateY(-9px) scale(1.32) rotate(180deg);
+        }
+        60% {
+          transform: translateY(-3px) scale(1.12) rotate(300deg);
+        }
+        100% {
+          transform: translateY(0) scale(1) rotate(360deg);
         }
       }
 
       .choice.is-picking .mark {
-        animation: mark-spin 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+        animation: mark-rise 200ms cubic-bezier(0.25, 0.8, 0.3, 1) forwards;
       }
 
       .choice.is-done {
@@ -189,12 +204,51 @@
         color: #ffffff;
       }
 
-      .choice.is-done .icon-side {
-        opacity: 0;
-        transition: opacity 100ms ease-out;
+      .choice.is-done .mark {
+        animation: mark-fall 260ms cubic-bezier(0.3, 0.7, 0.4, 1) forwards;
       }
 
-      /* The tick is drawn, and it turns into place on the z-axis. */
+      .choice.is-done .icon-side {
+        opacity: 0;
+        transition: opacity 80ms ease-out;
+      }
+
+      /* A broken-looking shape for the middle of the change, so the swap reads
+         as a morph rather than two drawings trading places. */
+      @keyframes scramble-flash {
+        0% {
+          opacity: 0;
+          transform: rotate(0deg) scale(1);
+        }
+        20% {
+          opacity: 1;
+          transform: rotate(40deg) scale(1.06);
+        }
+        60% {
+          opacity: 1;
+          transform: rotate(-28deg) scale(0.94);
+        }
+        100% {
+          opacity: 0;
+          transform: rotate(12deg) scale(1);
+        }
+      }
+
+      .choice.is-done .icon-scramble {
+        animation: scramble-flash 260ms steps(3, end) forwards;
+      }
+
+      @keyframes tick-turn {
+        from {
+          opacity: 0;
+          transform: rotate(-90deg) scale(0.8);
+        }
+        to {
+          opacity: 1;
+          transform: rotate(0deg) scale(1);
+        }
+      }
+
       @keyframes tick-draw {
         from {
           stroke-dashoffset: 1;
@@ -204,48 +258,21 @@
         }
       }
 
-      @keyframes tick-turn {
-        from {
-          opacity: 0;
-          transform: rotate(-90deg);
-        }
-        to {
-          opacity: 1;
-          transform: rotate(0deg);
-        }
-      }
-
       .choice.is-done .icon-tick {
-        animation: tick-turn 220ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+        animation: tick-turn 180ms cubic-bezier(0.2, 0.8, 0.3, 1) 140ms forwards;
       }
 
       .choice.is-done .icon-tick path {
-        animation: tick-draw 220ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
-      }
-
-      /* The label leaves the flow as it fades, so the tick sits alone in the
-         middle. The button keeps its width and its 52 px row height. */
-      .choice.is-done .label {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        opacity: 0;
-        transition: opacity 120ms ease-out 40ms;
-        pointer-events: none;
-      }
-
-      .choice.is-gone {
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 160ms ease-out;
+        animation: tick-draw 180ms cubic-bezier(0.2, 0.8, 0.3, 1) 140ms forwards;
       }
 
       /* No jump and no spin: the tick and the line, that is all. */
       @media (prefers-reduced-motion: reduce) {
-        .choice.is-picking .mark {
+        .choice.is-picking .mark,
+        .choice.is-done .mark,
+        .choice.is-done .icon-scramble {
           animation: none;
+          opacity: 0;
         }
 
         .choice.is-done .icon-tick,
@@ -255,39 +282,21 @@
           stroke-dashoffset: 0;
         }
 
-        .choice.is-done .icon-side,
-        .choice.is-done .label,
-        .choice.is-gone {
+        .choice.is-done .icon-side {
           transition: none;
         }
       }
 
-      /* The row it replaces is this tall, so the lineups never move at any
-         width when the buttons become the line. */
+      /* The line sits where the question was, above the buttons, because the
+         buttons stay put after a vote. */
       .said {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        min-height: 52px;
-        margin: 0;
+        margin: 0 0 12px;
         font-size: 14px;
+        line-height: 20px;
       }
 
       .said strong {
         font-weight: 600;
-      }
-
-      .change {
-        appearance: none;
-        border: none;
-        background: none;
-        color: var(--green);
-        font: inherit;
-        font-size: 12px;
-        padding: 0;
-        margin-left: 10px;
-        cursor: pointer;
-        text-decoration: underline;
       }
 
       .note {
@@ -363,15 +372,15 @@
         }
 
         .choice {
-          padding: 15px 6px;
-          font-size: 13px;
+          padding: 12px 6px;
+          font-size: 14px;
           gap: 6px;
         }
 
         .choice .mark,
         .choice .icon {
-          width: 14px;
-          height: 14px;
+          width: 18px;
+          height: 18px;
         }
 
         .lineups {
@@ -399,10 +408,12 @@
       <p class="stem" id="stem">One tap. No login.</p>
 
       <p class="question" id="question">Which did you get today?</p>
+      <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       <div class="choices" id="choices" hidden>
         <button class="choice" type="button" data-side="classicKitchen" aria-pressed="false">
           <span class="mark" aria-hidden="true">
             <svg class="icon icon-side" viewBox="0 0 24 24"><path d="M7 3v6a2.5 2.5 0 0 0 5 0V3M9.5 11v10M17 3c-1.2 1.6-1.6 3.4-1.6 5.4 0 1.6.6 2.6 1.6 3.1V21" /></svg>
+            <svg class="icon icon-scramble" viewBox="0 0 24 24"><path d="M4 8.5 8.5 15 12 6.5 15.5 14 20 9" /><path d="M6 17.5h5" /><circle cx="16.5" cy="18" r="1.3" /></svg>
             <svg class="icon icon-tick" viewBox="0 0 24 24"><path d="M4.5 12.5 9.5 17.5 19.5 7" pathLength="1" /></svg>
           </span>
           <span class="label">Classic Kitchen</span>
@@ -410,13 +421,13 @@
         <button class="choice" type="button" data-side="globalFare" aria-pressed="false">
           <span class="mark" aria-hidden="true">
             <svg class="icon icon-side" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5S9.6 5.8 12 3.5Z" /></svg>
+            <svg class="icon icon-scramble" viewBox="0 0 24 24"><path d="M4 8.5 8.5 15 12 6.5 15.5 14 20 9" /><path d="M6 17.5h5" /><circle cx="16.5" cy="18" r="1.3" /></svg>
             <svg class="icon icon-tick" viewBox="0 0 24 24"><path d="M4.5 12.5 9.5 17.5 19.5 7" pathLength="1" /></svg>
           </span>
           <span class="label">Global Fare</span>
         </button>
       </div>
 
-      <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       <p class="note" id="note"></p>
       <p class="error" id="error" hidden></p>
 
@@ -458,7 +469,6 @@
 
         let state = null; // the day's poll state from the Worker
         let shown = null; // the day whose lineups are on screen
-        let changing = false;
         let busy = false;
 
         /**
@@ -578,9 +588,17 @@
           errorEl.hidden = true;
         }
 
-        function clearMarks() {
+        /**
+         * The tick stays on the side you picked. `classList.add` on a button
+         * that already has the class does nothing, so the drawn tick does not
+         * replay every time the count refreshes.
+         */
+        function paintMarks(mine) {
           for (const button of choicesEl.querySelectorAll('.choice')) {
-            button.classList.remove('is-picking', 'is-done', 'is-gone');
+            const picked = button.dataset.side === mine;
+            button.classList.toggle('is-done', picked);
+            button.setAttribute('aria-pressed', String(picked));
+            button.disabled = busy;
           }
         }
 
@@ -590,36 +608,19 @@
 
           if (data.open) {
             const mine = data.mine;
-            const showButtons = !mine || changing;
-            if (showButtons) clearMarks();
-            choicesEl.hidden = !showButtons;
-            for (const button of choicesEl.querySelectorAll('.choice')) {
-              button.setAttribute('aria-pressed', String(button.dataset.side === mine));
-              button.disabled = busy;
-            }
-            // The question keeps its space when it goes, so the line lands
-            // exactly where the buttons were and nothing below it moves.
-            questionEl.style.visibility = showButtons ? '' : 'hidden';
-            saidEl.hidden = !mine || changing;
+            // The buttons stay for the whole day: a person can change their
+            // vote by pressing the other one.
+            choicesEl.hidden = false;
+            questionEl.hidden = Boolean(mine);
+            saidEl.hidden = !mine;
+            paintMarks(mine);
 
-            if (mine && !changing) {
-              saidEl.innerHTML = '';
-              const text = document.createElement('span');
-              text.innerHTML =
+            if (mine) {
+              saidEl.innerHTML =
                 'You picked <strong>' +
                 NAMES[mine] +
                 '</strong>. ' +
                 (data.total ? votesLabel(data.total) + ' today · ' + splitLine(data) : 'You are the first vote today.');
-              saidEl.appendChild(text);
-              const change = document.createElement('button');
-              change.type = 'button';
-              change.className = 'change';
-              change.textContent = 'Change';
-              change.addEventListener('click', () => {
-                changing = true;
-                render();
-              });
-              saidEl.appendChild(change);
             }
 
             stemEl.textContent = 'Today, ' + humanDate(data.date) + '. Open until 11:59 pm.';
@@ -634,7 +635,7 @@
               'One vote per device. No name, no email. Changing your vote replaces it.';
           } else {
             choicesEl.hidden = true;
-            questionEl.style.visibility = '';
+            questionEl.hidden = false;
             saidEl.hidden = true;
 
             if (data.reason === 'menu-not-up') {
@@ -724,13 +725,15 @@
         async function cast(side) {
           if (busy) return;
           busy = true;
-          changing = false;
           clearError();
 
           const picked = choicesEl.querySelector('.choice[data-side="' + side + '"]');
           const buttons = [...choicesEl.querySelectorAll('.choice')];
-          const other = buttons.find((button) => button !== picked);
-          for (const button of buttons) button.disabled = true;
+          for (const button of buttons) {
+            button.disabled = true;
+            // The old tick goes now, so a change of side starts clean.
+            button.classList.remove('is-done', 'is-picking');
+          }
 
           // The lift and the turn are feedback, not a claim: they start on the
           // press. The tick waits for the server, so a failed vote never shows
@@ -761,19 +764,20 @@
             }
 
             picked.classList.remove('is-picking');
-            picked.classList.add('is-done');
-            if (other) other.classList.add('is-gone');
+            // An already-chosen side has nothing to morph into, so it is not
+            // redrawn; a change plays the full beat.
+            if (!picked.classList.contains('is-done')) picked.classList.add('is-done');
 
             // The line lands 400 ms after the press, and never before the tick
-            // has had its 220 ms to draw.
-            const revealAt = calm() ? arrived : Math.max(started + 400, arrived + 220);
+            // has had its 180 ms to draw.
+            const revealAt = calm() ? arrived : Math.max(started + 400, arrived + 180);
             await wait(Math.max(0, revealAt - performance.now()));
 
             busy = false;
             state = body;
             render();
-            const change = saidEl.querySelector('.change');
-            if (change) change.focus({ preventScroll: true });
+            // The pressed button stays on screen; keep the keyboard there.
+            picked.focus({ preventScroll: true });
           } catch (error) {
             picked.classList.remove('is-picking');
             for (const button of buttons) button.disabled = false;
@@ -795,8 +799,8 @@
           if (!state || !state.open || busy) return;
           try {
             const next = await get('/api/votes/day');
-            if (next.open && !changing) {
-              state = { ...next, mine: state.mine };
+            if (next.open) {
+              state = next;
               render();
             }
           } catch (error) {
