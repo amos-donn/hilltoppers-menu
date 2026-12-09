@@ -16,13 +16,21 @@
 
 import { json } from './http';
 import { fitBradleyTerry, type BtPair } from './bt';
+import { LOG_CAP } from './bt';
 
 export interface LeaderboardEnv {
   RATINGS_DB: D1Database;
 }
 
-/** A dish needs this many comparisons before it is shown as ranked. */
+/**
+ * A dish needs this many comparisons before it is shown as ranked — and this
+ * many different raters. One person who scored forty dishes produces forty
+ * comparisons per dish without a second opinion behind any of them, so the
+ * rater count is the honest measure of evidence; the comparison count alone
+ * would let one ballot put a dish on top.
+ */
 export const MIN_COMPARISONS = 5;
+export const MIN_RATERS = 4;
 /** How long a cached fit is served before it is rebuilt. */
 const CACHE_MS = 10 * 60 * 1000;
 /** Ratings this recent are counted fully; older ones fade. */
@@ -192,6 +200,15 @@ export async function buildLeaderboard(
   const build = pairsFromRatings(ratings, mealOf, Date.now(), offset);
   const fit = fitBradleyTerry(build.dishes, build.pairs);
 
+  // Different people behind a dish. A comparison count alone is not evidence:
+  // one ballot can supply a hundred of them.
+  const ratersPerDish = new Map<string, Set<string>>();
+  for (const row of ratings) {
+    const set = ratersPerDish.get(row.dish_id) ?? new Set<string>();
+    set.add(row.rater_id);
+    ratersPerDish.set(row.dish_id, set);
+  }
+
   const lines: DishLine[] = build.dishes.map((id) => {
     const dish = fit.dishes[id];
     return {
@@ -201,14 +218,14 @@ export async function buildLeaderboard(
       low: dish.low,
       high: dish.high,
       comparisons: dish.comparisons,
-      ratings: ratingsPerDish.get(id) ?? 0
+      ratings: ratersPerDish.get(id)?.size ?? 0
     };
   });
 
-  const ranked = lines
-    .filter((line) => line.comparisons >= MIN_COMPARISONS)
-    .sort((a, b) => b.strength - a.strength);
-  const hidden = lines.filter((line) => line.comparisons < MIN_COMPARISONS);
+  const enough = (line: DishLine) =>
+    line.comparisons >= MIN_COMPARISONS && line.ratings >= MIN_RATERS;
+  const ranked = lines.filter(enough).sort((a, b) => b.strength - a.strength);
+  const hidden = lines.filter((line) => !enough(line));
 
   const round = (value: number, places = 2) => {
     if (!Number.isFinite(value)) return null;
@@ -218,24 +235,32 @@ export async function buildLeaderboard(
 
   const top = ranked[0] ?? null;
   const medianLine = ranked.length ? ranked[Math.floor(ranked.length / 2)] : null;
-  // The page should not claim an order it cannot support. If the best dish's
-  // interval still reaches down into the middle of the table, say so instead.
+  // The page should not claim an order it cannot support. The best dish has to
+  // sit clear of the middle of the table, and it has to be a real measurement:
+  // if it is at the strength cap its true strength is somewhere above there,
+  // which is not an ordering anyone should read as settled.
+  const capped = Boolean(top && top.strength > (Math.E ** LOG_CAP) * 0.999);
   const separated = Boolean(
-    top && medianLine && ranked.length >= 3 && top.low > medianLine.high
+    top && medianLine && ranked.length >= 3 && !capped && top.low > medianLine.high
   );
 
-  // "Is today's lunch better than usual": the mean log-strength of the dishes
-  // served at lunch that day, against the median lunch.
-  const mealScore = (day: string, period: string) => {
-    const served = [...mealsByDishDay.entries()]
-      .filter(([key]) => key.endsWith(`\u0000${day}`))
-      .filter(([, periods]) => periods.includes(period))
-      .map(([key]) => key.split('\u0000')[0])
-      .filter((id) => fit.dishes[id] && fit.dishes[id].comparisons > 0)
-      .map((id) => fit.dishes[id].logStrength);
-    if (served.length < 2) return null;
-    return served.reduce((sum, value) => sum + value, 0) / served.length;
-  };
+      // "Is today's lunch better than usual": the mean log-strength of the dishes
+    // served at lunch that day, against the median lunch. Only dishes with
+    // enough evidence behind them count, or one 5-star rating would swing a day.
+    const mealScore = (day: string, period: string) => {
+      const served = [...mealsByDishDay.entries()]
+        .filter(([key]) => key.endsWith(`\u0000${day}`))
+        .filter(([, periods]) => periods.includes(period))
+        .map(([key]) => key.split('\u0000')[0])
+        .filter((id) => {
+          const dish = fit.dishes[id];
+          return dish && dish.comparisons >= MIN_COMPARISONS &&
+            (ratersPerDish.get(id)?.size ?? 0) >= MIN_RATERS;
+        })
+        .map((id) => fit.dishes[id].logStrength);
+      if (served.length < 2) return null;
+      return served.reduce((sum, value) => sum + value, 0) / served.length;
+    };
 
   const allDays = [...days].sort();
   const pastMeals: number[] = [];
@@ -254,7 +279,11 @@ export async function buildLeaderboard(
             .filter(([key]) => key.endsWith(`\u0000${date}`))
             .filter(([, periods]) => periods.includes('lunch'))
             .map(([key]) => key.split('\u0000')[0])
-            .filter((id) => fit.dishes[id] && fit.dishes[id].comparisons > 0).length,
+            .filter((id) => {
+              const dish = fit.dishes[id];
+              return dish && dish.comparisons >= MIN_COMPARISONS &&
+                (ratersPerDish.get(id)?.size ?? 0) >= MIN_RATERS;
+            }).length,
           score: round(todayScore, 3),
           median: round(pastMedian, 3),
           ratio: round(Math.exp(todayScore - pastMedian), 2),
@@ -267,6 +296,7 @@ export async function buildLeaderboard(
     model: 'Bradley–Terry on star-rating pairs',
     halfLifeDays: HALF_LIFE_DAYS,
     minComparisons: MIN_COMPARISONS,
+    minRaters: MIN_RATERS,
     totals: {
       ratings: build.ratings,
       raters: build.raters,
@@ -292,7 +322,7 @@ export async function buildLeaderboard(
     hiddenDishes: hidden
       .sort((a, b) => b.comparisons - a.comparisons)
       .slice(0, 8)
-      .map((line) => ({ name: line.name, comparisons: line.comparisons })),
+      .map((line) => ({ name: line.name, comparisons: line.comparisons, ratings: line.ratings })),
     todayLunch
   };
 }
@@ -318,7 +348,7 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   const latest = Number(counter?.latest) || 0;
 
   // The day and offset are part of the key: the meal line is about that day.
-  const key = `v1:${day}:${offset}`;
+  const key = `v2:${day}:${offset}`;
   const cached = await env.RATINGS_DB.prepare(
     'SELECT payload, computed_at, ratings FROM leaderboard_cache WHERE key = ?'
   )

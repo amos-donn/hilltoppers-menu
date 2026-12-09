@@ -120,7 +120,7 @@ describe('the fit', () => {
   test('a dish that never lost is capped, with an interval that says so', () => {
     const result = fitBradleyTerry(['a', 'b'], beats('a', 'b', 6));
     // The true estimate is infinite; the cap is a finite, honest stand-in.
-    expect(result.dishes.a.strength).toBeGreaterThan(50);
+    expect(result.dishes.a.strength).toBeGreaterThan(15);
     expect(result.dishes.a.high).toBeGreaterThan(result.dishes.a.strength * 10);
     expect(Number.isFinite(result.dishes.a.high)).toBe(true);
     expect(result.dishes.b.strength).toBeLessThan(0.05);
@@ -163,6 +163,20 @@ describe('the leaderboard endpoint', () => {
     expect(body.dishes.map((d: any) => d.name)).not.toContain('Lonely Dish');
     expect(body.totals.hidden).toBeGreaterThan(0);
     expect(body.hiddenDishes[0].name).toBe('Lonely Dish');
+  });
+
+  test('hides a dish known from one ballot, however many pairs it made', async () => {
+    // One rater who scored twenty dishes gives each of them nineteen pairs, but
+    // no second opinion. That must not rank.
+    const many = Array.from({ length: 20 }, (_, i) => `dish ${i}`);
+    for (let i = 0; i < many.length; i += 1) {
+      await rate(many[i], 'one-ballot', 5 - (i % 5), now);
+    }
+    const { body } = await leaderboard();
+    expect(body.dishes).toEqual([]);
+    expect(body.totals.hidden).toBe(20);
+    expect(body.hiddenDishes[0].comparisons).toBeGreaterThan(MIN_COMPARISONS);
+    expect(body.hiddenDishes[0].ratings).toBe(1);
   });
 
   test('says so when the data cannot separate the dishes', async () => {

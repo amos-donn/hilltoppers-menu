@@ -66,9 +66,10 @@ export interface BtOptions {
  * the likelihood keeps rising as its strength grows. The same is true, upside
  * down, for a dish that loses every one. Both are capped on the log scale, which
  * turns an infinite answer into a very strong (or very weak) one with an
- * enormous interval, and lets the iteration settle.
+ * enormous interval, and lets the iteration settle. The cap is a win rate of
+ * about 95% against an average dish: strong, but not a fantasy of invincibility.
  */
-const LOG_CAP = 4;
+export const LOG_CAP = 3;
 const MIN_STRENGTH = Math.exp(-LOG_CAP);
 const MAX_STRENGTH = Math.exp(LOG_CAP);
 /** A cap on the reported interval, so the JSON never carries Infinity. */
@@ -83,7 +84,7 @@ export function fitBradleyTerry(
   // far below what two decimal places can show. A tighter test is meaningless
   // with a damped step and would spin on a data set with an undefeated dish.
   const tolerance = options.tolerance ?? 1e-5;
-  const maxIterations = options.maxIterations ?? 1000;
+  const maxIterations = options.maxIterations ?? 2000;
   const z = options.z ?? 1.96;
 
   // Every dish the caller asked about starts at the anchor's strength, so a

@@ -4594,9 +4594,11 @@
           ? ''
           : ' The ratings cannot separate these dishes yet: the 95% ranges overlap, so the' +
             ' order below is not a confident one.';
+        const minRaters = Number(data.minRaters) || 4;
         const thin = hidden
-          ? ` ${fmt(hidden)} dish${hidden === 1 ? '' : 'es'} under ${min} comparisons ` +
-            `${hidden === 1 ? 'is' : 'are'} left out, because two ratings cannot outrank sixty.`
+          ? ` ${fmt(hidden)} dish${hidden === 1 ? '' : 'es'} with fewer than ${min} ` +
+            `comparisons or fewer than ${minRaters} ratings ${hidden === 1 ? 'is' : 'are'} ` +
+            'left out, because one person\u2019s scores are not a crowd.'
           : '';
         noteEl.textContent = meaning + caveat + thin;
 
