@@ -299,6 +299,15 @@
         font-weight: 600;
       }
 
+      /* The one loud line on the page: the predictor needs more votes. */
+      .callout {
+        margin: 14px 0 0;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.35;
+        color: #174ea6;
+      }
+
       .note {
         margin: 10px 0 0;
         font-size: 12px;
@@ -394,6 +403,10 @@
           line-height: 17px;
         }
 
+        .callout {
+          font-size: 15px;
+        }
+
         .lineup li {
           font-size: 12px;
         }
@@ -428,6 +441,8 @@
         </button>
       </div>
 
+      <p class="callout" id="callout" hidden>Tell your friends. We need more votes before the predictor can pick a side.</p>
+
       <p class="note" id="note"></p>
       <p class="error" id="error" hidden></p>
 
@@ -459,6 +474,7 @@
         const choicesEl = document.getElementById('choices');
         const saidEl = document.getElementById('said');
         const noteEl = document.getElementById('note');
+        const calloutEl = document.getElementById('callout');
         const errorEl = document.getElementById('error');
         const lineupsEl = document.getElementById('lineups');
         const ckHead = document.getElementById('ckHead');
@@ -624,19 +640,15 @@
             }
 
             stemEl.textContent = 'Today, ' + humanDate(data.date) + '. Open until 11:59 pm.';
-            noteEl.textContent = data.prediction.ready
-              ? ''
-              : 'The prediction is not ready yet: ' +
-                data.prediction.days +
-                ' of ' +
-                data.prediction.daysNeeded +
-                ' days with enough votes.';
+            calloutEl.hidden = false;
+            noteEl.textContent = '';
             footEl.textContent =
               'One vote per device. No name, no email. Changing your vote replaces it.';
           } else {
             choicesEl.hidden = true;
             questionEl.hidden = false;
             saidEl.hidden = true;
+            calloutEl.hidden = true;
 
             if (data.reason === 'menu-not-up') {
               questionEl.textContent = "Today's menu is not up yet.";
