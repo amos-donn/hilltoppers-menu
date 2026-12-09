@@ -11,7 +11,7 @@
  * already browse survive a fresh database.
  */
 
-import { ensureMenuSchema, storeMenu, type MenuEnv } from './menu';
+import { ensureMenuSchema, readSync, recordSync, storeMenu, type MenuEnv } from './menu';
 
 export const MENU_FILE_URL = 'https://amos-donn.github.io/hilltoppers-menu/menu.json';
 export const MENU_ARCHIVE_URL =
@@ -20,7 +20,10 @@ export const MENU_ARCHIVE_URL =
 const MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 const STATIONS = ['globalFare', 'classicKitchen'] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const ARCHIVE_BATCH_DAYS = 20;
+// A day is one statement and its dishes are a few multi-row inserts, so ten
+// days a run keeps the whole sync well inside a small per-invocation query
+// budget. The next cron tick carries on with the dates still missing.
+const REPLAY_DAYS_PER_RUN = 10;
 const FETCH_TIMEOUT_MS = 20_000;
 
 export interface MenuDayRecord {
@@ -36,10 +39,16 @@ export interface MenuPayload {
 export interface SyncResult {
   /** The one-day file was read and written. */
   file: boolean;
-  /** The archive was replayed first, because the database was empty. */
+  /** This run also wrote some archived days. */
   replayed: boolean;
   days: number;
   dishes: number;
+  /** Archived days still missing from D1 after this run. */
+  pending: number;
+  /** How many days the archive holds, once it has been read. */
+  archiveDays?: number;
+  /** What stopped this run, when something did. */
+  error?: string;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -210,54 +219,85 @@ async function readJson(url: string, fetchImpl: typeof fetch, gzipped: boolean):
   }
 }
 
-async function menuIsEmpty(env: MenuEnv): Promise<boolean> {
+async function dayCount(env: MenuEnv): Promise<number> {
   const row = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM menu_days').first<{ n: number }>();
-  return (Number(row?.n) || 0) === 0;
+  return Number(row?.n) || 0;
+}
+
+async function knownDates(env: MenuEnv): Promise<Set<string>> {
+  const result = await env.RATINGS_DB.prepare('SELECT date FROM menu_days').all<{ date: string }>();
+  return new Set((result.results ?? []).map((row) => row.date));
 }
 
 /**
- * Reads the public file (and, on a fresh database, the archive) into D1.
+ * Reads the public one-day file into D1, then any archived days D1 is still
+ * missing.
  *
- * The file URL is cache-busted: the Pages build can serve a minute-old copy,
- * and a sync that keeps reading the previous day would never move on.
+ * The file URL is cache-busted: Pages can serve a minute-old copy, and a sync
+ * that keeps reading the previous day would never move on. Because a Worker
+ * invocation has a query budget, the history goes in ten days per run and the
+ * next cron tick carries on — so a fresh database fills itself over a few
+ * ticks, with nothing to run by hand.
  */
 export async function syncMenu(env: MenuEnv, fetchImpl: typeof fetch = fetch): Promise<SyncResult> {
   await ensureMenuSchema(env);
-  const result: SyncResult = { file: false, replayed: false, days: 0, dishes: 0 };
+  const result: SyncResult = { file: false, replayed: false, days: 0, dishes: 0, pending: 0 };
 
-  if (await menuIsEmpty(env)) {
-    const archiveUrl = env.MENU_ARCHIVE_URL ?? MENU_ARCHIVE_URL;
-    const archive = await readJson(archiveUrl, fetchImpl, true).catch((error: unknown) => {
-      console.warn('[sync] archive replay skipped:', error instanceof Error ? error.message : error);
-      return null;
-    });
-    const payload = payloadFromArchive(archive);
-    if (payload) {
-      for (let index = 0; index < payload.days.length; index += ARCHIVE_BATCH_DAYS) {
-        const days = payload.days.slice(index, index + ARCHIVE_BATCH_DAYS);
-        const ids = new Set(
-          days.flatMap((day) => Object.values(day.meals).flatMap((stations) => Object.values(stations).flat()))
-        );
-        const stored = await storeMenu(env, {
-          days,
-          dishes: payload.dishes.filter((dish) => ids.has(String(dish.id)))
-        });
-        result.days += stored.days;
-        result.dishes += stored.dishes;
+  try {
+    // The one-day file first, so today's menu is never behind the history.
+    const fileUrl = env.MENU_FILE_URL ?? MENU_FILE_URL;
+    const separator = fileUrl.includes('?') ? '&' : '?';
+    const file = await readJson(`${fileUrl}${separator}t=${Date.now()}`, fetchImpl, false);
+    const payload = payloadFromFile(file);
+    if (!payload) throw new Error('the menu file has no usable days');
+    const stored = await storeMenu(env, payload);
+    result.file = true;
+    result.days += stored.days;
+    result.dishes = stored.dishes;
+
+    // The archive, only while D1 is short of the days it holds. Once every day
+    // is there, no run reads it again. A broken archive costs the history, not
+    // today's menu, so its failure is recorded and the run still counts.
+    const last = await readSync(env);
+    const archiveDays = Number(last?.archiveDays) || 0;
+    if (!archiveDays || (await dayCount(env)) < archiveDays) {
+      try {
+        const archive = await readJson(env.MENU_ARCHIVE_URL ?? MENU_ARCHIVE_URL, fetchImpl, true);
+        const history = payloadFromArchive(archive);
+        if (!history) throw new Error('the archive has no usable days');
+        result.archiveDays = history.days.length;
+
+        const known = await knownDates(env);
+        const missing = history.days.filter((day) => !known.has(day.date));
+        result.pending = missing.length;
+        if (missing.length) {
+          const days = missing.slice(0, REPLAY_DAYS_PER_RUN);
+          const ids = new Set(
+            days.flatMap((day) => Object.values(day.meals).flatMap((stations) => Object.values(stations).flat()))
+          );
+          const replayed = await storeMenu(env, {
+            days,
+            dishes: history.dishes.filter((dish) => ids.has(String(dish.id)))
+          });
+          result.days += replayed.days;
+          result.dishes += replayed.dishes;
+          result.replayed = true;
+          result.pending -= days.length;
+        }
+      } catch (error) {
+        result.error = error instanceof Error ? error.message : String(error);
       }
-      result.replayed = true;
+    } else {
+      result.archiveDays = archiveDays;
     }
+  } catch (error) {
+    result.error = error instanceof Error ? error.message : String(error);
+    await recordSync(env, { ...result }).catch(() => undefined);
+    throw error;
   }
 
-  const fileUrl = env.MENU_FILE_URL ?? MENU_FILE_URL;
-  const separator = fileUrl.includes('?') ? '&' : '?';
-  const file = await readJson(`${fileUrl}${separator}t=${Date.now()}`, fetchImpl, false);
-  const payload = payloadFromFile(file);
-  if (!payload) throw new Error('the menu file has no usable days');
-
-  const stored = await storeMenu(env, payload);
-  result.file = true;
-  result.days += stored.days;
-  result.dishes = stored.dishes;
+  await recordSync(env, { ...result }).catch((error: unknown) => {
+    console.error('[sync] could not record the run:', error);
+  });
   return result;
 }

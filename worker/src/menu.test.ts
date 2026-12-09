@@ -146,6 +146,7 @@ describe('store', () => {
       })
     );
     expect(result).toMatchObject({ dishes: 2, days: 1 });
+    expect(result.statements).toBeLessThanOrEqual(3);
 
     const read = await bodyOf(await day('2026-12-08'));
     expect(read.days['2026-12-08'].dinner.globalFare).toEqual(['Stew']);
@@ -199,8 +200,22 @@ describe('store', () => {
   });
 
   test('a badly shaped body writes nothing', async () => {
-    expect(await store({ days: 'no', dishes: [] })).toEqual({ days: 0, dishes: 0 });
-    expect(await store({ days: [{ date: '25-09-2026', meals: {} }] })).toEqual({ days: 0, dishes: 0 });
+    expect(await store({ days: 'no', dishes: [] })).toMatchObject({ days: 0, dishes: 0, statements: 0 });
+    expect(await store({ days: [{ date: '25-09-2026', meals: {} }] })).toMatchObject({ days: 0, dishes: 0 });
+  });
+
+  test('a dish keeps the station and meal it was last served under', async () => {
+    await store({
+      dishes: [dish('id-1', 'Stew')],
+      days: [
+        { date: '2026-12-01', meals: { lunch: { globalFare: ['id-1'] } } },
+        { date: '2026-12-08', meals: { dinner: { classicKitchen: ['id-1'] } } }
+      ]
+    });
+    const row = await env.RATINGS_DB.prepare('SELECT meal, station FROM menu_dishes WHERE id = ?')
+      .bind('id-1')
+      .first<{ meal: string; station: string }>();
+    expect(row).toEqual({ meal: 'dinner', station: 'classicKitchen' });
   });
 });
 
@@ -257,11 +272,13 @@ describe('sync', () => {
   });
 
   test('the cron fills D1 from the public file alone', async () => {
+    // No archive route: a missing archive costs the history, not the day.
     const result = await syncMenu(
       syncEnv,
       fakeFetch({ [FILE_URL]: json(dayFile) })
     );
     expect(result).toMatchObject({ file: true, replayed: false, days: 1, dishes: 1 });
+    expect(result.error).toMatch(/404/);
 
     const read = await bodyOf(await day('2026-12-09'));
     expect(read.days['2026-12-09'].lunch.globalFare).toEqual(['Chicken Bowl']);
@@ -278,6 +295,36 @@ describe('sync', () => {
 
     const days = await bodyOf(await worker.fetch(req('/api/menu/days'), env));
     expect(days.days).toEqual(['2026-09-25', '2026-09-26', '2026-12-09']);
+  });
+
+  test('a long archive goes in a slice per run, and the next run carries on', async () => {
+    const days: Record<string, unknown> = {};
+    for (let index = 1; index <= 12; index += 1) {
+      const date = `2026-09-${String(index).padStart(2, '0')}`;
+      days[date] = {
+        lunch: { globalFare: ['Toast'], classicKitchen: [] },
+        dinner: { globalFare: [], classicKitchen: [] }
+      };
+    }
+    const bigArchive = { days, dishes: archiveFile.dishes };
+    const first = await syncMenu(
+      syncEnv,
+      fakeFetch({ [FILE_URL]: json(dayFile), [ARCHIVE_URL]: gzip(bigArchive) })
+    );
+    expect(first.replayed).toBe(true);
+    expect(first.archiveDays).toBe(12);
+    expect(first.pending).toBe(2);
+    expect(first.days).toBe(11);
+
+    const second = await syncMenu(
+      syncEnv,
+      fakeFetch({ [FILE_URL]: json(dayFile), [ARCHIVE_URL]: gzip(bigArchive) })
+    );
+    expect(second.replayed).toBe(true);
+    expect(second.pending).toBe(0);
+
+    const stored = await bodyOf(await worker.fetch(req('/api/menu/days'), env));
+    expect(stored.days).toHaveLength(13);
   });
 
   test('the archive is not read again once D1 has days', async () => {
@@ -386,7 +433,7 @@ describe('day endpoint', () => {
       })
     );
     const body = await bodyOf(await worker.fetch(req('/api/menu/stats'), env));
-    expect(body).toEqual({ dishes: 2, days: 1 });
+    expect(body).toMatchObject({ dishes: 2, days: 1 });
   });
 });
 

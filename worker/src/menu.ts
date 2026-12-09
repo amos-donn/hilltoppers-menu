@@ -50,8 +50,21 @@ const SCHEMA_SQL = [
      date TEXT PRIMARY KEY,
      payload TEXT NOT NULL,
      updated_at INTEGER NOT NULL
+   )`,
+  // What the last sync did. One short row, so the cron's work can be checked
+  // from outside without a log: a failed run leaves its error here.
+  `CREATE TABLE IF NOT EXISTS menu_sync (
+     id TEXT PRIMARY KEY,
+     at TEXT NOT NULL,
+     body TEXT NOT NULL
    )`
 ];
+
+// D1 caps a query at 100 bound parameters and this Worker may be on the plan
+// that caps an invocation at 50 queries, so a day's dishes go in as multi-row
+// inserts of eight (88 parameters) rather than one statement per dish.
+const DISH_COLUMNS = 11;
+const DISHES_PER_INSERT = 8;
 
 let schemaReady = false;
 
@@ -168,7 +181,7 @@ function readDay(raw: unknown): { date: string; meals: Record<string, Record<str
 export async function storeMenu(
   env: MenuEnv,
   body: { days?: unknown; dishes?: unknown }
-): Promise<{ days: number; dishes: number }> {
+): Promise<{ days: number; dishes: number; statements: number }> {
   const rawDays = Array.isArray(body?.days) ? body.days : [];
   const rawDishes = Array.isArray(body?.dishes) ? body.dishes : [];
 
@@ -181,38 +194,65 @@ export async function storeMenu(
     .map(readDish)
     .filter((dish): dish is NonNullable<typeof dish> => dish !== null);
 
+  days.sort((a, b) => a.date.localeCompare(b.date));
   await ensureMenuSchema(env);
 
-  // A dish's first and last sighting come from the days in this request.
-  const span = new Map<string, { first: string; last: string }>();
+  // A dish's first and last sighting come from the days in this request, and so
+  // does the station and meal it was last served under (kept on its row so the
+  // table reads on its own; the day payload stays the record of what was where).
+  const span = new Map<string, { first: string; last: string; meal: string; station: string }>();
   for (const day of days) {
-    for (const stations of Object.values(day.meals)) {
-      for (const ids of Object.values(stations)) {
+    for (const [meal, stations] of Object.entries(day.meals)) {
+      for (const [station, ids] of Object.entries(stations)) {
         for (const id of ids) {
           const seen = span.get(id);
-          if (!seen) span.set(id, { first: day.date, last: day.date });
+          if (!seen) span.set(id, { first: day.date, last: day.date, meal, station });
           else {
             if (day.date < seen.first) seen.first = day.date;
-            if (day.date > seen.last) seen.last = day.date;
+            if (day.date >= seen.last) {
+              seen.last = day.date;
+              seen.meal = meal;
+              seen.station = station;
+            }
           }
         }
       }
     }
   }
 
-  const statements = [];
-  let dishesWritten = 0;
+  const today = new Date().toISOString().slice(0, 10);
+  const rows: Array<Array<string | null>> = [];
   for (const dish of dishes) {
     const seen = span.get(dish.id);
-    const first = seen?.first ?? days[0]?.date ?? new Date().toISOString().slice(0, 10);
-    const last = seen?.last ?? first;
     if (!seen && !days.length) continue;
+    const first = seen?.first ?? today;
+    rows.push([
+      dish.id,
+      dish.name,
+      seen?.station ?? null,
+      seen?.meal ?? null,
+      dish.section,
+      dish.portion,
+      dish.nutrients,
+      dish.labels,
+      dish.ingredients,
+      first,
+      seen?.last ?? first
+    ]);
+  }
+
+  const statements = [];
+  const values = `(${Array(DISH_COLUMNS).fill('?').join(', ')})`;
+  for (let index = 0; index < rows.length; index += DISHES_PER_INSERT) {
+    const chunk = rows.slice(index, index + DISHES_PER_INSERT);
     statements.push(
       env.RATINGS_DB.prepare(
         `INSERT INTO menu_dishes (id, name, station, meal, section, portion, nutrients, labels, ingredients, first_seen, last_seen)
-         VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
+         VALUES ${chunk.map(() => values).join(', ')}
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
+           station = COALESCE(excluded.station, menu_dishes.station),
+           meal = COALESCE(excluded.meal, menu_dishes.meal),
            section = COALESCE(excluded.section, menu_dishes.section),
            portion = COALESCE(excluded.portion, menu_dishes.portion),
            nutrients = excluded.nutrients,
@@ -220,19 +260,8 @@ export async function storeMenu(
            ingredients = excluded.ingredients,
            first_seen = MIN(menu_dishes.first_seen, excluded.first_seen),
            last_seen = MAX(menu_dishes.last_seen, excluded.last_seen)`
-      ).bind(
-        dish.id,
-        dish.name,
-        dish.section,
-        dish.portion,
-        dish.nutrients,
-        dish.labels,
-        dish.ingredients,
-        first,
-        last
-      )
+      ).bind(...chunk.flat())
     );
-    dishesWritten += 1;
   }
 
   const now = Date.now();
@@ -253,26 +282,9 @@ export async function storeMenu(
     );
   }
 
-  // The station and meal a dish was last served under, kept on its row so the
-  // table reads on its own. The day payload stays the record of what was where.
-  for (const [id, seen] of span) {
-    const day = days.find((entry) => entry.date === seen.last);
-    if (!day) continue;
-    for (const [meal, stations] of Object.entries(day.meals)) {
-      for (const [station, ids] of Object.entries(stations)) {
-        if (!ids.includes(id)) continue;
-        statements.push(
-          env.RATINGS_DB.prepare(
-            'UPDATE menu_dishes SET meal = ?, station = ? WHERE id = ?'
-          ).bind(meal, station, id)
-        );
-      }
-    }
-  }
-
   if (statements.length) await env.RATINGS_DB.batch(statements);
 
-  return { days: days.length, dishes: dishesWritten };
+  return { days: days.length, dishes: rows.length, statements: statements.length };
 }
 
 /** One day's menu with the detail a dish card needs, in a single request. */
@@ -384,16 +396,51 @@ export async function listMenuDays(env: MenuEnv): Promise<Response> {
   return json({ days }, 200);
 }
 
-/** How much is in D1, so the sync can be checked from outside. */
+/** How much is in D1, and what the last sync did, so it can be checked from outside. */
 export async function menuStats(env: MenuEnv): Promise<Response> {
   await ensureMenuSchema(env);
-  const [dishes, days] = await env.RATINGS_DB.batch([
+  const [dishes, days, sync] = await env.RATINGS_DB.batch([
     env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM menu_dishes'),
-    env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM menu_days')
+    env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM menu_days'),
+    env.RATINGS_DB.prepare('SELECT at, body FROM menu_sync WHERE id = ?').bind('menu')
   ]);
   const count = (result: unknown): number => {
     const rows = (result as { results?: Array<{ n: number }> }).results ?? [];
     return Number(rows[0]?.n) || 0;
   };
-  return json({ dishes: count(dishes), days: count(days) }, 200);
+  const syncRow = ((sync as { results?: Array<{ at: string; body: string }> }).results ?? [])[0];
+  let lastSync: unknown = null;
+  if (syncRow) {
+    try {
+      lastSync = { at: syncRow.at, ...(JSON.parse(syncRow.body) as Record<string, unknown>) };
+    } catch {
+      lastSync = { at: syncRow.at, body: syncRow.body };
+    }
+  }
+  return json({ dishes: count(dishes), days: count(days), lastSync }, 200);
+}
+
+/** Records what a sync did, so the next run and the outside world can see it. */
+export async function recordSync(env: MenuEnv, body: Record<string, unknown>): Promise<void> {
+  await ensureMenuSchema(env);
+  await env.RATINGS_DB.prepare(
+    `INSERT INTO menu_sync (id, at, body) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET at = excluded.at, body = excluded.body`
+  )
+    .bind('menu', new Date().toISOString(), JSON.stringify(body))
+    .run();
+}
+
+/** The last sync's record, or null when it has never run. */
+export async function readSync(env: MenuEnv): Promise<Record<string, unknown> | null> {
+  await ensureMenuSchema(env);
+  const row = await env.RATINGS_DB.prepare('SELECT body FROM menu_sync WHERE id = ?')
+    .bind('menu')
+    .first<{ body: string }>();
+  if (!row) return null;
+  try {
+    return JSON.parse(row.body) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }

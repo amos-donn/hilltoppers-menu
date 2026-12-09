@@ -92,3 +92,11 @@ CREATE TABLE IF NOT EXISTS menu_days (
   payload TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- What the last scheduled sync did, so a run can be checked from outside. The
+-- Worker's cron reads the public menu.json into D1 and is the only writer.
+CREATE TABLE IF NOT EXISTS menu_sync (
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  body TEXT NOT NULL
+);
