@@ -596,7 +596,7 @@
         }
       }
 
-      /* The one loud line on the page: the predictor needs more votes. */
+      /* The one loud line on the page: the line scores need more answers. */
       .callout {
         margin: 20px 0 0;
         padding: 13px 15px;
@@ -1134,7 +1134,7 @@
 
       <p class="question" id="question">Which did you get today?</p>
       <p class="why" id="why">
-        This data fuels our predictor.
+        Your answer builds a score for each line.
         <button type="button" id="whyOpen">Learn more</button>
       </p>
       <p class="said" id="said" role="status" aria-live="polite" aria-atomic="true" hidden></p>
@@ -1163,16 +1163,16 @@
       </dialog>
 
       <dialog class="sheet" id="how" aria-labelledby="howTitle">
-        <h2 id="howTitle">How the predictor works</h2>
-        <p>The predictor fits a strength score to every dish from the ratings on the menu page. It does not average stars. Each pair of ratings is one comparison: one dish beat the other.</p>
+        <h2 id="howTitle">How the line score works</h2>
+        <p>The poll asks two things: which line you got, and how the meal was, 1 to 5. The answers make one score for each line.</p>
         <ol>
-          <li>A dish with few ratings counts less. Its weight is n / (n + 3), so n is the number of ratings.</li>
-          <li>Every comparison carries the weight of both dishes, so one loud voice cannot move a dish far.</li>
-          <li>A dish's score is pulled toward 1.00 while its ratings are thin. The range around the score shows how sure the fit is.</li>
-          <li>The ranking reads the bottom of that range, so a dish with two ratings cannot pass a dish with sixty.</li>
-          <li>The lunch score for a day is the weighted mean of its dishes. That is what the two sides fight over.</li>
+          <li>Every answer counts by how many people gave it. One voice cannot move a line far.</li>
+          <li>Each person's own scale comes out first, so a hard grader does not sink the line they picked.</li>
+          <li>Each dish keeps a number from all of its ratings, not only today's. A dish with few ratings counts less.</li>
+          <li>What is left goes to the dishes together: two mains do not score like a main and a veg.</li>
+          <li>The line's score is all of that at once, plus how it did against the other line that day.</li>
         </ol>
-        <p>Your vote is the last layer. It says which side the hall really chose that day. With enough days the predictor can name the side before the window closes, and your vote is what tests it. That is why one tap here is worth more than a rating anywhere else.</p>
+        <p>Then the model reads only the food: the dishes, their numbers, their jobs and their pairs. It never reads a vote. Its job is to tell you which line is better before you choose.</p>
         <button type="button" class="close" id="howClose">Close</button>
       </dialog>
 
@@ -1204,7 +1204,7 @@
         </div>
       </div>
 
-      <p class="callout" id="callout" hidden>Tell your friends. We need more votes before the predictor can pick a side.</p>
+      <p class="callout" id="callout" hidden>Tell your friends. More answers make the line scores surer.</p>
 
       <p class="note" id="note"></p>
       <p class="error" id="error" hidden></p>

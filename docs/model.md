@@ -1,185 +1,259 @@
-# The side score model
+# The line score, and the model that tries to match it
 
-## Why this exists
+Two things live here, and they are not the same thing.
 
-The poll used to be read one way: it told us which side gets more votes. That is
-a measure of what people do, not of whether the food was good. A side can win
-because it is familiar, because the queue is short, or because it is the default.
+- **Part A — our own score.** One number per side per day. It is built from
+  every signal the page collects. Nobody external gives it to us: we make it.
+  This is the target, the truth we measure against.
+- **Part B — the food-only model.** It reads only the menu. It never reads a
+  vote, a side score or a popularity number. Its job is to reach Part A's
+  number from the food alone.
 
-The target now is different. **The outcome is how good the side was**, 1 to 5,
-said by the person who ate it, on the day they ate it. The question is not "how
-many will choose Classic Kitchen" but "how good was Classic Kitchen, and why".
+The old target — predict which side gets more votes — is gone. Votes are one
+small input to Part A and nothing more. A poll says where people went. It does
+not say whether the food was good, and it is not what we are trying to copy.
 
-Side visits stay in the data as a label. They never enter the model as an
-outcome. A vote tells us who ate where, so the score can be attached to the
-right kitchen; it is not a thing to predict.
+---
 
-Two small numbers come out of the label, and only these:
+# Part A — the line score
 
-- how many people took the tip,
-- how followers rated their meal against everyone else.
+## What it is
 
-## The unit of the data
+For each side, on each day, one number on the Elo scale: **around 1500, where
+1600 means a side that ate better than most days and 1400 a side that ate worse.**
+Classic Kitchen and Global Fare each get their own number for that day.
 
-One side score is one row:
+The number is not the mean of the side scores. A mean of five 4s from five
+people says nothing about the other three hundred people who ate. The line score
+uses every measured signal at once, weighted by how much each one can tell us,
+and each signal is shrunk by how many people stood behind it.
 
-| field | meaning |
-| --- | --- |
-| `day` | the school day, America/New_York |
-| `device` | the same random string the vote uses; no name, no email |
-| `side` | `classicKitchen` or `globalFare`, taken from the person's vote |
-| `score` | a whole number, 1 to 5 |
-| `updated_at` | when they last set it; a change the same day replaces it |
+The line score is the number we try to match. **Not the vote count.** If a side
+wins the vote and scores badly, its line score goes down anyway.
 
-The vote row (`votes`) and the score row (`side_scores`) are keyed the same way,
-`(day, device)`. Deleting the vote deletes the score. Switching sides drops the
-score, because the answer was about the other kitchen.
+## The signals and their weights
 
-There is a person label on each row too: the rater id from the menu page is a
-different string from the vote device. Where the two cannot be joined, the
-person effect is estimated from the dish ratings only, and the side score is
-used without a person offset. That limit is stated again in the fit section.
+All weights in one place. They must sum to 1.00, and a test asserts that. When
+the code is written this is one constant, `LINE_SCORE_WEIGHTS`, in one file; the
+table below is that constant.
 
-## The layers
+| signal | weight | why this weight |
+| --- | --- | --- |
+| mean side score, 1 to 5 | **0.46** | The only signal that answers the question directly, from people who ate the side. It is one response per person per day, so there are few of them, but each one is about the meal as a whole. It carries the most weight because it is the closest thing to the truth we have. |
+| mean dish rating on that side | **0.24** | Many more rows than side scores: every dish can be rated by anyone. It sees individual dishes, which the side score cannot. It is smaller than the side score because a dish rating is about one plate, not the meal, and a person may rate a dish they did not eat as their own meal. |
+| rating coverage (how many rated) | **0.10** | A 4.6 from 3 people and a 4.6 from 40 people are not the same claim. This term raises a well-sampled day above a thinly-sampled one with the same mean. |
+| dish coverage (share of the line rated) | **0.10** | A line judged on one dish is not judged. A line where every dish was rated is fully seen. |
+| agreement (spread of the scores) | **0.07** | A line everyone splits on is not a secure 4. Wide disagreement pulls the line score toward the middle, where we are sure of less. |
+| **vote share** | **0.03** | The smallest weight of all, on purpose. It says who came, not how good the food was. Its only job is to record that one line drew the crowd, which is a real thing about the day but a poor thing to call quality. |
+|  | **1.00** | |
 
-Every layer is part of one fit. There is no training step per layer, and no
-number that is learned and then frozen while the next one is learned.
+Two rules keep the weights honest:
 
-### 1. Person effect
+1. **Votes are the smallest weight, always.** If a change would make vote share
+   larger than any other signal, the change is wrong.
+2. **Every signal is shrunk before it is weighted**, by `n / (n + k)` with its
+   own `k`, so a signal with three people behind it moves the line score by
+   very little however loud it looks.
 
-Some people are hard graders. If a person gives 2s to food they liked, their
-score for Classic Kitchen drags the side down for reasons that have nothing to
-do with the kitchen.
+## From the weighted mean to the Elo scale
 
-Each person is centred on their own average: their mean score across every side
-they have scored (and their dish ratings, where the ids join). What is modelled
-is the residual, `score - person mean`, not the raw score.
-
-With few scores a person's mean is not trusted. It is pulled toward the grand
-mean with weight `n / (n + 2)`: a person with one score barely moves, a person
-with ten is used almost as given.
-
-### 2. Dish score
-
-One number per dish, learned from **all** of that dish's ratings across all
-days, not just the day it was served. A dish that is always liked is a good
-dish, and a day where it appears should expect a higher side score.
-
-The dish score is pulled down when a dish has few ratings, by weight
-`n / (n + 3)`, the same rule the menu page already uses to rank dishes.
-
-Dish scores here come from the menu page's dish ratings (see "What exists
-today"), not from the side score. They are a predictor of the side score, not a
-part of it.
-
-### 3. Role
-
-Every dish is tagged with one job on its line:
-
-- `main` — the thing the meal is built around,
-- `starch` — rice, noodles, potato, bread,
-- `veg` — a vegetable side or salad,
-- `sauce` — a sauce, dressing or garnish.
-
-Two `main` dishes on one line lower the expected score: the line is heavy and
-repetitive. A `main` and a `veg` do not. A line with no `main` lowers it too.
-Role enters as an indicator per dish plus a penalty for repeated roles, so it
-can be read as "this line has two mains" and not only as "this line is bad".
-
-Roles are a human tag, one per dish, kept with the dish name. They are not
-learned; they are an input.
-
-### 4. Composition
-
-What layers 1 to 3 do not explain goes to pairs:
-
-- **pairs of dishes** — this chicken with this rice is better or worse than the
-  two dishes alone would say,
-- **pairs of roles** — `main` + `starch` on one line is a different meal from
-  `main` + `veg`.
-
-A pair is only estimated from **repeats across people, not across days**. Ten
-side scores from ten people on one day are enough to judge that combination:
-each person is one independent look at the same line. Days are not needed to
-repeat, which matters because the menu rarely repeats a whole line.
-
-Every pair is pulled hard toward zero until it has evidence, with weight
-`n / (n + 5)` on the pair term. With two people on a line the pair moves by a
-few hundredths at most; the layer is there to be found when a line has been
-served many times, not to fit noise.
-
-### How they fit together
-
-One number per dish, one per role, one per dish pair, one per role pair, one per
-person, and one grand mean. For a side score `y` by person `p` on day `d` for
-side `s`:
+The weighted mean lands on a small number (in practice roughly 0.6 to 0.9 on a
+0 to 1 scale). It is mapped to the Elo scale against a running baseline:
 
 ```
-expected = grand mean
-         + person offset(p)
-         + mean of dish scores on the line of s on d
-         + role terms for that line
-         + pair terms for that line
-
-residual = y - expected
+z     = (weighted mean - running mean) / running spread
+score = round(1500 + 200 * clamp(z, -1.5, 1.5))
 ```
 
-The fit minimises the squared residuals with a pull toward zero on every term
-(the weights above are the strength of that pull). It is one least-squares fit
-over all rows, run **nightly after the poll closes**, so a score given at 1pm
-never sits in a half-fitted model. Nothing ships from the fit until it has been
-scored on held-out days.
+So one standard deviation is 200 points, and the number is clamped to
+1200 to 1800 so one strange day cannot put a line at 2000. The running mean and
+spread come from every past day, so the score says "better or worse than a usual
+day", which is what a reader wants, and not "better or worse than an arbitrary
+fixed target".
+
+## What a line score is not
+
+- It is not a probability. Two lines on one day can both be at 1520.
+- It is not comparable across different menus without Part B: a 1600 on a day of
+  chicken and rice is not the same meal as a 1600 on a day of curry.
+- It is not final. It is one label per side per day; the model's whole purpose is
+  to reach it from the food, not to replace it.
+
+---
+
+# Part B — the food-only model
+
+## What it may read
+
+Only the menu: the dishes on each side that day, their names and ids, their
+ratings history, their jobs (main, starch, veg, sauce), their pairs,
+ingredients and nutrition.
+
+It may **not** read: the vote on any day, the side score on any day, the line
+score, the vote share, or any popularity count. Those are the things it is
+trying to reproduce.
+
+The test in the code must enforce that, not a comment: the fit is given the
+menu tables and the dish ratings, and nothing else.
+
+## A rating is a comparison, not a mark
+
+This is the heart of it, and it is where a simple average goes wrong.
+
+A 4 is not worth 4. A 4 on a day of two weak dishes says "the best of a bad
+lot". A 4 on a day of two strong dishes says "as good as the rest". Across the
+year the ratings stay in place and are preserved, so the same 4 means different
+things on different days unless the day and the plate are taken out first.
+
+So every rating is turned into a comparison: **this dish against the rest of
+what was on the plate that day, after removing the person's own scale and how
+good the day was overall.** Three things come out before anything is learned:
+
+1. **the person's scale** — their own average mark, so a hard grader and a
+   generous grader land on the same footing,
+2. **the day's level** — how good that day's plates were overall,
+3. what is left: the dish's standing against its own plate that day.
+
+A dish is then judged on those residuals, not on raw stars.
+
+## Dish numbers move like Elo
+
+A dish's number is a belief that is **updated**, never replaced. One new rating
+moves it; it does not overwrite it. Concretely:
+
+```
+new = old + K * (result - expected(old))
+```
+
+where `result` is the dish's standing that day (from the comparisons above,
+mapped to 0..1) and `expected` is what its current number predicted. `K` is
+larger for a dish with few ratings and smaller for a dish with many, so a
+well-known dish is not thrown around by one person.
+
+Numbers carry from day to day and **decay slowly** toward the middle: old
+evidence fades instead of vanishing. A dish served in September and again in
+December keeps most of what it earned but not all of it, and a dish that has
+not appeared for months sits closer to neutral.
+
+Popularity is **not** part of this number. It sits beside it as its own term,
+with its own weight, and the two are reported apart. A dish can be popular and
+ordinary, and both facts are kept.
+
+## Jobs and pairs
+
+- **Jobs.** Each dish is tagged `main`, `starch`, `veg` or `sauce` by hand.
+  A line of two mains is a different meal from a main and a veg, so job enters
+  as its own term, not only as a dish interaction.
+- **Pairs.** What the dish numbers and the jobs do not explain goes to pairs of
+  dishes and pairs of jobs. A pair is learned only once it has evidence, and it
+  is pulled hard toward zero until then (weight `n / (n + 5)`). Pairs count from
+  repeats **across people**, not across days: ten people on one day judge that
+  combination.
+
+## One number per side per day, from all of it at once
+
+The side's number for a day is not the mean of its dish numbers. It is the value
+that best fits everything known about that line, at the same time:
+
+```
+line(s, d) = grand mean
+           + mean of dish numbers on the line
+           + job terms for the line
+           + dish pair terms on the line
+           + job pair terms on the line
+           + head-to-head against the other line that day
+```
+
+The connections are the model. Drawn out:
+
+```
+person ── scale ─────────────┐
+                             ├── rating ── dish ── job ── pair ── line(s, d)
+day ──── level ──────────────┘                                   │
+                                                                 ├── other line that day
+popularity ── (separate term, its own weight, never inside quality)
+```
+
+Everything in that graph is fitted together, and every node is shrunk by how much
+evidence stands behind it. There is no per-layer training step.
+
+## How its accuracy is measured
+
+Part B's output for a day is a pair of numbers, one per side. Part A gives the
+pair of numbers to match. **The gap between them is the model's score**, and it
+is the number we report. Lower is better. Nothing else is reported as the
+model's performance — not vote accuracy, not a rating average.
+
+## The two checks
+
+1. **Match the full Part A score.** Fit Part B against Part A built from every
+   signal, votes included (at their 0.03).
+2. **Match a Part A score rebuilt with the vote share removed.** The same fit,
+   against a Part A where the vote term is deleted and the other weights
+   rescaled to 1.00.
+
+Then read the two gaps together:
+
+- **Both close** — the food is doing the work. The model reaches the line score
+  and it does not need visits to do it. This is the result we want.
+- **Only the first is close** — the model is copying visits. It has found a way
+  to reproduce popularity, and its accuracy says nothing about the food. The
+  report must say this plainly, and it must not be presented as a good model.
+
+This check exists because a model can score well on a target that is mostly
+popularity. Taking the votes out and fitting again is how we find out.
+
+## Evaluation rules
+
+These do not change with the target.
+
+**Held-out days.** Split by date, not at random. The last five days are never in
+the fit. A random split leaks: people on the same day share the same line-up, so
+the same meal lands on both sides of the line.
+
+**Reported apart.** Two numbers, never one:
+
+- **seen line-ups** — days whose set of dishes appeared in the training days,
+- **unseen line-ups** — days whose set never appeared. This is the honest test
+  of a new menu.
+
+**The 92% claim.** That number was measured on line-ups the model had seen. It
+may be repeated only with the words "seen line-ups". It is not a claim about a
+menu nobody has served yet.
+
+**Unseen days say they are unseen.** When a prediction covers a line-up with no
+training days behind it, the page says so. No confidence word is allowed there.
+
+**Follower measure.** Two numbers, reported with the score and not instead of it:
+
+- **take-up**: how many people saw a tip and voted for the line it named, over
+  how many saw it,
+- **followers against everyone**: the mean side score of the people who took the
+  tip, next to the mean of those who did not, on the same days.
+
+If followers do not score better, the tip is not working, whatever its vote
+accuracy says.
+
+**Sample floor.** No number is reported from fewer than 20 side scores or 20
+held-out days. Under that, the page says the model is not ready and gives the
+count, as it does today for votes.
+
+---
 
 ## What exists today, and what does not
 
 | data | today | note |
 | --- | --- | --- |
 | dish ratings | **yes**, 458 rows | `dish_ratings`: one row per rater, dish, day |
-| rater ids on dish ratings | **yes** | `raters`/`rater_writes`, one id per browser |
+| rater ids on dish ratings | **yes** | one id per browser, in `raters` |
 | votes per day, per side | **yes** | `votes`, one row per device per day |
-| side scores, 1 to 5 | **yes, new** | `side_scores`; only from the day this ships |
-| the same id on a vote and on a dish rating | **no** | two different strings; the join is not there |
-| dish roles (main, starch, veg, sauce) | **no** | needs a human tag per dish |
+| side scores, 1 to 5 | **yes**, from today | `side_scores`, one row per device per day |
+| the same id on a vote and a dish rating | **no** | two different strings; the join is not there |
+| dish jobs (main, starch, veg, sauce) | **no** | needs one human tag per dish |
 | menu line-up per day, per side | **yes** | `menu_days`, `menu_dishes` |
-| enough side scores to fit layers 1 to 4 | **no** | a handful of days, one side score per person per day |
+| enough side scores to fit Part A | **no** | collected from today; one per person per day |
 
-So today the only fittable model is layer 2, on dish ratings alone. The side
-score is being collected now for the rest. The 458 dish rating rows are enough
-to rank dishes, not enough to fit roles, pairs or person effects on sides.
-
-## Evaluation plan
-
-**Held-out days.** Split the side-score days by date, not at random. The last
-five days are never used in the fit; they are the test set. A random split
-leaks: two people on the same day share the same line-up, so a random split
-puts the same meal on both sides of the line.
-
-**Reported apart.** Two numbers, never one:
-
-- **Seen line-ups** — a day whose line-up (the set of dishes) was in the
-  training days. This is the number to compare against the old 92%.
-- **Unseen line-ups** — a day whose line-up never appeared in training. This is
-  the honest test of a new menu.
-
-**The 92% claim.** That number was measured on line-ups the model had seen. It
-may be repeated only with the words "seen line-ups". It is not a claim about a
-menu nobody has served yet.
-
-**Unseen days must say they are unseen.** When the page shows a prediction for
-a line-up with no training days behind it, the text says so: the number is the
-bare dishes-and-roles expectation, with no pair terms and no history. No
-confidence word is allowed on it.
-
-**Follower measure.** Two numbers, reported with the score, not instead of it:
-
-- **take-up**: how many people saw a tip and voted for the side it named,
-  over how many saw it,
-- **followers against everyone**: the mean side score of the people who took
-  the tip, next to the mean of the people who did not, on the same days.
-
-If followers score no better than the rest, the tip is not working, whatever
-its hit rate on votes says.
-
-**Sample floor.** No number is reported from fewer than 20 side scores. Under
-that, the page says the model is not ready and gives the count, as it does
-today for votes.
+So Part A cannot be computed with confidence yet, and Part B has nothing to
+match. The dish ratings alone are enough to rank dishes, not to fit jobs, pairs
+or person effects. Nothing in this file is built. When the data is there, Part A
+is built first and Part B is fitted to it.
