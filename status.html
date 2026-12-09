@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Status — Hilltoppers</title>
+    <link rel="icon" type="image/png" href="./logo.png" />
+    <link rel="apple-touch-icon" href="./logo.png" />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #161b22;
+        --muted: #7d8591;
+        --line: rgba(17, 17, 17, 0.12);
+        --green: #1a7f37;
+        --amber: #b26a00;
+        --red: #b42318;
+        --none: #e6e8ec;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      a {
+        color: var(--green);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .page {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 22px 16px 56px;
+      }
+
+      .back {
+        display: inline-block;
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .lede {
+        margin: 0 0 20px;
+        color: var(--muted);
+        font-size: 12.5px;
+        max-width: 56ch;
+      }
+
+      .loading,
+      .failed {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0;
+      }
+
+      /* Three plain numbers, separated by hairlines. */
+      .figures {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .figure {
+        padding: 12px 10px 12px 0;
+        border-left: 1px solid var(--line);
+        padding-left: 10px;
+      }
+
+      .figure:first-child {
+        border-left: none;
+        padding-left: 0;
+      }
+
+      .figure-label {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--muted);
+        letter-spacing: 0.01em;
+      }
+
+      .figure-value {
+        margin: 2px 0 1px;
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
+      }
+
+      .figure-value.is-none {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--muted);
+        padding: 5px 0;
+      }
+
+      .figure-note {
+        margin: 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        padding: 12px 0;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend .cell {
+        display: inline-block;
+        width: 14px;
+        height: 10px;
+      }
+
+      .cell {
+        display: block;
+        height: 12px;
+        border-radius: 2px;
+        background: var(--none);
+      }
+
+      .cell--green {
+        background: var(--green);
+      }
+
+      .cell--amber {
+        background: var(--amber);
+      }
+
+      .cell--red {
+        background: var(--red);
+      }
+
+      .cell--none {
+        background: var(--none);
+      }
+
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      .grid-wrap {
+        padding: 4px 0 8px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .grid {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 2px 2px;
+        margin: 0;
+        font-size: 9px;
+        color: var(--muted);
+      }
+
+      .grid-day {
+        width: 50px;
+        text-align: left;
+        font-weight: 500;
+        font-size: 10px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .grid-hour {
+        font-size: 8px;
+        font-weight: 400;
+        padding: 0;
+        text-align: center;
+      }
+
+      .grid-cell {
+        padding: 0;
+      }
+
+      .grid-note {
+        margin: 6px 0 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .incidents {
+        padding-top: 20px;
+      }
+
+      .section-title {
+        margin: 0 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .empty {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .incident-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .incident {
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .incident-title {
+        margin: 0 0 2px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .incident-meta {
+        margin: 0 0 4px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .incident-meaning {
+        margin: 0;
+        font-size: 13px;
+        max-width: 68ch;
+      }
+
+      .incident-evidence {
+        margin: 6px 0 0;
+        font-size: 11px;
+        color: var(--muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        overflow-wrap: anywhere;
+      }
+
+      .foot {
+        margin-top: 28px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+        font-size: 11.5px;
+        color: var(--muted);
+        max-width: 70ch;
+      }
+
+      .foot p {
+        margin: 0 0 4px;
+      }
+
+      @media (max-width: 420px) {
+        .figure-value {
+          font-size: 19px;
+        }
+
+        .grid-day {
+          width: 42px;
+          font-size: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <a class="back" href="./">Hilltoppers Menu</a>
+      <h1>Status</h1>
+      <p class="lede">
+        Six checks run every 15 minutes: the menu page, the poll page, and four ratings routes on the
+        Worker. Times are UTC. An hour with no check is shown as “no report”, never as a pass.
+      </p>
+
+      <div id="status-body">
+        <p class="loading">Loading the checks…</p>
+      </div>
+
+      <footer class="foot">
+        <p>
+          The page reads <a href="./status-data.json">status-data.json</a> and nothing else. The checks
+          are made by the “Status checks” GitHub Actions workflow and committed to the repository.
+        </p>
+        <p>Latest check times and limits: 15-minute schedule, 40 days of history, 30 days on the grid.</p>
+      </footer>
+    </main>
+
+    <script src="./status-banner.js"></script>
+    <script type="module">
+      import { renderStatusHtml } from './scripts/status-lib.js';
+
+      const target = document.getElementById('status-body');
+      const failed = (text) => {
+        target.innerHTML = `<p class="failed">${text}</p>`;
+      };
+
+      try {
+        const response = await fetch('./status-data.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`status-data.json returned ${response.status}`);
+        const data = await response.json();
+        target.innerHTML = renderStatusHtml(data, new Date());
+      } catch (error) {
+        failed('The status data could not be read. Try again in a minute.');
+        console.error('[status]', error);
+      }
+    </script>
+  </body>
+</html>
