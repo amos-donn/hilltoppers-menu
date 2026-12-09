@@ -55,16 +55,25 @@ it.** Before any mark is used, it is centred on the person who gave it:
   population level. The day's real level stays: a good day is still a good day.
   The person's habit goes: a hard grader no longer sinks the side they picked.
 - **A person with few marks has no reliable personal level.** Their own level is
-  pulled toward the population level by `n / (n + k)`, with its own `k`. Someone
-  with one or two marks is treated close to an average grader, and cannot invent
-  a scale for themselves.
+  worth only as much as the marks behind it. The shrink is `n / (n + k)`, with
+  its own `k`, and it is applied to the offset, not to the level's own mean:
+
+  ```
+  own       = the mean of that person's own marks, on this kind of mark
+  adjusted  = population + (n / (n + k)) * (mark - own)
+  ```
+
+  With many marks this is `mark - own + population`: the habit comes out and the
+  day's real level stays. With one or two marks it is very nearly the population
+  level, so a stranger cannot invent a scale for themselves.
 - **A person who has only ever marked one side is a special case.** Their level
   and that side's level cannot be separated from their marks alone: if they
   always ate Classic and always mark low, nothing in their marks says whether
-  Classic is weak or they are strict. So their marks are **not** used to move
-  that side above or below the population level. Their marks join the population
-  level and stop there. Only a person with marks on both sides — or whose rated
-  dishes appear on both — may carry a personal offset that shifts a side's
+  Classic is weak or they are strict. So their mark is worth **the population
+  level**, and it is left out of that side's mean. It does not enter the
+  population level either: they are a neutral presence, and the side keeps the
+  number it would have had. Only a person with marks on both sides — or whose
+  rated dishes appear on both — may carry a personal offset that shifts a side's
   number. That is the difference between a correction and a guess.
 
 Both numeric terms then use adjusted marks, and nothing else about them changes:
@@ -103,11 +112,39 @@ Three rules keep the weights honest:
    larger than any other signal, the change is wrong. Vote share is also the only
    count-based term in the score. No count may enter the score by any other name.
 2. **Every signal is shrunk before it is weighted**, by `n / (n + k)` with its
-   own `k`, so a signal with three people behind it moves the line score by
-   very little however loud it looks.
+   own `k`. The shrink is applied to the signal's distance from the centre of the
+   other signals that day: a signal with three people behind it keeps only that
+   share of its distance and is held near the rest, so it moves the line score
+   by very little however loud it looks. A signal with plenty of evidence keeps
+   its own level, and signals that already agree are unaffected by any `n`.
 3. **Every signal is normalised to 0..1 before it is weighted**, and a test
    asserts each one's range. A term that can leave 0..1 cannot be weighted
    against the others.
+
+What a line can say is also limited by which signals are present. The weighted
+sum is divided by the whole weight, 1.00, not by the weight that is present, so a
+line with no side scores cannot reach the ends of the scale. That is the `n` that
+is never published: a line with fewer than 20 side scores gets a number and a
+band, and the number is not shown as the line score.
+
+### The numbers the code sets
+
+These were left open above. The code sets them, and this table is the code.
+
+| constant | value | why |
+| --- | --- | --- |
+| `CENTRING_K` | **8** | The marks show a median of 3 marks per person and 5.25 on average, so at 8 a typical person's own level counts about a third of the way and a regular with 20 marks counts most of the way. |
+| `SIGNAL_K.sideScore` | **5** | One side score per person per day and few of them. At 5, three scores keep a little over a third of their distance from the rest. |
+| `SIGNAL_K.dishRating` | **10** | Many more rows, so a line's dish mean needs more evidence before it is treated as its own level. |
+| `SIGNAL_K.voteShare` | **8** | Votes are the most numerous signal and the smallest weight. The shrink only keeps them from being loud on a thin day. |
+| `SIGNAL_K.agreement` | **5** | Shares the side scores' `n`, with its own `k`. A split line needs more than one score to register as split. |
+| `AGREEMENT_SCALE` | **2** | The widest spread a 1..5 mark can have is 2, so `sd / 2` lands the agreement term in 0..1. |
+| band half width | **200 / √n** | One standard deviation on the Elo scale, divided by the square root of the evidence. The band is published as `n`; the width is drawn around the score and a test asserts that more evidence never widens it. |
+| `DISH_MODEL.k0` | **0.25** | The largest one day can move a dish's number. A dish's number stays on 0..1, so a quarter is a visible step, not a rewrite. |
+| `DISH_MODEL.halfAt` | **10** | A dish's step halves at ten marks: `k0 * 10 / (n + 10)`. The dish table's own prior is 3; 10 is used here because a dish is judged on comparisons, which are fewer than marks. |
+| `DISH_MODEL.decayDays` | **90** | Old evidence fades by `exp(-days / 90)`. A dish served in September keeps about 40% of its distance from neutral by December. |
+| `DISH_MODEL.standingScale` | **1** | One mark of standing maps to 0.73 on 0..1. A dish one mark better than the rest of its plate is a clear win, not a certainty. |
+| `DISH_MODEL.jobK`, `pairK` | **5** | The spec already fixes the pair shrink at `n / (n + 5)`; a job uses the same. |
 
 ### Why coverage left the score
 
@@ -135,9 +172,10 @@ Coverage is now two things, and neither is the score:
    the number of side scores behind it, `n`, and the page shows that number next
    to the score. A 1600 from 4 people and a 1600 from 40 are shown as the same
    score with a different band. The score does not move. The reader sees how
-   much stands behind it. The band is reported as `n`; how wide it is drawn is
-   set when the code is written, and a test asserts that more evidence never
-   gives a wider band.
+   much stands behind it. The band is reported as `n`, and it is drawn as
+   `200 / √n` Elo points each side of the score: one standard deviation of the
+   scale, divided by the root of the evidence. A test asserts that more evidence
+   never gives a wider band.
 
 ### Tests that hold Part A's rules
 
@@ -157,6 +195,15 @@ Coverage is now two things, and neither is the score:
 - **One strict regular must not sink their kitchen.** Add one person who marked
   only Classic, every time, two points below the population. Classic's line
   score must not fall. Only their presence at the population level may count.
+- **A one-side rater cannot shift that side.** The same case, held exactly: add
+  that person and neither side's number moves at all.
+
+The code also holds these, because they are the same rules seen from another
+side: the band is `n` and more evidence is never wider; side scores are centred
+on side scores and dish marks on dish marks; a stuffed vote moves the line no
+further than 0.04 allows; Part B gives the same answer with and without the
+vote and side-score tables; and the entry point gives every side and every dish
+its score, its band and its terms.
 
 ## From the weighted mean to the Elo scale
 
@@ -170,9 +217,11 @@ score = round(1500 + 200 * clamp(z, -1.5, 1.5))
 
 So one standard deviation is 200 points, and the number is clamped to
 1200 to 1800 so one strange day cannot put a line at 2000. The running mean and
-spread come from every past day, so the score says "better or worse than a usual
-day", which is what a reader wants, and not "better or worse than an arbitrary
-fixed target".
+spread come from every past day that has a label we may publish, so the score
+says "better or worse than a usual day", which is what a reader wants, and not
+"better or worse than an arbitrary fixed target". Until there is such a day the
+scale is the middle of 0..1 with one standard deviation, and nothing is
+published anyway: the sample floor is 20 side scores.
 
 ## What a line score is not
 
@@ -200,6 +249,15 @@ rating's own day is **before** `d`. The model gets the menu and the past, and
 from `d`. That is one rule, and the code enforces it by passing the fit a date
 bound — the fit for day `d` reads only rows with `day < d` — and not by a
 comment. A test asserts that the bound holds.
+
+Part A is the label, so it does read the day it labels: the day's side scores,
+dish marks and votes are the number. What Part A may **not** take from the day
+is the fitting. The person levels, the running mean and spread, and the band are
+all fitted on `day < d` and then applied to the day's marks. So the label and
+the prediction meet at the same information boundary, and a mark added on day
+`d` cannot change the levels, the scale or Part B's number for `d` — only the
+label itself, which is what a new mark is supposed to move. A test asserts each
+of those.
 
 It may **not** read:
 
@@ -261,6 +319,9 @@ evidence fades instead of vanishing. A dish served in September and again in
 December keeps most of what it earned but not all of it, and a dish that has
 not appeared for months sits closer to neutral.
 
+The step size, the decay and the comparison scale are in the table of constants
+above (`DISH_MODEL`), next to Part A's.
+
 Popularity is **not** part of this number. It sits beside it as its own term,
 with its own weight, and the two are reported apart. A dish can be popular and
 ordinary, and both facts are kept.
@@ -274,7 +335,12 @@ ordinary, and both facts are kept.
   dishes and pairs of jobs. A pair is learned only once it has evidence, and it
   is pulled hard toward zero until then (weight `n / (n + 5)`). Pairs count from
   repeats **across people**, not across days: ten people on one day judge that
-  combination.
+  combination. A pair is judged by a person who rated both dishes on the same
+  line on the same day.
+- **What the data has.** Job tags: none, so every job term is zero and the model
+  says so. Pairs: 141 dish pairs carry evidence in the present snapshot, each
+  shrunk by `n / (n + 5)`, so their effect on a line is small and it is reported
+  apart from the dish numbers.
 
 ## One number per side per day, from all of it at once
 
@@ -402,16 +468,45 @@ count, as it does today for votes.
 
 | data | today | note |
 | --- | --- | --- |
-| dish ratings | **yes**, 458 rows | `dish_ratings`: one row per rater, dish, day |
-| rater ids on dish ratings | **yes** | one id per browser, in `raters` |
-| votes per day, per side | **yes** | `votes`, one row per device per day |
-| side scores, 1 to 5 | **yes**, from today | `side_scores`, one row per device per day |
+| dish ratings | **yes**, 399 rows on the menu's days | `dish_ratings`: one row per rater, dish, day. 352 of them land on a lunch line |
+| rater ids on dish ratings | **yes** | one id per browser, in `raters`; 76 people, 34 of them with marks on both sides |
+| votes per day, per side | **yes** | `votes`, one row per device per day; **none** in the snapshot the model runs on |
+| side scores, 1 to 5 | **yes**, from today | `side_scores`, one row per device per day; **none** in the snapshot |
 | the same id on a vote, a side score and a dish rating | **yes**, from today | one column, `person`, in all three; older rows keep the old value so they stay readable, but they cannot be joined across tables |
 | dish jobs (main, starch, veg, sauce) | **no** | needs one human tag per dish |
 | menu line-up per day, per side | **yes** | `menu_days`, `menu_dishes` |
 | enough side scores to fit Part A | **no** | collected from today; one per person per day |
 
-So Part A cannot be computed with confidence yet, and Part B has nothing to
-match. The dish ratings alone are enough to rank dishes, not to fit jobs, pairs
-or person effects. Nothing in this file is built. When the data is there, Part A
-is built first and Part B is fitted to it.
+So Part A cannot be published yet, and Part B has nothing to match. The dish
+ratings alone are enough to rank dishes, not to fit jobs, pairs or person
+effects.
+
+## Where the code is
+
+The model is built, in plain JavaScript with no dependency that needs a key or
+an account:
+
+| file | what it holds |
+| --- | --- |
+| `scripts/model/centring.mjs` | the centring rule, `CENTRING_K`, one function both halves call |
+| `scripts/model/part-a.mjs` | the weights, the signals, the shrink, the band, the Elo mapping |
+| `scripts/model/part-b.mjs` | the dish belief, the jobs, the pairs, the head-to-head, the line |
+| `scripts/model/tables.mjs` | the D1 shapes and the `day < d` bound every past read must pass |
+| `scripts/model/index.mjs` | the entry point: `score(tables, day)` |
+| `scripts/model/report.mjs` | the three checks and a day's terms, printed |
+| `scripts/model/model.test.mjs` | the tests named above, written and run |
+| `scripts/model/data/snapshot.json` | the marks, votes and side scores, captured from D1 on 2026-12-09 |
+
+The menu comes from `scripts/archive/menu-history.json.gz`. No credential is
+needed and none is used.
+
+```bash
+cd scripts && node --test model/model.test.mjs   # the named tests
+node scripts/model/report.mjs                    # the three checks
+node scripts/model/report.mjs --day 2026-11-20   # one day, every term
+```
+
+What the code prints today: the dish belief on 273 marks, 121 dishes and 141
+pairs; and for the three checks, "not ready", because the snapshot holds no side
+scores and no votes. That is the sample floor doing its job, not a missing
+feature. The model is fitted on dish marks alone until side scores exist.
