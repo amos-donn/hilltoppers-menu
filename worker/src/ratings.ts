@@ -20,6 +20,73 @@ const MAX_CATALOG_DISHES = 300;
 const MAX_DISH_ID_LENGTH = 140;
 const MAX_WRITES_PER_DAY = 300;
 
+/**
+ * Every table a ratings, statistics or leaderboard route reads. They are made
+ * on first use, like the menu and vote tables, so a first-ever request or a
+ * database that never had `schema.sql` applied answers an empty result instead
+ * of throwing "no such table". The statements are idempotent and create only:
+ * no existing table or row is changed.
+ */
+const SCHEMA_SQL = [
+  `CREATE TABLE IF NOT EXISTS dishes (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     first_seen TEXT NOT NULL,
+     last_seen TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS dish_days (
+     dish_id TEXT NOT NULL,
+     day TEXT NOT NULL,
+     PRIMARY KEY (dish_id, day)
+   )`,
+  `CREATE TABLE IF NOT EXISTS dish_stations (
+     dish_id TEXT NOT NULL,
+     station TEXT NOT NULL,
+     day TEXT NOT NULL,
+     PRIMARY KEY (dish_id, station, day)
+   )`,
+  `CREATE TABLE IF NOT EXISTS dish_periods (
+     dish_id TEXT NOT NULL,
+     period TEXT NOT NULL,
+     day TEXT NOT NULL,
+     PRIMARY KEY (dish_id, period, day)
+   )`,
+  `CREATE TABLE IF NOT EXISTS dish_ratings (
+     dish_id TEXT NOT NULL,
+     person TEXT NOT NULL,
+     rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+     updated_at INTEGER NOT NULL,
+     PRIMARY KEY (dish_id, person)
+   )`,
+  `CREATE INDEX IF NOT EXISTS dish_ratings_by_dish ON dish_ratings (dish_id)`,
+  `CREATE TABLE IF NOT EXISTS rater_writes (
+     person TEXT NOT NULL,
+     day TEXT NOT NULL,
+     count INTEGER NOT NULL,
+     PRIMARY KEY (person, day)
+   )`,
+  `CREATE TABLE IF NOT EXISTS leaderboard_cache (
+     key TEXT PRIMARY KEY,
+     payload TEXT NOT NULL,
+     computed_at INTEGER NOT NULL,
+     ratings INTEGER NOT NULL
+   )`
+];
+
+let schemaReady = false;
+
+/** `wrangler deploy` does not run schema.sql, so the tables are made on first use. */
+export async function ensureRatingsSchema(env: RatingsEnv): Promise<void> {
+  if (schemaReady) return;
+  for (const sql of SCHEMA_SQL) await env.RATINGS_DB.prepare(sql).run();
+  schemaReady = true;
+}
+
+/** Exposed so the tests can run the same statements against a fresh database. */
+export function ratingsSchemaStatements(): string[] {
+  return [...SCHEMA_SQL];
+}
+
 /** Must match `dishId()` in index.html so the widget and the API agree. */
 export function dishId(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -1127,8 +1194,11 @@ export async function handleRatings(
 
   if (method === 'OPTIONS') return preflight();
 
+  // A first-ever request has no tables yet. Make them before any query, so an
+  // empty database answers an empty result instead of a 503.
+  await ensureRatingsSchema(env);
   // Every ratings route reads or writes `person`, so the one rename that makes
-  // the vote, the side score and the dish rating share an id runs first here.
+  // the vote, the side score and the dish rating share an id runs next here.
   await ensurePersonSchema(env.RATINGS_DB);
 
   if (path === '/api/ratings') {

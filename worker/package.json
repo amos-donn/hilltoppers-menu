@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "check:empty": "vitest run src/empty-states.test.ts",
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy"
   },

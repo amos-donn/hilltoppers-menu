@@ -29,6 +29,7 @@
 import { json } from './http';
 import { fitBradleyTerry, type BtPair } from './bt';
 import { LOG_CAP } from './bt';
+import { ensureRatingsSchema } from './ratings';
 
 export interface LeaderboardEnv {
   RATINGS_DB: D1Database;
@@ -61,12 +62,6 @@ const HALF_LIFE_DAYS = 90;
 /** A rater with many ratings would make pairs by the thousand. */
 const MAX_RATINGS_PER_RATER = 60;
 const MAX_RATINGS = 40000;
-const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS leaderboard_cache (
-  key TEXT PRIMARY KEY,
-  payload TEXT NOT NULL,
-  computed_at INTEGER NOT NULL,
-  ratings INTEGER NOT NULL
-)`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -398,7 +393,9 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   const rawK = Number(url.searchParams.get('k'));
   const prior = Number.isFinite(rawK) && rawK > 0 ? Math.min(50, Math.max(0.5, rawK)) : PRIOR_K;
 
-  await env.RATINGS_DB.prepare(SCHEMA_SQL).run();
+  // A first-ever request has no tables yet: make every table the fit reads, so
+  // an empty database gives an empty board instead of a 503.
+  await ensureRatingsSchema(env);
 
   const counter = await env.RATINGS_DB.prepare(
     'SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS latest FROM dish_ratings'
