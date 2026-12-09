@@ -56,6 +56,8 @@ beforeEach(async () => {
   await env.RATINGS_DB.batch([
     env.RATINGS_DB.prepare('DELETE FROM votes'),
     env.RATINGS_DB.prepare('DELETE FROM side_scores'),
+    env.RATINGS_DB.prepare('DELETE FROM dish_ratings'),
+    env.RATINGS_DB.prepare('DELETE FROM rater_writes'),
     env.RATINGS_DB.prepare('DELETE FROM menu_days')
   ]);
 });
@@ -192,7 +194,7 @@ describe('removing a vote', () => {
 describe('this device\'s own record', () => {
   const seed = (day: string, side: string, device = 'phone-a') =>
     env.RATINGS_DB.prepare(
-      'INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO votes (day, person, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     )
       .bind(day, device, side, 1, 1)
       .run();
@@ -250,7 +252,7 @@ describe('the window', () => {
 
   test('a past day is closed and still readable', async () => {
     await env.RATINGS_DB.prepare(
-      'INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO votes (day, person, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     )
       .bind(PAST, 'phone-a', 'globalFare', 1, 1)
       .run();
@@ -300,21 +302,21 @@ describe('the prediction', () => {
 describe('history', () => {
   test('lists each day with its split and shares, in date order', async () => {
     await env.RATINGS_DB.batch([
-      env.RATINGS_DB.prepare('INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+      env.RATINGS_DB.prepare('INSERT INTO votes (day, person, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
         '2026-12-01',
         'a',
         'classicKitchen',
         1,
         1
       ),
-      env.RATINGS_DB.prepare('INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+      env.RATINGS_DB.prepare('INSERT INTO votes (day, person, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
         '2026-12-01',
         'b',
         'globalFare',
         1,
         1
       ),
-      env.RATINGS_DB.prepare('INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+      env.RATINGS_DB.prepare('INSERT INTO votes (day, person, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
         '2026-12-02',
         'a',
         'classicKitchen',
@@ -440,6 +442,82 @@ describe('the side score', () => {
   test('is off before the menu is up', async () => {
     const res = await score(4);
     expect(res.status).toBe(409);
+  });
+});
+
+describe('one person id', () => {
+  const asPerson = (path: string, method: string, body: unknown, id: string, header = 'X-Person-ID') =>
+    worker.fetch(
+      new Request(`https://example.org${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', [header]: id },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) })
+      }),
+      env
+    );
+
+  const rowPerson = async (table: string) => {
+    const row = await env.RATINGS_DB.prepare(`SELECT person FROM ${table} LIMIT 1`).first<{ person: string }>();
+    return row?.person ?? null;
+  };
+
+  test('a vote and a dish rating from one browser share the id', async () => {
+    await menuUp();
+    const id = 'one-person';
+    expect((await asPerson('/api/votes', 'POST', { side: 'classicKitchen' }, id)).status).toBe(200);
+    expect(
+      (await asPerson('/api/ratings', 'POST', { dish: 'Brown Rice', rating: 4 }, id)).status
+    ).toBe(200);
+
+    expect(await rowPerson('votes')).toBe(id);
+    expect(await rowPerson('dish_ratings')).toBe(id);
+    expect(await rowPerson('side_scores')).toBeNull();
+  });
+
+  test('a side score joins the same person too', async () => {
+    await menuUp();
+    const id = 'one-person-score';
+    await asPerson('/api/votes', 'POST', { side: 'globalFare' }, id);
+    await asPerson('/api/side-scores', 'POST', { score: 5 }, id);
+    await asPerson('/api/ratings', 'POST', { dish: 'Broccoli', rating: 2 }, id);
+
+    expect(await rowPerson('votes')).toBe(id);
+    expect(await rowPerson('side_scores')).toBe(id);
+    expect(await rowPerson('dish_ratings')).toBe(id);
+  });
+
+  test('an old header is read as the same id', async () => {
+    await menuUp();
+    const id = 'legacy-person';
+    // The poll used X-Device-ID, the ratings page X-Rater-ID. Both still work.
+    await asPerson('/api/votes', 'POST', { side: 'classicKitchen' }, id, 'X-Device-ID');
+    await asPerson('/api/ratings', 'POST', { dish: 'Broccoli', rating: 3 }, id, 'X-Rater-ID');
+
+    expect(await rowPerson('votes')).toBe(id);
+    expect(await rowPerson('dish_ratings')).toBe(id);
+  });
+
+  test('the read paths give the person their own rows', async () => {
+    await menuUp();
+    const id = 'read-back';
+    await asPerson('/api/votes', 'POST', { side: 'classicKitchen' }, id);
+    await asPerson('/api/side-scores', 'POST', { score: 2 }, id);
+    await asPerson('/api/ratings', 'POST', { dish: 'Broccoli', rating: 5 }, id);
+
+    const day = await bodyOf(await asPerson('/api/votes/day', 'GET', undefined, id));
+    expect(day.mine).toBe('classicKitchen');
+    expect(day.sideScore).toMatchObject({ side: 'classicKitchen', score: 2 });
+
+    const ratings = await bodyOf(
+      await asPerson('/api/ratings?dishes=' + encodeURIComponent('broccoli'), 'GET', undefined, id)
+    );
+    expect(ratings.ratings.broccoli).toMatchObject({ count: 1, average: 5, myRating: 5 });
+
+    // A different person sees the crowd, not this rating as their own.
+    const other = await bodyOf(
+      await asPerson('/api/ratings?dishes=' + encodeURIComponent('broccoli'), 'GET', undefined, 'someone-else')
+    );
+    expect(other.ratings.broccoli).toMatchObject({ count: 1, average: 5, myRating: null });
   });
 });
 

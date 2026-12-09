@@ -248,7 +248,7 @@ count, as it does today for votes.
 | rater ids on dish ratings | **yes** | one id per browser, in `raters` |
 | votes per day, per side | **yes** | `votes`, one row per device per day |
 | side scores, 1 to 5 | **yes**, from today | `side_scores`, one row per device per day |
-| the same id on a vote and a dish rating | **no** | two different strings; the join is not there |
+| the same id on a vote, a side score and a dish rating | **yes**, from today | one column, `person`, in all three; older rows keep the old value so they stay readable, but they cannot be joined across tables |
 | dish jobs (main, starch, veg, sauce) | **no** | needs one human tag per dish |
 | menu line-up per day, per side | **yes** | `menu_days`, `menu_dishes` |
 | enough side scores to fit Part A | **no** | collected from today; one per person per day |

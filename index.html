@@ -2271,7 +2271,12 @@
       // within this budget, the file is used so nobody waits on a dead host.
       const MENU_API = RATINGS_API;
       const MENU_API_TIMEOUT_MS = 4000;
-      const RATER_ID_KEY = 'hilltoppers-rater-id';
+      // One id per browser, shared with the poll page: the vote, the side score
+      // and every dish rating carry it, so a person's answers join up.
+      const RATER_ID_KEY = 'hilltoppers.person-id';
+      // Ids from before this existed, reused rather than replaced so a browser
+      // that already rated or voted stays one person.
+      const LEGACY_RATER_KEYS = ['hilltoppers-rater-id', 'hilltoppers.vote.device'];
       const LOCAL_RATINGS_KEY = 'hilltoppers-ratings-v1';
 
       // The original source of the menu. The source site has no per-dish URL,
@@ -2428,6 +2433,17 @@
         let id = null;
         try {
           id = localStorage.getItem(RATER_ID_KEY);
+          if (!id) {
+            // Any older id wins: the same browser must stay the same person.
+            for (const key of LEGACY_RATER_KEYS) {
+              const old = localStorage.getItem(key);
+              if (old) {
+                localStorage.setItem(RATER_ID_KEY, old);
+                id = old;
+                break;
+              }
+            }
+          }
         } catch (_) {
           // Private mode can block storage; a per-load id still works.
         }
@@ -2475,7 +2491,7 @@
           const url = `${RATINGS_API}/api/ratings?dishes=${encodeURIComponent(ids.join(','))}`;
           const response = await fetch(url, {
             cache: 'no-store',
-            headers: { 'X-Rater-ID': RATER_ID }
+            headers: { 'X-Person-ID': RATER_ID }
           });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
@@ -2528,7 +2544,7 @@
             const response = await fetch(`${RATINGS_API}/api/ratings`, {
               method: 'POST',
               cache: 'no-store',
-              headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER_ID },
+              headers: { 'Content-Type': 'application/json', 'X-Person-ID': RATER_ID },
               body: JSON.stringify({ dish: id, rating: value })
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -2551,7 +2567,7 @@
           const response = await fetch(`${RATINGS_API}/api/ratings`, {
             method: 'DELETE',
             cache: 'no-store',
-            headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER_ID },
+            headers: { 'Content-Type': 'application/json', 'X-Person-ID': RATER_ID },
             body: JSON.stringify({ dish: id })
           });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);

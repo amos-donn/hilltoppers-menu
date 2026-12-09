@@ -55,8 +55,8 @@ async function rate(dish: string, rater: string, rating: number, at: number, per
       'INSERT INTO dish_periods (dish_id, period, day) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
     ).bind(dish, period, day),
     env.RATINGS_DB.prepare(
-      `INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (dish_id, rater_id) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at`
+      `INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (dish_id, person) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at`
     ).bind(dish, rater, rating, at)
   ]);
 }

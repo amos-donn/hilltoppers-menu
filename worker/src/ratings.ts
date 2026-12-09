@@ -9,6 +9,7 @@
  */
 
 import { json, preflight } from './http';
+import { ensurePersonSchema, readPersonId } from './person';
 
 export interface RatingsEnv {
   RATINGS_DB: D1Database;
@@ -17,7 +18,6 @@ export interface RatingsEnv {
 const MAX_DISHES_PER_QUERY = 200;
 const MAX_CATALOG_DISHES = 300;
 const MAX_DISH_ID_LENGTH = 140;
-const MAX_RATER_ID_LENGTH = 64;
 const MAX_WRITES_PER_DAY = 300;
 
 /** Must match `dishId()` in index.html so the widget and the API agree. */
@@ -27,16 +27,6 @@ export function dishId(name: string): string {
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function readRaterId(request: Request): string | null {
-  const raw = request.headers.get('X-Rater-ID');
-  if (!raw) return null;
-  const id = raw.trim();
-  if (!id || id.length > MAX_RATER_ID_LENGTH || !/^[A-Za-z0-9._:-]+$/.test(id)) {
-    return null;
-  }
-  return id;
 }
 
 function placeholders(count: number): string {
@@ -80,7 +70,7 @@ function resolveScope(request: Request): Scope {
  * that browser. The dashboard never needs to tell two raters apart beyond
  * "these were different raters", so only a short prefix leaves the server.
  */
-function shortRater(id: string): string {
+function shortPerson(id: string): string {
   return id.slice(0, 8);
 }
 
@@ -244,14 +234,14 @@ export async function getRatings(
     };
   }
 
-  const raterId = readRaterId(request);
-  if (raterId) {
+  const personId = readPersonId(request);
+  if (personId) {
     const mine = await env.RATINGS_DB
       .prepare(
         `SELECT dish_id, rating FROM dish_ratings
-         WHERE rater_id = ? AND dish_id IN (${marks})`
+         WHERE person = ? AND dish_id IN (${marks})`
       )
-      .bind(raterId, ...dishes)
+      .bind(personId, ...dishes)
       .all<MyRatingRow>();
     for (const row of mine.results ?? []) {
       const entry = ratings[row.dish_id];
@@ -271,9 +261,9 @@ export async function postRating(
   request: Request,
   env: RatingsEnv
 ): Promise<Response> {
-  const raterId = readRaterId(request);
-  if (!raterId) {
-    return json({ error: 'Missing rater id.' }, 400);
+  const personId = readPersonId(request);
+  if (!personId) {
+    return json({ error: 'Missing person id.' }, 400);
   }
 
   let body: { dish?: unknown; rating?: unknown };
@@ -294,8 +284,8 @@ export async function postRating(
 
   const day = todayUtc();
   const usage = await env.RATINGS_DB
-    .prepare('SELECT count FROM rater_writes WHERE rater_id = ? AND day = ?')
-    .bind(raterId, day)
+    .prepare('SELECT count FROM rater_writes WHERE person = ? AND day = ?')
+    .bind(personId, day)
     .first<{ count: number }>();
   if ((Number(usage?.count) || 0) >= MAX_WRITES_PER_DAY) {
     return json({ error: 'Too many ratings today. Try again tomorrow.' }, 429);
@@ -304,18 +294,18 @@ export async function postRating(
   await env.RATINGS_DB.batch([
     env.RATINGS_DB
       .prepare(
-        `INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at)
+        `INSERT INTO dish_ratings (dish_id, person, rating, updated_at)
          VALUES (?, ?, ?, ?)
-         ON CONFLICT (dish_id, rater_id)
+         ON CONFLICT (dish_id, person)
          DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at`
       )
-      .bind(id, raterId, rating, Date.now()),
+      .bind(id, personId, rating, Date.now()),
     env.RATINGS_DB
       .prepare(
-        `INSERT INTO rater_writes (rater_id, day, count) VALUES (?, ?, 1)
-         ON CONFLICT (rater_id, day) DO UPDATE SET count = count + 1`
+        `INSERT INTO rater_writes (person, day, count) VALUES (?, ?, 1)
+         ON CONFLICT (person, day) DO UPDATE SET count = count + 1`
       )
-      .bind(raterId, day)
+      .bind(personId, day)
   ]);
 
   const aggregate = await env.RATINGS_DB
@@ -347,9 +337,9 @@ export async function deleteRating(
   request: Request,
   env: RatingsEnv
 ): Promise<Response> {
-  const raterId = readRaterId(request);
-  if (!raterId) {
-    return json({ error: 'Missing rater id.' }, 400);
+  const personId = readPersonId(request);
+  if (!personId) {
+    return json({ error: 'Missing person id.' }, 400);
   }
 
   let body: { dish?: unknown };
@@ -365,8 +355,8 @@ export async function deleteRating(
   }
 
   await env.RATINGS_DB
-    .prepare('DELETE FROM dish_ratings WHERE dish_id = ? AND rater_id = ?')
-    .bind(id, raterId)
+    .prepare('DELETE FROM dish_ratings WHERE dish_id = ? AND person = ?')
+    .bind(id, personId)
     .run();
 
   const aggregate = await env.RATINGS_DB
@@ -521,6 +511,58 @@ export async function catalogDishes(
  * served on both stations counts toward both, so the station totals can exceed
  * the overall totals — they are a per-side view, not a partition.
  */
+/**
+ * Counts, never ids: how many people each table knows, and how many rows sit in
+ * one table without the same person in the other. The unmatched rows are the
+ * history from before the vote and the ratings page shared an id; they stay as
+ * they are, and this is the size of that gap.
+ */
+async function peopleReport(env: RatingsEnv): Promise<{
+  votes: number;
+  ratings: number;
+  both: number;
+  unmatched: { votes: number; ratings: number };
+}> {
+  let row: {
+    vote_people: number;
+    rating_people: number;
+    both_people: number;
+    votes_unmatched: number;
+    ratings_unmatched: number;
+  } | null = null;
+  try {
+    row = await env.RATINGS_DB.prepare(
+    `SELECT (SELECT COUNT(DISTINCT person) FROM votes) AS vote_people,
+            (SELECT COUNT(DISTINCT person) FROM dish_ratings) AS rating_people,
+            (SELECT COUNT(*) FROM votes
+               WHERE person IN (SELECT person FROM dish_ratings)) AS both_people,
+            (SELECT COUNT(*) FROM votes
+               WHERE person NOT IN (SELECT person FROM dish_ratings)) AS votes_unmatched,
+            (SELECT COUNT(*) FROM dish_ratings
+               WHERE person NOT IN (SELECT person FROM votes)) AS ratings_unmatched`
+    ).first<{
+      vote_people: number;
+      rating_people: number;
+      both_people: number;
+      votes_unmatched: number;
+      ratings_unmatched: number;
+    }>();
+  } catch {
+    // No votes table yet: nothing to compare against.
+    return { votes: 0, ratings: 0, both: 0, unmatched: { votes: 0, ratings: 0 } };
+  }
+
+  return {
+    votes: Number(row?.vote_people) || 0,
+    ratings: Number(row?.rating_people) || 0,
+    both: Number(row?.both_people) || 0,
+    unmatched: {
+      votes: Number(row?.votes_unmatched) || 0,
+      ratings: Number(row?.ratings_unmatched) || 0
+    }
+  };
+}
+
 export async function ratingStats(
   request: Request,
   env: RatingsEnv
@@ -529,13 +571,13 @@ export async function ratingStats(
   const row = await env.RATINGS_DB
     .prepare(
       `SELECT (SELECT COUNT(*) FROM dish_ratings) AS total_ratings,
-              (SELECT COUNT(DISTINCT rater_id) FROM dish_ratings) AS raters,
+              (SELECT COUNT(DISTINCT person) FROM dish_ratings) AS raters,
               (SELECT COUNT(*) FROM dishes) AS catalogue,
               (SELECT COUNT(DISTINCT dish_id) FROM dish_ratings) AS rated_dishes,
               (SELECT AVG(rating) FROM dish_ratings) AS average,
               (SELECT COUNT(*) FROM dish_ratings
                  WHERE updated_at >= ?1 AND updated_at < ?2) AS today_ratings,
-              (SELECT COUNT(DISTINCT rater_id) FROM dish_ratings
+              (SELECT COUNT(DISTINCT person) FROM dish_ratings
                  WHERE updated_at >= ?1 AND updated_at < ?2) AS today_raters,
               (SELECT COUNT(DISTINCT dish_id) FROM dish_ratings
                  WHERE updated_at >= ?1 AND updated_at < ?2) AS today_dishes,
@@ -579,12 +621,12 @@ export async function ratingStats(
        )
        SELECT dish_side.station AS station,
               COUNT(*) AS ratings,
-              COUNT(DISTINCT dr.rater_id) AS raters,
+              COUNT(DISTINCT dr.person) AS raters,
               COUNT(DISTINCT dr.dish_id) AS dishes,
               AVG(dr.rating) AS average,
               SUM(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2 THEN 1 ELSE 0 END) AS today_ratings,
               COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                             THEN dr.rater_id END) AS today_raters,
+                             THEN dr.person END) AS today_raters,
               COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
                              THEN dr.dish_id END) AS today_dishes,
               AVG(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
@@ -634,12 +676,12 @@ export async function ratingStats(
        )
        SELECT dish_meal.period AS period,
               COUNT(*) AS ratings,
-              COUNT(DISTINCT dr.rater_id) AS raters,
+              COUNT(DISTINCT dr.person) AS raters,
               COUNT(DISTINCT dr.dish_id) AS dishes,
               AVG(dr.rating) AS average,
               SUM(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2 THEN 1 ELSE 0 END) AS today_ratings,
               COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
-                             THEN dr.rater_id END) AS today_raters,
+                             THEN dr.person END) AS today_raters,
               COUNT(DISTINCT CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
                              THEN dr.dish_id END) AS today_dishes,
               AVG(CASE WHEN dr.updated_at >= ?1 AND dr.updated_at < ?2
@@ -709,7 +751,12 @@ export async function ratingStats(
         ratingsPerRater: perRater(todayRatings, todayRaters)
       },
       stations,
-      periods
+      periods,
+      // How far the one person id reaches. Counts only: no id leaves the
+      // server. `unmatched` is the number of rows written before the ids were
+      // joined, so they cannot be linked to the other table — a real figure to
+      // report, not a guessed one.
+      people: await peopleReport(env),
     },
     200
   );
@@ -859,13 +906,13 @@ export async function ratingHistory(
   if (!station) {
     const ratingRows = await env.RATINGS_DB
       .prepare(
-        `SELECT rater_id, rating, updated_at FROM dish_ratings
+        `SELECT person, rating, updated_at FROM dish_ratings
          WHERE ${filter} ORDER BY updated_at DESC LIMIT 500`
       )
       .bind(...params)
-      .all<{ rater_id: string; rating: number; updated_at: number }>();
+      .all<{ person: string; rating: number; updated_at: number }>();
     ratings = (ratingRows.results ?? []).map((r) => ({
-      rater: shortRater(r.rater_id),
+      rater: shortPerson(r.person),
       rating: Number(r.rating) || 0,
       updatedAt: Number(r.updated_at) || 0
     }));
@@ -945,7 +992,7 @@ export async function listDishes(
   const rows = await env.RATINGS_DB
     .prepare(
       `SELECT d.id, d.name, d.first_seen, d.last_seen,
-              COUNT(r.rater_id) AS count, AVG(r.rating) AS average
+              COUNT(r.person) AS count, AVG(r.rating) AS average
        FROM dishes d
        LEFT JOIN dish_ratings r
          ON r.dish_id = d.id${todayOnly ? ' AND r.updated_at >= ? AND r.updated_at < ?' : ''}
@@ -1079,6 +1126,10 @@ export async function handleRatings(
   const method = request.method;
 
   if (method === 'OPTIONS') return preflight();
+
+  // Every ratings route reads or writes `person`, so the one rename that makes
+  // the vote, the side score and the dish rating share an id runs first here.
+  await ensurePersonSchema(env.RATINGS_DB);
 
   if (path === '/api/ratings') {
     if (method === 'GET') return getRatings(request, env);

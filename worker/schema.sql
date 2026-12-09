@@ -38,23 +38,25 @@ CREATE TABLE IF NOT EXISTS dish_periods (
   PRIMARY KEY (dish_id, period, day)
 );
 
--- One rating per dish per rater. Re-rating replaces the previous value.
+-- One rating per dish per person. Re-rating replaces the previous value.
+-- `person` is the same random id the vote and the side score carry (see
+-- worker/src/person.ts), so one browser is one person across every table.
 CREATE TABLE IF NOT EXISTS dish_ratings (
   dish_id TEXT NOT NULL,
-  rater_id TEXT NOT NULL,
+  person TEXT NOT NULL,
   rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
   updated_at INTEGER NOT NULL,
-  PRIMARY KEY (dish_id, rater_id)
+  PRIMARY KEY (dish_id, person)
 );
 
 CREATE INDEX IF NOT EXISTS dish_ratings_by_dish ON dish_ratings (dish_id);
 
--- A light daily write cap per rater, so a script cannot stuff the ballot.
+-- A light daily write cap per person, so a script cannot stuff the ballot.
 CREATE TABLE IF NOT EXISTS rater_writes (
-  rater_id TEXT NOT NULL,
+  person TEXT NOT NULL,
   day TEXT NOT NULL,
   count INTEGER NOT NULL,
-  PRIMARY KEY (rater_id, day)
+  PRIMARY KEY (person, day)
 );
 
 -- The dish-strength fit (BETA), rebuilt at most every ten minutes and served
@@ -101,33 +103,34 @@ CREATE TABLE IF NOT EXISTS menu_sync (
   body TEXT NOT NULL
 );
 
--- The lunch poll: one row per device per day. A changed vote replaces the row,
--- so a person never counts twice. `changes` caps how often one device may flip.
+-- The lunch poll: one row per person per day. A changed vote replaces the row,
+-- so a person never counts twice. `changes` caps how often one person may flip.
+-- `person` is the same id as `dish_ratings.person`.
 CREATE TABLE IF NOT EXISTS votes (
   day TEXT NOT NULL,
-  device TEXT NOT NULL,
+  person TEXT NOT NULL,
   side TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   changes INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (day, device)
+  PRIMARY KEY (day, person)
 );
 
 CREATE INDEX IF NOT EXISTS votes_by_day ON votes (day);
 
 -- How good was the side the person ate, 1 to 5, given the same day they voted.
--- One row per device per day, and only after a vote: the row is deleted when
+-- One row per person per day, and only after a vote: the row is deleted when
 -- the vote is deleted or when the person switches to the other side. `side` is
--- the side they scored, `changes` caps how often one device may edit.
+-- the side they scored, `changes` caps how often one person may edit.
 CREATE TABLE IF NOT EXISTS side_scores (
   day TEXT NOT NULL,
-  device TEXT NOT NULL,
+  person TEXT NOT NULL,
   side TEXT NOT NULL,
   score INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   changes INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (day, device)
+  PRIMARY KEY (day, person)
 );
 
 CREATE INDEX IF NOT EXISTS side_scores_by_day ON side_scores (day);

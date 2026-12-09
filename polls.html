@@ -1228,7 +1228,12 @@
     <script>
       (function () {
         const API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
-        const DEVICE_KEY = 'hilltoppers.vote.device';
+        // One id per browser, shared with the menu page: the vote, the side
+        // score and every dish rating carry it, so a person's answers join up.
+        const PERSON_KEY = 'hilltoppers.person-id';
+        // Ids from before this existed. Reused, never replaced, so a person who
+        // already voted or rated does not become two people.
+        const LEGACY_ID_KEYS = ['hilltoppers.vote.device', 'hilltoppers-rater-id'];
         const SIDES = ['classicKitchen', 'globalFare'];
         const NAMES = { classicKitchen: 'Classic Kitchen', globalFare: 'Global Fare' };
 
@@ -1272,29 +1277,40 @@
          * A random string this browser keeps. It is the only thing the Worker
          * sees, so one phone is one vote, and a change replaces it.
          */
-        function deviceId() {
+        function newPersonId() {
+          return crypto && crypto.randomUUID
+            ? crypto.randomUUID()
+            : 'p-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        }
+
+        function personId() {
           try {
-            let id = localStorage.getItem(DEVICE_KEY);
-            if (!id) {
-              id =
-                crypto && crypto.randomUUID
-                  ? crypto.randomUUID()
-                  : 'd-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-              localStorage.setItem(DEVICE_KEY, id);
+            const kept = localStorage.getItem(PERSON_KEY);
+            if (kept) return kept;
+            // An old id, from the vote or from the ratings page, wins over a new
+            // one: the same browser must stay the same person.
+            for (const key of LEGACY_ID_KEYS) {
+              const old = localStorage.getItem(key);
+              if (old) {
+                localStorage.setItem(PERSON_KEY, old);
+                return old;
+              }
             }
-            return id;
+            const made = newPersonId();
+            localStorage.setItem(PERSON_KEY, made);
+            return made;
           } catch (error) {
             // A browser that blocks storage still gets a vote for this visit.
-            return 'd-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+            return newPersonId();
           }
         }
 
-        const device = deviceId();
+        const person = personId();
 
         function get(path) {
           return fetch(API + path, {
             cache: 'no-store',
-            headers: { 'X-Device-ID': device }
+            headers: { 'X-Person-ID': person }
           }).then((res) => {
             if (!res.ok) throw new Error('Bad reply');
             return res.json();
@@ -1345,7 +1361,7 @@
         /* ---------- dish ratings and the nutrition panel ---------- */
 
         // The menu page's own rater id, so a rating here is the same rating there.
-        const RATER_KEY = 'hilltoppers-rater-id';
+        
         const STAR_PATH =
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.5 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z"/></svg>';
         const NUTRIENT_ROWS = ['Calories', 'Total Fat', 'Sodium', 'Carbs', 'Protein', 'Sugars'];
@@ -1369,28 +1385,8 @@
           return String(name).trim().toLowerCase().replace(/\s+/g, ' ');
         }
 
-        function raterId() {
-          let id = null;
-          try {
-            id = localStorage.getItem(RATER_KEY);
-          } catch (error) {
-            // Private mode: a per-load id still lets a rating save.
-          }
-          if (!id) {
-            id =
-              crypto && crypto.randomUUID
-                ? crypto.randomUUID()
-                : 'r-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-            try {
-              localStorage.setItem(RATER_KEY, id);
-            } catch (error) {
-              // Ignore.
-            }
-          }
-          return id;
-        }
-
-        const RATER = raterId();
+        // The dish ratings use the same person id as the vote.
+        const RATER = person;
 
         /** One dish row: name and score on top, stars and the glyph under it. */
         function dishRow(name) {
@@ -1473,7 +1469,7 @@
           try {
             const response = await fetch(API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')), {
               cache: 'no-store',
-              headers: { 'X-Rater-ID': RATER }
+              headers: { 'X-Person-ID': person }
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
@@ -1492,7 +1488,7 @@
             const response = await fetch(API + '/api/ratings', {
               method: 'POST',
               cache: 'no-store',
-              headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER },
+              headers: { 'Content-Type': 'application/json', 'X-Person-ID': person },
               body: JSON.stringify({ dish: id, rating: value })
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -1508,7 +1504,7 @@
           const response = await fetch(API + '/api/ratings', {
             method: 'DELETE',
             cache: 'no-store',
-            headers: { 'Content-Type': 'application/json', 'X-Rater-ID': RATER },
+            headers: { 'Content-Type': 'application/json', 'X-Person-ID': person },
             body: JSON.stringify({ dish: id })
           });
           if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -2126,7 +2122,7 @@
             const res = await fetch(API + '/api/side-scores', {
               method: 'POST',
               cache: 'no-store',
-              headers: { 'Content-Type': 'application/json', 'X-Device-ID': device },
+              headers: { 'Content-Type': 'application/json', 'X-Person-ID': person },
               body: JSON.stringify({ score: value })
             });
             const body = await res.json();
@@ -2367,7 +2363,7 @@
           try {
             const res = await fetch(API + '/api/votes', {
               method: 'DELETE',
-              headers: { 'X-Device-ID': device }
+              headers: { 'X-Person-ID': person }
             });
             const body = await res.json();
             if (!res.ok) {
@@ -2409,7 +2405,7 @@
           try {
             const res = await fetch(API + '/api/votes', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-Device-ID': device },
+              headers: { 'Content-Type': 'application/json', 'X-Person-ID': person },
               body: JSON.stringify({ side })
             });
             const body = await res.json();

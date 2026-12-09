@@ -136,7 +136,7 @@ describe('writing ratings', () => {
   test('a rater is capped per day', async () => {
     const day = new Date().toISOString().slice(0, 10);
     await env.RATINGS_DB
-      .prepare('INSERT INTO rater_writes (rater_id, day, count) VALUES (?, ?, 300)')
+      .prepare('INSERT INTO rater_writes (person, day, count) VALUES (?, ?, 300)')
       .bind(RATER, day)
       .run();
     expect((await rate('One Too Many', 4)).status).toBe(429);
@@ -184,7 +184,7 @@ describe('removing ratings', () => {
 
     const day = new Date().toISOString().slice(0, 10);
     const usage = await env.RATINGS_DB
-      .prepare('SELECT count FROM rater_writes WHERE rater_id = ? AND day = ?')
+      .prepare('SELECT count FROM rater_writes WHERE person = ? AND day = ?')
       .bind(RATER, day)
       .first<{ count: number }>();
     expect(Number(usage?.count)).toBe(2);
@@ -613,13 +613,13 @@ describe('rating history', () => {
     const at = (minute: number) => Date.parse(`2026-09-28T12:${String(minute).padStart(2, '0')}:00Z`);
     await env.RATINGS_DB.batch([
       env.RATINGS_DB
-        .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+        .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
         .bind('salmon', 'rater-a', 5, at(1)),
       env.RATINGS_DB
-        .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+        .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
         .bind('salmon', 'rater-b', 3, at(4)),
       env.RATINGS_DB
-        .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+        .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
         .bind('salmon', 'rater-c', 1, at(9))
     ]);
 
@@ -644,7 +644,7 @@ describe('rating history', () => {
   test('a bucket sits at the start of its minute', async () => {
     const ts = Date.parse('2026-09-28T12:01:47Z');
     await env.RATINGS_DB
-      .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+      .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
       .bind('salmon', 'rater-a', 4, ts)
       .run();
 
@@ -658,10 +658,10 @@ describe('rating history', () => {
     const at = (seconds: number) => Date.parse('2026-09-28T12:03:00Z') + seconds * 1000;
     await env.RATINGS_DB.batch([
       env.RATINGS_DB
-        .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+        .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
         .bind('salmon', 'rater-a', 5, at(5)),
       env.RATINGS_DB
-        .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+        .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
         .bind('salmon', 'rater-b', 1, at(40))
     ]);
 
@@ -675,7 +675,7 @@ describe('rating history', () => {
     // 2026-09-29T02:30Z is 22:30 on the 28th at UTC-4. Both the bucket and its
     // day must follow the caller, not UTC.
     await env.RATINGS_DB
-      .prepare('INSERT INTO dish_ratings (dish_id, rater_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+      .prepare('INSERT INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
       .bind('salmon', 'rater-a', 5, Date.parse('2026-09-29T02:30:00Z'))
       .run();
 

@@ -72,7 +72,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface RatingRow {
   dish_id: string;
-  rater_id: string;
+  person: string;
   rating: number;
   updated_at: number;
 }
@@ -113,9 +113,9 @@ export function pairsFromRatings(
 ): PairBuild {
   const byRater = new Map<string, RatingRow[]>();
   for (const row of ratings) {
-    const list = byRater.get(row.rater_id);
+    const list = byRater.get(row.person);
     if (list) list.push(row);
-    else byRater.set(row.rater_id, [row]);
+    else byRater.set(row.person, [row]);
   }
 
   const pairs: BtPair[] = [];
@@ -191,7 +191,7 @@ export async function buildLeaderboard(
 ): Promise<Record<string, unknown>> {
   const [ratingRows, dishRows, periodRows] = await Promise.all([
     env.RATINGS_DB.prepare(
-      'SELECT dish_id, rater_id, rating, updated_at FROM dish_ratings ORDER BY updated_at DESC LIMIT ?'
+      'SELECT dish_id, person, rating, updated_at FROM dish_ratings ORDER BY updated_at DESC LIMIT ?'
     )
       .bind(MAX_RATINGS)
       .all<RatingRow>(),
@@ -233,7 +233,7 @@ export async function buildLeaderboard(
   const ratersPerDish = new Map<string, Set<string>>();
   for (const row of ratings) {
     const set = ratersPerDish.get(row.dish_id) ?? new Set<string>();
-    set.add(row.rater_id);
+    set.add(row.person);
     ratersPerDish.set(row.dish_id, set);
   }
   const evidence = new Map<string, number>();
