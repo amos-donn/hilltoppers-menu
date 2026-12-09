@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Rate the Lunch — Hilltoppers</title>
+    <link rel="icon" type="image/png" href="./logo.png" />
+    <link rel="apple-touch-icon" href="./logo.png" />
+    <style>
+      :root {
+        --bg: #f7f8fb;
+        --panel: #ffffff;
+        --text: #161b22;
+        --muted: #7d8591;
+        --line: rgba(17, 17, 17, 0.12);
+        --green: #1a7f37;
+        --green-bg: rgba(26, 127, 55, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--panel);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .poll {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 28px 20px 48px;
+      }
+
+      a {
+        color: var(--green);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .back {
+        display: inline-block;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 22px;
+      }
+
+      h1 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+
+      .stem {
+        margin: 0 0 16px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .question {
+        margin: 0 0 12px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .choice {
+        appearance: none;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fbfcff;
+        color: var(--text);
+        font: inherit;
+        font-weight: 600;
+        padding: 16px 12px;
+        cursor: pointer;
+        text-align: center;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .choice:hover {
+        background: #f2f5fa;
+      }
+
+      .choice[aria-pressed='true'] {
+        background: var(--green-bg);
+        border-color: rgba(26, 127, 55, 0.4);
+        color: #1f6f2b;
+      }
+
+      .choice:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+
+      .said {
+        margin: 0;
+        font-size: 14px;
+      }
+
+      .said strong {
+        font-weight: 600;
+      }
+
+      .change {
+        appearance: none;
+        border: none;
+        background: none;
+        color: var(--green);
+        font: inherit;
+        font-size: 12px;
+        padding: 0;
+        margin-left: 8px;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+
+      .note {
+        margin: 10px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .note:empty {
+        display: none;
+      }
+
+      .error {
+        margin: 10px 0 0;
+        font-size: 13px;
+        color: #a4303a;
+      }
+
+      hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 24px 0 20px;
+      }
+
+      .lineups {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .lineup h2 {
+        margin: 0 0 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .lineup ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .lineup li {
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+
+      .lineup p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .foot {
+        margin: 22px 0 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      @media (max-width: 430px) {
+        .poll {
+          padding: 22px 16px 40px;
+        }
+
+        .question {
+          font-size: 17px;
+        }
+
+        .choice {
+          padding: 14px 8px;
+          font-size: 13px;
+        }
+
+        .lineups {
+          gap: 14px;
+        }
+
+        .lineup li {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="poll">
+      <a class="back" href="./">Hilltoppers Menu</a>
+
+      <h1>Rate the Lunch</h1>
+      <p class="stem" id="stem">One tap. No login.</p>
+
+      <p class="question" id="question">Which did you get today?</p>
+      <div class="choices" id="choices" hidden>
+        <button class="choice" type="button" data-side="classicKitchen">Classic Kitchen</button>
+        <button class="choice" type="button" data-side="globalFare">Global Fare</button>
+      </div>
+
+      <p class="said" id="said" hidden></p>
+      <p class="note" id="note"></p>
+      <p class="error" id="error" hidden></p>
+
+      <hr />
+
+      <section class="lineups" id="lineups" hidden>
+        <div class="lineup">
+          <h2 id="ckHead">Classic Kitchen</h2>
+          <ul id="ckList"></ul>
+        </div>
+        <div class="lineup">
+          <h2 id="gfHead">Global Fare</h2>
+          <ul id="gfList"></ul>
+        </div>
+      </section>
+
+      <p class="foot" id="foot"></p>
+    </main>
+
+    <script>
+      (function () {
+        const API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
+        const DEVICE_KEY = 'hilltoppers.vote.device';
+        const SIDES = ['classicKitchen', 'globalFare'];
+        const NAMES = { classicKitchen: 'Classic Kitchen', globalFare: 'Global Fare' };
+
+        const stemEl = document.getElementById('stem');
+        const questionEl = document.getElementById('question');
+        const choicesEl = document.getElementById('choices');
+        const saidEl = document.getElementById('said');
+        const noteEl = document.getElementById('note');
+        const errorEl = document.getElementById('error');
+        const lineupsEl = document.getElementById('lineups');
+        const ckHead = document.getElementById('ckHead');
+        const gfHead = document.getElementById('gfHead');
+        const ckList = document.getElementById('ckList');
+        const gfList = document.getElementById('gfList');
+        const footEl = document.getElementById('foot');
+
+        let state = null; // the day's poll state from the Worker
+        let shown = null; // the day whose lineups are on screen
+        let changing = false;
+        let busy = false;
+
+        /**
+         * A random string this browser keeps. It is the only thing the Worker
+         * sees, so one phone is one vote, and a change replaces it.
+         */
+        function deviceId() {
+          try {
+            let id = localStorage.getItem(DEVICE_KEY);
+            if (!id) {
+              id =
+                crypto && crypto.randomUUID
+                  ? crypto.randomUUID()
+                  : 'd-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+              localStorage.setItem(DEVICE_KEY, id);
+            }
+            return id;
+          } catch (error) {
+            // A browser that blocks storage still gets a vote for this visit.
+            return 'd-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+          }
+        }
+
+        const device = deviceId();
+
+        function get(path) {
+          return fetch(API + path, {
+            cache: 'no-store',
+            headers: { 'X-Device-ID': device }
+          }).then((res) => {
+            if (!res.ok) throw new Error('Bad reply');
+            return res.json();
+          });
+        }
+
+        function pct(share) {
+          return Math.round(share * 100) + '%';
+        }
+
+        function votesLabel(total) {
+          return total === 1 ? '1 vote' : total + ' votes';
+        }
+
+        function humanDate(date) {
+          const [y, m, d] = date.split('-').map(Number);
+          return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            timeZone: 'UTC'
+          });
+        }
+
+        /** Lunch first, because this is the lunch poll; otherwise the whole day. */
+        function lineupOf(menu) {
+          const days = (menu && menu.days) || {};
+          const date = Object.keys(days)[0];
+          if (!date) return null;
+          const meals = days[date] || {};
+          const lunch = meals.lunch || {};
+          const hasLunch = SIDES.some((side) => (lunch[side] || []).length);
+          const out = { date, classicKitchen: [], globalFare: [] };
+          if (hasLunch) {
+            for (const side of SIDES) out[side] = (lunch[side] || []).slice();
+          } else {
+            for (const meal of Object.values(meals)) {
+              for (const side of SIDES) {
+                for (const name of meal[side] || []) {
+                  if (!out[side].includes(name)) out[side].push(name);
+                }
+              }
+            }
+          }
+          return out;
+        }
+
+        function renderLineups(lineup) {
+          if (!lineup) return;
+          ckList.innerHTML = '';
+          gfList.innerHTML = '';
+          if (!lineup.classicKitchen.length) {
+            const p = document.createElement('p');
+            p.textContent = 'Nothing listed.';
+            ckList.appendChild(p);
+          }
+          if (!lineup.globalFare.length) {
+            const p = document.createElement('p');
+            p.textContent = 'Nothing listed.';
+            gfList.appendChild(p);
+          }
+          for (const name of lineup.classicKitchen) {
+            const li = document.createElement('li');
+            li.textContent = name;
+            ckList.appendChild(li);
+          }
+          for (const name of lineup.globalFare) {
+            const li = document.createElement('li');
+            li.textContent = name;
+            gfList.appendChild(li);
+          }
+          lineupsEl.hidden = false;
+        }
+
+        function splitLine(data) {
+          const classic = pct(data.shares.classicKitchen);
+          const global = pct(data.shares.globalFare);
+          return 'Classic Kitchen ' + classic + ' · Global Fare ' + global;
+        }
+
+        function showError(message) {
+          errorEl.textContent = message;
+          errorEl.hidden = false;
+        }
+
+        function clearError() {
+          errorEl.textContent = '';
+          errorEl.hidden = true;
+        }
+
+        function render() {
+          const data = state;
+          if (!data) return;
+
+          if (data.open) {
+            const mine = data.mine;
+            const showButtons = !mine || changing;
+            choicesEl.hidden = !showButtons;
+            for (const button of choicesEl.querySelectorAll('.choice')) {
+              button.setAttribute('aria-pressed', String(button.dataset.side === mine));
+              button.disabled = busy;
+            }
+            questionEl.hidden = !showButtons;
+            saidEl.hidden = !mine || changing;
+
+            if (mine && !changing) {
+              saidEl.innerHTML = '';
+              const text = document.createElement('span');
+              text.innerHTML =
+                'You picked <strong>' +
+                NAMES[mine] +
+                '</strong>. ' +
+                (data.total ? votesLabel(data.total) + ' today · ' + splitLine(data) : 'You are the first vote today.');
+              saidEl.appendChild(text);
+              const change = document.createElement('button');
+              change.type = 'button';
+              change.className = 'change';
+              change.textContent = 'Change';
+              change.addEventListener('click', () => {
+                changing = true;
+                render();
+              });
+              saidEl.appendChild(change);
+            }
+
+            stemEl.textContent = 'Today, ' + humanDate(data.date) + '. Open until 11:59 pm.';
+            noteEl.textContent = data.prediction.ready
+              ? ''
+              : 'The prediction is not ready yet: ' +
+                data.prediction.days +
+                ' of ' +
+                data.prediction.daysNeeded +
+                ' days with enough votes.';
+            footEl.textContent =
+              'One vote per device. No name, no email. Changing your vote replaces it.';
+          } else {
+            choicesEl.hidden = true;
+            questionEl.hidden = false;
+            saidEl.hidden = true;
+
+            if (data.reason === 'menu-not-up') {
+              questionEl.textContent = "Today's menu is not up yet.";
+              stemEl.textContent = 'The poll opens when the menu goes up, and closes at 11:59 pm.';
+            } else if (data.reason === 'closed') {
+              questionEl.textContent = 'The poll is closed for this day.';
+              stemEl.textContent = humanDate(data.date) + '.';
+            } else {
+              questionEl.textContent = 'The poll has not opened for this day.';
+            }
+
+            noteEl.textContent = data.total
+              ? humanDate(data.date) + ': ' + votesLabel(data.total) + ' · ' + splitLine(data)
+              : '';
+            footEl.textContent = '';
+          }
+        }
+
+        async function loadMenu(date) {
+          const query = date ? '?date=' + encodeURIComponent(date) : '';
+          try {
+            const menu = await get('/api/menu/day' + query);
+            const lineup = lineupOf(menu);
+            if (!lineup) return;
+            shown = lineup.date;
+            ckHead.textContent = 'Classic Kitchen';
+            gfHead.textContent = 'Global Fare';
+            renderLineups(lineup);
+          } catch (error) {
+            // The split is still useful without the dishes.
+          }
+        }
+
+        /** The last day that has a menu, so a closed poll still shows a result. */
+        async function lastClosedDay() {
+          try {
+            const list = await get('/api/menu/days');
+            const today = state.date;
+            const past = (list.days || []).filter((day) => day < today);
+            return past.length ? past[past.length - 1] : null;
+          } catch (error) {
+            return null;
+          }
+        }
+
+        async function load() {
+          clearError();
+          try {
+            state = await get('/api/votes/day');
+          } catch (error) {
+            showError('The poll is not available right now. Please try again.');
+            return;
+          }
+
+          if (state.open) {
+            render();
+            await loadMenu(state.date);
+            return;
+          }
+
+          // Closed or not open: show the day that closed, read-only.
+          const last = await lastClosedDay();
+          if (last && (state.reason === 'menu-not-up' || state.reason === 'not-open')) {
+            try {
+              const closed = await get('/api/votes/day?date=' + encodeURIComponent(last));
+              state = closed;
+              state.reason = 'closed';
+            } catch (error) {
+              // Keep the "not up yet" line.
+            }
+            await loadMenu(last);
+          } else if (state.reason === 'closed') {
+            await loadMenu(state.date);
+          }
+          render();
+        }
+
+        async function cast(side) {
+          if (busy) return;
+          busy = true;
+          clearError();
+          render();
+          try {
+            const res = await fetch(API + '/api/votes', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Device-ID': device },
+              body: JSON.stringify({ side })
+            });
+            const body = await res.json();
+            if (!res.ok) {
+              if (body && body.total !== undefined) {
+                state = body;
+                changing = false;
+                render();
+              }
+              showError((body && body.error) || 'Your vote did not go in. Please try again.');
+            } else {
+              state = body;
+              changing = false;
+              render();
+            }
+          } catch (error) {
+            showError('Your vote did not go in. Please try again.');
+          } finally {
+            busy = false;
+          }
+        }
+
+        choicesEl.addEventListener('click', (event) => {
+          const button = event.target.closest('.choice');
+          if (!button || !SIDES.includes(button.dataset.side)) return;
+          cast(button.dataset.side);
+        });
+
+        load();
+
+        // Keep the count honest while the window is open.
+        setInterval(async () => {
+          if (!state || !state.open || busy) return;
+          try {
+            const next = await get('/api/votes/day');
+            if (next.open && !changing) {
+              state = { ...next, mine: state.mine };
+              render();
+            }
+          } catch (error) {
+            // A failed refresh keeps the last count.
+          }
+        }, 30000);
+      })();
+    </script>
+  </body>
+</html>

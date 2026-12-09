@@ -6,7 +6,7 @@
  * allowed, and no cookies or credentials are used.
  */
 
-const ALLOWED_HEADERS = 'Content-Type, X-Rater-ID';
+const ALLOWED_HEADERS = 'Content-Type, X-Rater-ID, X-Device-ID';
 
 export function corsHeaders(): Record<string, string> {
   return {

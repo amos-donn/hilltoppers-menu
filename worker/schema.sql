@@ -100,3 +100,17 @@ CREATE TABLE IF NOT EXISTS menu_sync (
   at TEXT NOT NULL,
   body TEXT NOT NULL
 );
+
+-- The lunch poll: one row per device per day. A changed vote replaces the row,
+-- so a person never counts twice. `changes` caps how often one device may flip.
+CREATE TABLE IF NOT EXISTS votes (
+  day TEXT NOT NULL,
+  device TEXT NOT NULL,
+  side TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  changes INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, device)
+);
+
+CREATE INDEX IF NOT EXISTS votes_by_day ON votes (day);

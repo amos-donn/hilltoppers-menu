@@ -1,0 +1,246 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { Miniflare } from 'miniflare';
+import { readFileSync } from 'node:fs';
+import worker from './index';
+import { ensureVotesSchema, schoolToday, type VotesEnv } from './votes';
+
+let mf: Miniflare;
+let env: VotesEnv;
+
+const DAY = schoolToday();
+const PAST = '2020-01-01';
+
+function req(path: string, method = 'GET', body?: unknown, device?: string): Request {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (device) headers['X-Device-ID'] = device;
+  return new Request(`https://example.org${path}`, {
+    method,
+    headers,
+    ...(body !== undefined
+      ? { body: typeof body === 'string' ? body : JSON.stringify(body) }
+      : {})
+  });
+}
+
+const vote = (side: unknown, device = 'device-1') => worker.fetch(req('/api/votes', 'POST', { side }, device), env);
+const day = (date?: string, device?: string) =>
+  worker.fetch(req(`/api/votes/day${date ? `?date=${date}` : ''}`, 'GET', undefined, device), env);
+const bodyOf = async (r: Response) => (await r.json()) as any;
+
+/** The poll only opens when the day's menu is in D1, the same signal the widget uses. */
+async function menuUp(date = DAY) {
+  await env.RATINGS_DB.prepare('INSERT OR REPLACE INTO menu_days (date, payload, updated_at) VALUES (?, ?, ?)')
+    .bind(date, '{}', Date.now())
+    .run();
+}
+
+beforeAll(async () => {
+  mf = new Miniflare({
+    modules: true,
+    script: 'export default { fetch() { return new Response("ok") } }',
+    d1Databases: ['RATINGS_DB']
+  });
+  env = { RATINGS_DB: await mf.getD1Database('RATINGS_DB') } as unknown as VotesEnv;
+  const schema = readFileSync('schema.sql', 'utf8');
+  for (const statement of schema.split(';').filter((part: string) => part.trim())) {
+    await env.RATINGS_DB.prepare(statement).run();
+  }
+});
+
+afterAll(async () => {
+  await mf.dispose();
+});
+
+beforeEach(async () => {
+  await env.RATINGS_DB.batch([
+    env.RATINGS_DB.prepare('DELETE FROM votes'),
+    env.RATINGS_DB.prepare('DELETE FROM menu_days')
+  ]);
+});
+
+describe('the vote', () => {
+  test('is stored and shows in the day split', async () => {
+    await menuUp();
+    const res = await vote('classicKitchen');
+    expect(res.status).toBe(200);
+    const body = await bodyOf(res);
+    expect(body).toMatchObject({
+      date: DAY,
+      open: true,
+      reason: null,
+      total: 1,
+      mine: 'classicKitchen',
+      split: { classicKitchen: 1, globalFare: 0 },
+      shares: { classicKitchen: 1, globalFare: 0 }
+    });
+  });
+
+  test('replaces the same device instead of counting twice', async () => {
+    await menuUp();
+    await vote('classicKitchen', 'phone-a');
+    await vote('globalFare', 'phone-a');
+    const body = await bodyOf(await day(undefined, 'phone-a'));
+    expect(body.total).toBe(1);
+    expect(body.split).toEqual({ classicKitchen: 0, globalFare: 1 });
+    expect(body.mine).toBe('globalFare');
+
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM votes').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(1);
+  });
+
+  test('counts two devices as two votes', async () => {
+    await menuUp();
+    await vote('classicKitchen', 'phone-a');
+    const body = await bodyOf(await vote('globalFare', 'phone-b'));
+    expect(body.total).toBe(2);
+    expect(body.shares).toEqual({ classicKitchen: 0.5, globalFare: 0.5 });
+  });
+
+  test('refuses when the day has no menu', async () => {
+    const res = await vote('classicKitchen');
+    expect(res.status).toBe(409);
+    expect(await bodyOf(res)).toMatchObject({ reason: 'menu-not-up' });
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM votes').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(0);
+  });
+
+  test('refuses without a device id, or with a bad one', async () => {
+    await menuUp();
+    expect((await worker.fetch(req('/api/votes', 'POST', { side: 'globalFare' }), env)).status).toBe(400);
+    expect((await vote('globalFare', 'bad id with spaces')).status).toBe(400);
+    expect((await vote('globalFare', 'x'.repeat(65))).status).toBe(400);
+  });
+
+  test('refuses an unknown side and a body that is not JSON', async () => {
+    await menuUp();
+    expect((await vote('greens')).status).toBe(400);
+    expect((await vote('global fare')).status).toBe(400);
+    expect((await worker.fetch(req('/api/votes', 'POST', 'not json', 'device-1'), env)).status).toBe(400);
+  });
+
+  test('refuses a large body', async () => {
+    await menuUp();
+    const res = await worker.fetch(
+      req('/api/votes', 'POST', { side: 'classicKitchen', pad: 'x'.repeat(2000) }, 'device-1'),
+      env
+    );
+    expect(res.status).toBe(413);
+  });
+
+  test('stops a device that keeps changing its vote', async () => {
+    await menuUp();
+    // The first vote inserts; each later one is a change, and 20 changes pass.
+    for (let i = 0; i < 21; i++) {
+      const res = await vote(i % 2 ? 'globalFare' : 'classicKitchen', 'flipper');
+      expect(res.status).toBe(200);
+    }
+    const res = await vote('globalFare', 'flipper');
+    expect(res.status).toBe(429);
+    const body = await bodyOf(res);
+    expect(body.total).toBe(1);
+  });
+});
+
+describe('the window', () => {
+  test('today is open once the menu is up', async () => {
+    await menuUp();
+    expect(await bodyOf(await day())).toMatchObject({ open: true, reason: null });
+  });
+
+  test('today is not open before the menu is up', async () => {
+    expect(await bodyOf(await day())).toMatchObject({ open: false, reason: 'menu-not-up' });
+  });
+
+  test('a past day is closed and still readable', async () => {
+    await env.RATINGS_DB.prepare(
+      'INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    )
+      .bind(PAST, 'phone-a', 'globalFare', 1, 1)
+      .run();
+
+    const body = await bodyOf(await day(PAST));
+    expect(body).toMatchObject({ date: PAST, open: false, reason: 'closed', total: 1 });
+    expect(body.mine).toBeNull();
+    // A closed day cannot take a vote, and the route has no way to ask for one.
+    const res = await worker.fetch(req('/api/votes', 'POST', { side: 'classicKitchen' }, 'phone-a'), env);
+    expect(res.status).toBe(409);
+  });
+
+  test('a future day is not open', async () => {
+    expect(await bodyOf(await day('2099-01-01'))).toMatchObject({ open: false, reason: 'not-open' });
+  });
+
+  test('rejects a malformed date', async () => {
+    expect((await worker.fetch(req('/api/votes/day?date=today'), env)).status).toBe(400);
+  });
+
+  test('tells a device its own vote back, and nobody else', async () => {
+    await menuUp();
+    await vote('globalFare', 'phone-a');
+    expect((await bodyOf(await day(undefined, 'phone-a'))).mine).toBe('globalFare');
+    expect((await bodyOf(await day(undefined, 'phone-b'))).mine).toBeNull();
+    // No device id leaves the server.
+    const raw = JSON.stringify(await bodyOf(await day(undefined, 'phone-a')));
+    expect(raw).not.toContain('phone-a');
+  });
+});
+
+describe('the prediction', () => {
+  test('is not ready with no votes', async () => {
+    expect((await bodyOf(await day())).prediction).toMatchObject({ ready: false, days: 0, daysNeeded: 14 });
+  });
+
+  test('stays not ready on a handful of days', async () => {
+    await menuUp();
+    await vote('classicKitchen');
+    // A day needs three votes before it counts toward the run of days.
+    await vote('classicKitchen', 'phone-b');
+    const body = await bodyOf(await day());
+    expect(body.prediction).toMatchObject({ ready: false, days: 0 });
+  });
+});
+
+describe('history', () => {
+  test('lists each day with its split and shares, in date order', async () => {
+    await env.RATINGS_DB.batch([
+      env.RATINGS_DB.prepare('INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+        '2026-12-01',
+        'a',
+        'classicKitchen',
+        1,
+        1
+      ),
+      env.RATINGS_DB.prepare('INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+        '2026-12-01',
+        'b',
+        'globalFare',
+        1,
+        1
+      ),
+      env.RATINGS_DB.prepare('INSERT INTO votes (day, device, side, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+        '2026-12-02',
+        'a',
+        'classicKitchen',
+        1,
+        1
+      )
+    ]);
+
+    const body = await bodyOf(await worker.fetch(req('/api/votes/history'), env));
+    expect(body.days.map((d: any) => d.date)).toEqual(['2026-12-01', '2026-12-02']);
+    expect(body.days[0]).toMatchObject({ total: 2, shares: { classicKitchen: 0.5, globalFare: 0.5 } });
+    expect(body.prediction.ready).toBe(false);
+  });
+});
+
+describe('the schema', () => {
+  test('is idempotent, so a deploy needs no migration step', async () => {
+    await ensureVotesSchema(env);
+    await ensureVotesSchema(env);
+    const row = await env.RATINGS_DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'votes'"
+    ).first<{ name: string }>();
+    expect(row?.name).toBe('votes');
+  });
+});

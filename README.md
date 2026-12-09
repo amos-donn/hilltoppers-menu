@@ -6,6 +6,8 @@ Standalone menu page for Saint Johnsbury Academy dining — designed for GitHub 
 
 **GitHub Pages:** https://amos-donn.github.io/hilltoppers-menu/
 
+**Lunch poll:** https://amos-donn.github.io/hilltoppers-menu/polls
+
 ## Features
 
 - **Three dining periods:** Breakfast, Lunch, Dinner
@@ -95,7 +97,39 @@ A day is one row, so one sync costs a handful of writes rather than one per dish
 | `GET` | `/api/stats` | Totals plus a per-station and per-meal breakdown, for the dashboard |
 | `GET` | `/api/ratings/history` | Per-minute rating history for one dish (`?dish=`), one station (`?station=`) or one meal (`?period=`), plus every individual rating for a dish |
 | `GET` | `/api/ratings/daily` | How many ratings were cast on each day, for the dashboard's volume histogram. Fills the quiet days with zero between the first and last rated day. `period=breakfast\|lunch\|dinner` and `category=<station or static section>` narrow it |
+| `POST` | `/api/votes` | One lunch vote for the school's current day; header `X-Device-ID`, body `{ "side": "classicKitchen" \| "globalFare" }`. One row per device per day, so a change replaces the vote |
+| `GET` | `/api/votes/day?date=` | That day's split, shares and the caller's own vote (with `X-Device-ID`), plus whether the poll is open and why not. `date` defaults to the school's day |
+| `GET` | `/api/votes/history` | Every day with votes, with its split and shares, for the offline backtest |
 | `GET` | `/api/leaderboard?date=&offset=&k=` | **BETA.** Dish strengths from a Bradley–Terry fit of the star ratings, with a 95% interval, a weight and a comparison count per dish, plus today's lunch against the average lunch. `k` (default `PRIOR_K`, 3) recomputes with another prior and is there for checking, not for the page. Cached in D1 per `k`; read-only |
+
+### The lunch poll (`/polls`)
+
+The poll asks one question — "Which did you get today?" — and stores one vote per
+device per day in the `votes` table (`day`, `device`, `side`, `created_at`,
+`updated_at`, `changes`). The device is a random string the page keeps in local
+storage; there is no login and nothing personal. A second vote from the same
+device replaces the row, so a person never counts twice, and `changes` caps how
+often one device may flip (20 a day) so a script cannot spin the ballot.
+
+The window is the school day in America/New_York, decided on the server, never
+by the caller: it opens when the day's menu is in `menu_days` (the same signal
+the widget uses) and closes at the end of that day. A vote for any other day is
+refused, and a closed day can only be read.
+
+The page reads the same menu feed as the widget for the two lineups, so a voter
+sees what each side serves before picking. New page, standalone; it does not
+touch `index.html`.
+
+The prediction (which side is more likely to be most chosen, from the food
+information of past winners) **is not shipped**. `scripts/backtest-votes.mjs`
+replays the vote days from earlier days only and prints hit rate, log loss and
+calibration; it fits a logistic model on each side's past dish record. Until 14
+days carry at least 3 votes the API reports `prediction.ready: false` and the
+page says the prediction is not ready yet. Do not put a pick on the page before
+that backtest beats a coin flip.
+
+The old rater-side proxy (which side a person rated) is not used: it was measured
+at a 50% hit rate against a coin flip, i.e. no skill.
 
 ### Dish strength (BETA)
 

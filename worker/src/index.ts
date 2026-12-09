@@ -2,9 +2,10 @@ import { handleRatings, type RatingsEnv } from './ratings';
 import { getMenuDay, listMenuDays, menuStats, type MenuEnv } from './menu';
 import { getLeaderboard } from './leaderboard';
 import { syncMenu } from './sync';
+import { handleVotes, type VotesEnv } from './votes';
 import { json, preflight } from './http';
 
-type Env = RatingsEnv & MenuEnv;
+type Env = RatingsEnv & MenuEnv & VotesEnv;
 
 async function handleMenu(request: Request, env: Env): Promise<Response | null> {
   const { pathname } = new URL(request.url);
@@ -26,6 +27,8 @@ export default {
     try {
       const menu = await handleMenu(request, env);
       if (menu) return menu;
+      const votes = await handleVotes(request, env);
+      if (votes) return votes;
       return await handleRatings(request, env);
     } catch (error) {
       console.error('[ratings]', error);
