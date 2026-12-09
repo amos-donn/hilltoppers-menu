@@ -39,6 +39,22 @@ git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 
 - Never echo, print, or commit a token. There are none: the Worker holds no secret and the repo has no Actions secrets, so do not add one back.
 
+## Reads read one row, never a scan
+
+D1 counts rows read against a free daily limit, and the account hit it (5.08M
+against 5M) when two routes aggregated `dish_ratings` per page view. So the page
+numbers are built by the cron into `snapshot_cache` (see `src/snapshots.ts`) and
+a read route fetches one row. Keep it that way:
+
+- Do not add a query that aggregates `dish_ratings` to a read route. Add a
+  snapshot key and rebuild it in `refreshSnapshots` instead.
+- A statement that touches `dish_ratings` must be bounded: one dish, one person,
+  or a `LIMIT`. `src/read-cost.test.ts` fails when this is broken and prints the
+  statement count per route.
+- Every cached reply carries `asOf`. Never serve a cached number without it.
+- The rebuild cap is `MIN_REBUILD_MS` (10 minutes) and a rebuild must stay inside
+  one invocation: bundles, not one row per filter.
+
 ## The menu is static; D1 keeps ratings only
 
 `menu-all.json` holds every menu day: each day's meals, both serving lines, and every dish's nutrition, allergens, diet flags, ingredients and portion. The pages read that file directly. They make **no** Worker request for the menu, so a refused D1 read cannot blank them and the menu never waits on ratings.
@@ -53,8 +69,8 @@ git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 ## The dish strength table is read-only
 
 `/api/leaderboard` is a BETA Bradley–Terry fit built from `dish_ratings`. It
-never writes a rating; its only write is the `leaderboard_cache` row it keeps for
-ten minutes. Two consequences for later changes:
+never writes a rating; its only write is the `leaderboard_cache` row the cron
+rebuilds at the fixed times. Two consequences for later changes:
 
 - The fit is degenerate when a dish wins every comparison (or loses every one).
   Those are capped, with a very wide interval, rather than left to run away. Do

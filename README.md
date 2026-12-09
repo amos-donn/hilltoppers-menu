@@ -54,17 +54,22 @@ Ratings need shared storage, so they live in a Cloudflare Worker with a D1 datab
 worker/
   schema.sql          ratings: dishes, dish_days, dish_stations, dish_periods, dish_ratings, rater_writes
                       menu:    menu_dishes, menu_days
+                      cache:   snapshot_cache, cache_state
                       beta:    leaderboard_cache
   src/ratings.ts      the ratings API: read, rate, catalogue
+  src/snapshots.ts    the page numbers, built once and read as one row
+  src/cache.ts        the snapshot cache, its dirty flag and its `asOf`
+  src/shared.ts       tables, station/meal names, the day window
   src/menu.ts         the menu API: one day, the date list, stats, and the store
   src/sync.ts         reads the public menu file (and the archive) into D1
   src/bt.ts           the Bradley–Terry fit, on its own so it can be tested
   src/leaderboard.ts  the dish-strength endpoint and its cache
   src/http.ts         CORS + JSON helpers
-  src/index.ts        entry point
+  src/index.ts        entry point and cron
   src/ratings.test.ts ratings tests, run against a real D1 database
+  src/read-cost.test.ts  asserts what each read route costs
   src/menu.test.ts    menu tests, same way
-  wrangler.toml       Worker + D1 binding
+  wrangler.toml       Worker + D1 binding + crons
 ```
 
 ### The menu store
@@ -148,7 +153,34 @@ Each dish carries a 95% interval from the fit's information matrix and the numbe
 
 The same weight is a column in the table, and it is also each dish's weight in the lunch line: the weighted mean log-strength of the dishes served at lunch that day, against the average (median) lunch in the history. A 40-rating dish therefore moves the day's number more than a 2-rating dish.
 
-The fit runs in the Worker and is cached in `leaderboard_cache` for 10 minutes, and rebuilt early when the number of ratings changes. A page view therefore costs one small read, not a refit. It never writes to `dish_ratings`.
+The fit runs in the Worker and is cached in `leaderboard_cache`. The cron rebuilds it at the fixed times (before school, lunch, after lunch, evening — UTC 10, 15, 17 and 23), so a page view costs one row, not a refit. The reply carries `asOf` and says whether the fit is older than the freshness window. It never writes to `dish_ratings`.
+
+### The page cache (why a view reads one row)
+
+D1 counts **rows read** against the free plan's daily limit, and a page view used to aggregate `dish_ratings` itself: the statistics block read about 4,000 rows and the dish list about 4,950. One busy day reached 5.08 million rows against the 5 million limit and every ratings route returned 503.
+
+So the numbers moved to the cron. One pass loads the ratings and builds every page-shaped answer, and a read route fetches one row from `snapshot_cache`:
+
+| Route | Rows read |
+| --- | --- |
+| `GET /api/stats` | 1 (`stats:<date>:<offset>`)
+| `GET /api/dishes` | 1 (one bundle holding every meal)
+| `GET /api/ratings` | 1 (the per-dish averages) + the caller's own rows, by person index
+| `GET /api/ratings/daily` | 1 (one bundle holding every filter)
+| `GET /api/ratings/history?station=|period=` | 1 (one timeline bundle)
+| `GET /api/ratings/history?dish=` | that dish's own rows (index lookup), at most 500 for the list
+| `GET /api/leaderboard` | 1
+
+What the routes do not do any more:
+
+- They never scan `dish_ratings`. A statement that touches it is bounded by one dish, one person, or a `LIMIT`. `src/read-cost.test.ts` enforces this and prints the statement count per route.
+- They never run schema DDL: `ensureRatingsSchema` and the `dish_stations` / `dish_periods` checks run once per isolate, not per request.
+
+**Freshness.** A write (a rating, a vote, a catalogue) stamps `cache_state.dirty_at`, one row. The five-minute cron rebuilds only when that stamp is newer than the last build, and at most once every ten minutes; a tick with nothing to do reads one row. The fixed hours (UTC 10, 15, 17, 23 — before school, lunch, after lunch, evening) always rebuild, including the strength fit. A rebuild is one pass over the ratings: about 30 statements, one full ratings read, and a handful of rows written.
+
+Every cached reply carries `asOf`, `ageSeconds` and `stale`, so an old number says how old it is instead of pretending to be live, and `Cache-Control: public, max-age=60` so one page view cannot buy the same rows twice.
+
+A key that is missing (the first view of a day, or a caller outside Vermont's two offsets) is computed once and stored, then refreshed with the rest.
 
 ### Scopes and timezones
 
@@ -212,6 +244,26 @@ The minute-bucketed history needs a Worker deploy to take effect. Until then the
 The meal filter has the same catch-up rule: an older Worker ignores `period=` and answers with the whole catalogue, and sends no per-meal blocks in `/api/stats`. The dashboard detects that (a missing `periods` array) and falls back to the overall figures for the cards and to "all meals" for the list, so nothing breaks while Pages is ahead of the Worker.
 
 The volume histogram and the category filter need `/api/ratings/daily`, so they too wait on a Worker deploy. Until then the histogram shows its "No ratings in range yet." placeholder rather than an empty chart, and the category picker still lists the stations and static sections but the counts behind it stay flat.
+
+## Status page
+
+`status.html` is served at `/status`. It opens with a wide state card — green "All systems operational", or the open incident in red — then one thin bar per UTC hour, twenty-four to a row, one row per day back to the menu archive (25 September 2026). Each row carries a tick or an alert mark, the day, and the day's uptime when checks were made ("92.3% uptime"). Above the rows are three downtime figures, each a percentage with the count behind it, or "No reports yet" when no check supports one. Below them is the incident list.
+
+**There is no grey.** A day is green when no incident was recorded on it, amber when a check was slow, and red when a check failed or an incident covered the hour. A day with no checks shows no percentage: the percentage comes only from real checks. One line under the card says it once: "Before 9 December 2026 we did not check every hour. A green day means no incident was recorded." An hour that has not happened yet is drawn empty, never green.
+
+Thirteen checks run every 15 minutes (`.github/workflows/status.yml`): `/`, `/polls`, `/status`, and `GET /api/stats`, `/api/leaderboard`, `/api/votes/day?date=…`, `/api/side-scores/day?date=…`, `/api/menu/day?date=…`, `/api/menu/stats`, with `/api/stats` and `/api/leaderboard` sampled a second time three seconds later. Then two checks that read saved data rather than the Worker: **menu fresh** (`menu-all.json` holds today with lunch on both lines) and **ratings present** (`/api/dishes?scope=today` carries at least one dish score). A check that times out is recorded as failed with its reason.
+
+`scripts/check-status.mjs` writes three files: `status-data.json` (the raw record, 40 days, compact), `status-page.json` (the small payload the page reads, so a phone does not download the history) and `status-now.json` (the banner). It uses only the automatic `GITHUB_TOKEN`: no secret, no API key, no paid plan, no retry loop.
+
+**Every failure is classified from the recorded facts**: `site_down`, `page_down`, `worker_down`, `d1_read_limit` (the reply carries Cloudflare's free-tier read text), `d1_error` (any other database error, with the route's own message), `menu_stale`, `no_ratings`, and `slow` (over 3 s: amber, never an incident). Each class carries one plain title and one plain sentence. When several routes fail in one run they become **one** incident for that part, not one per route. When any reply carries the free-tier text, the whole account is blocked, so the incident names the account and says the limit clears at 07:00 pm local time.
+
+A rising time on the second sample of the same route is an amber trend, not an incident. There is no route that reports D1 rows read — the Worker caches a leaderboard row but no read counter, and D1 exposes no runtime read count — so the trend is the only early warning the repo can give without an account key.
+
+Every page loads `status-banner.js`. It reads `status-now.json` only — never the Worker and never the database — and shows a red banner at the top when an incident is open and the newest check is younger than 45 minutes. Missing, stale or broken data shows nothing and leaves the page untouched.
+
+```bash
+cd scripts && node --test   # includes the status tests
+```
 
 ## Embedding
 

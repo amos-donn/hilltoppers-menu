@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
 import worker from './index';
-import { dishId, type RatingsEnv } from './ratings';
+import { dishId, resetRatingsSchemaCache, type RatingsEnv } from './ratings';
+import { refreshSnapshots } from './snapshots';
 
 let mf: Miniflare;
 let env: RatingsEnv;
@@ -26,15 +27,25 @@ function req(
 }
 
 const rate = (dish: string, rating: unknown, raterId: string | null = RATER) =>
-  worker.fetch(req('/api/ratings', 'POST', { dish, rating }, raterId), env);
+  served(req('/api/ratings', 'POST', { dish, rating }, raterId), env);
 
 const read = (dishes: string[], raterId: string | null = RATER) =>
-  worker.fetch(req(`/api/ratings?dishes=${encodeURIComponent(dishes.join(','))}`, 'GET', undefined, raterId), env);
+  served(req(`/api/ratings?dishes=${encodeURIComponent(dishes.join(','))}`, 'GET', undefined, raterId), env);
 
 const bodyOf = async (r: Response) => (await r.json()) as any;
 
+/**
+ * Every page-shaped route answers from the cron's snapshot. A test writes and
+ * reads in the same instant, so it rebuilds first and then reads: what is
+ * asserted is the number the cron would publish, not a live aggregation.
+ */
+const served = async (request: Request, servedEnv: RatingsEnv = env): Promise<Response> => {
+  if (request.method === 'GET') await refreshSnapshots(env, { force: true });
+  return worker.fetch(request, servedEnv);
+};
+
 const catalog = (date: string, dishes?: unknown, stations?: unknown) =>
-  worker.fetch(req('/api/dishes/catalog', 'POST', { date, dishes, stations }), env);
+  served(req('/api/dishes/catalog', 'POST', { date, dishes, stations }), env);
 
 beforeAll(async () => {
   mf = new Miniflare({
@@ -57,7 +68,10 @@ beforeEach(async () => {
     env.RATINGS_DB.prepare('DELETE FROM dish_days'),
     env.RATINGS_DB.prepare('DELETE FROM dish_stations'),
     env.RATINGS_DB.prepare('DELETE FROM dish_periods'),
-    env.RATINGS_DB.prepare('DELETE FROM dishes')
+    env.RATINGS_DB.prepare('DELETE FROM dishes'),
+    // A wiped database wipes what was computed from it, cached catalogue too.
+    env.RATINGS_DB.prepare('DELETE FROM snapshot_cache'),
+    env.RATINGS_DB.prepare('DELETE FROM cache_state')
   ]);
 });
 
@@ -74,8 +88,10 @@ describe('dish ids', () => {
 
 describe('reading ratings', () => {
   test('unknown dishes read as empty, and no dishes is an empty map', async () => {
-    expect(await (await read(['Nothing Yet'])).json()).toEqual({ ratings: {} });
-    expect(await (await worker.fetch(req('/api/ratings'), env)).json()).toEqual({ ratings: {} });
+    // The reply also says when the counts were computed, so it is compared by
+    // shape rather than by exact equality.
+    expect(await (await read(['Nothing Yet'])).json()).toMatchObject({ ratings: {} });
+    expect(await (await served(req('/api/ratings'), env)).json()).toMatchObject({ ratings: {} });
   });
 
   test('aggregates every rater and reports the caller own rating', async () => {
@@ -121,8 +137,8 @@ describe('writing ratings', () => {
     }
     expect((await rate('   ', 4)).status).toBe(400);
     expect((await rate('x'.repeat(141), 4)).status).toBe(400);
-    expect((await worker.fetch(req('/api/ratings', 'POST', { rating: 4 }), env)).status).toBe(400);
-    expect((await worker.fetch(req('/api/ratings', 'POST', undefined), env)).status).toBe(400);
+    expect((await served(req('/api/ratings', 'POST', { rating: 4 }), env)).status).toBe(400);
+    expect((await served(req('/api/ratings', 'POST', undefined), env)).status).toBe(400);
   });
 
   test('dish names are matched case- and space-insensitively', async () => {
@@ -147,7 +163,7 @@ describe('writing ratings', () => {
 
 describe('removing ratings', () => {
   const remove = (dish: unknown, raterId: string | null = RATER) =>
-    worker.fetch(req('/api/ratings', 'DELETE', { dish }, raterId), env);
+    served(req('/api/ratings', 'DELETE', { dish }, raterId), env);
 
   test('clears only the caller own rating and returns the new aggregate', async () => {
     await rate('Scrambled Eggs', 5);
@@ -211,7 +227,7 @@ describe('removing ratings', () => {
     expect((await remove('Poutine', 'has spaces')).status).toBe(400);
     expect((await remove('   ')).status).toBe(400);
     expect((await remove('x'.repeat(141))).status).toBe(400);
-    expect((await worker.fetch(req('/api/ratings', 'DELETE', undefined), env)).status).toBe(400);
+    expect((await served(req('/api/ratings', 'DELETE', undefined), env)).status).toBe(400);
   });
 
   test('after clearing, the rater can rate the dish again', async () => {
@@ -232,7 +248,7 @@ describe('cataloguing', () => {
     expect(await (await catalog('2026-09-26', ['Poutine', 'Naan Bread'])).json())
       .toEqual({ catalogued: 2 });
 
-    const listed = (await (await worker.fetch(req('/api/dishes'), env)).json()) as any;
+    const listed = (await (await served(req('/api/dishes'), env)).json()) as any;
     const poutine = listed.dishes.find((dish: any) => dish.id === 'poutine');
     expect(poutine).toMatchObject({ name: 'Poutine', firstSeen: '2026-09-25', lastSeen: '2026-09-26', count: 1, average: 5 });
 
@@ -253,16 +269,16 @@ describe('cataloguing', () => {
 
 describe('routing', () => {
   test('answers preflight and rejects unknown routes', async () => {
-    const options = await worker.fetch(req('/api/ratings', 'OPTIONS'), env);
+    const options = await served(req('/api/ratings', 'OPTIONS'), env);
     expect(options.status).toBe(204);
     expect(options.headers.get('Access-Control-Allow-Origin')).toBe('*');
 
-    expect((await worker.fetch(req('/api/nope'), env)).status).toBe(404);
-    expect((await worker.fetch(req('/api/dishes', 'DELETE'), env)).status).toBe(404);
+    expect((await served(req('/api/nope'), env)).status).toBe(404);
+    expect((await served(req('/api/dishes', 'DELETE'), env)).status).toBe(404);
   });
 
   test('DELETE is advertised in the CORS methods', async () => {
-    const options = await worker.fetch(req('/api/ratings', 'OPTIONS'), env);
+    const options = await served(req('/api/ratings', 'OPTIONS'), env);
     expect(options.headers.get('Access-Control-Allow-Methods')).toContain('DELETE');
   });
 
@@ -273,12 +289,12 @@ describe('routing', () => {
 });
 
 describe('dashboard stats', () => {
-  const stats = () => worker.fetch(req('/api/stats'), env);
+  const stats = () => served(req('/api/stats'), env);
 
   // Ratings are stamped with the real clock, so a stats call pinned to a fixed
   // past date makes "today" deterministically empty.
   const statsOn = (date: string, offset = '0') =>
-    worker.fetch(req(`/api/stats?date=${date}&offset=${offset}`), env);
+    served(req(`/api/stats?date=${date}&offset=${offset}`), env);
 
   test('reports zeroes on an empty database rather than dividing by zero', async () => {
     const body = await bodyOf(await stats());
@@ -382,7 +398,7 @@ describe('dashboard stats', () => {
     await rate('Salmon', 3, 'rater-b');
     await rate('Poutine', 4, 'rater-a');
 
-    const body = await (await stats()).json();
+    const body = (await (await stats()).json()) as any;
     expect(body.totalRatings).toBe(3);
     expect(body.raters).toBe(2);
     expect(body.ratedDishes).toBe(2);
@@ -395,7 +411,7 @@ describe('dashboard stats', () => {
     await rate('Salmon', 5, 'rater-a');
     await rate('Salmon', 1, 'rater-a');
 
-    const body = await (await stats()).json();
+    const body = (await (await stats()).json()) as any;
     expect(body.totalRatings).toBe(1);
     expect(body.raters).toBe(1);
   });
@@ -403,9 +419,9 @@ describe('dashboard stats', () => {
   test('deleting a rating updates the totals', async () => {
     await rate('Salmon', 5, 'rater-a');
     await rate('Poutine', 4, 'rater-b');
-    await worker.fetch(req('/api/ratings', 'DELETE', { dish: 'Salmon' }, 'rater-a'), env);
+    await served(req('/api/ratings', 'DELETE', { dish: 'Salmon' }, 'rater-a'), env);
 
-    const body = await (await stats()).json();
+    const body = (await (await stats()).json()) as any;
     expect(body.totalRatings).toBe(1);
     expect(body.raters).toBe(1);
     expect(body.ratedDishes).toBe(1);
@@ -414,12 +430,14 @@ describe('dashboard stats', () => {
   test('stats are readable cross-origin and reject other methods', async () => {
     const response = await stats();
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    expect((await worker.fetch(req('/api/stats', 'POST'), env)).status).toBe(404);
+    expect((await served(req('/api/stats', 'POST'), env)).status).toBe(404);
   });
 
   test('creates dish_stations on demand for a database that predates it', async () => {
     // Simulate the live database before this feature existed: the table is gone.
     await env.RATINGS_DB.prepare('DROP TABLE IF EXISTS dish_stations').run();
+    // The schema is made once per isolate, so the test forgets that it was.
+    resetRatingsSchemaCache();
 
     // Stats must still answer rather than 500 while the table is missing.
     expect((await stats()).status).toBe(200);
@@ -487,7 +505,7 @@ describe('dashboard stats', () => {
     await rate('Old Dish', 5, 'rater-a');
     await rate('Older Dish', 4, 'rater-b');
 
-    const all = await bodyOf(await worker.fetch(req('/api/dishes?scope=all'), env));
+    const all = await bodyOf(await served(req('/api/dishes?scope=all'), env));
     expect(all.scope).toBe('all');
     expect(all.dishes.map((d: { name: string }) => d.name).sort()).toEqual([
       'Old Dish',
@@ -498,7 +516,7 @@ describe('dashboard stats', () => {
     // empty even though both have ratings.
     const localDate = new Date().toLocaleDateString('en-CA');
     const today = await bodyOf(
-      await worker.fetch(req(`/api/dishes?scope=today&date=${localDate}`), env)
+      await served(req(`/api/dishes?scope=today&date=${localDate}`), env)
     );
     expect(today.scope).toBe('today');
     expect(today.dishes).toEqual([]);
@@ -510,7 +528,7 @@ describe('dashboard stats', () => {
     await rate('Fresh Dish', 5, 'rater-a');
 
     const body = await bodyOf(
-      await worker.fetch(req(`/api/dishes?scope=today&date=${localDate}`), env)
+      await served(req(`/api/dishes?scope=today&date=${localDate}`), env)
     );
     expect(body.dishes.map((d: { name: string }) => d.name).sort()).toEqual([
       'Fresh Dish',
@@ -529,7 +547,7 @@ describe('dashboard stats', () => {
 
 describe('rating history', () => {
   const history = (query: string) =>
-    worker.fetch(req(`/api/ratings/history?${query}`), env);
+    served(req(`/api/ratings/history?${query}`), env);
 
   test('needs a dish or a station', async () => {
     expect((await history('')).status).toBe(400);
@@ -693,8 +711,8 @@ describe('rating history', () => {
 
 describe('meal periods', () => {
   const catalogPeriods = (date: string, periods: unknown, stations?: unknown) =>
-    worker.fetch(req('/api/dishes/catalog', 'POST', { date, dishes: [], stations, periods }), env);
-  const history = (query: string) => worker.fetch(req(`/api/ratings/history?${query}`), env);
+    served(req('/api/dishes/catalog', 'POST', { date, dishes: [], stations, periods }), env);
+  const history = (query: string) => served(req(`/api/ratings/history?${query}`), env);
 
   test('records the meals a dish was listed in and folds it into the stats', async () => {
     await catalogPeriods('2026-09-25', {
@@ -704,7 +722,7 @@ describe('meal periods', () => {
     await rate('Scrambled Eggs', 5, 'rater-a');
     await rate('Poutine', 3, 'rater-b');
 
-    const stats = await bodyOf(await worker.fetch(req('/api/stats'), env));
+    const stats = await bodyOf(await served(req('/api/stats'), env));
     const byName = Object.fromEntries(stats.periods.map((p: any) => [p.period, p]));
     // Scrambled Eggs was at both meals, so it counts toward both — a per-meal
     // view, not a partition of the totals.
@@ -715,7 +733,7 @@ describe('meal periods', () => {
   test('lists every period even when nothing was rated in it', async () => {
     await catalogPeriods('2026-09-25', { lunch: ['Tacos'] });
 
-    const stats = await bodyOf(await worker.fetch(req('/api/stats'), env));
+    const stats = await bodyOf(await served(req('/api/stats'), env));
     expect(stats.periods.map((p: any) => p.period)).toEqual(['breakfast', 'lunch', 'dinner']);
     const breakfast = stats.periods.find((p: any) => p.period === 'breakfast');
     expect(breakfast).toMatchObject({ ratings: 0, raters: 0, dishes: 0, average: 0 });
@@ -740,25 +758,25 @@ describe('meal periods', () => {
     );
     await catalogPeriods('2026-09-26', { dinner: ['Naan Bread'] }, { 'Global Fare': ['Naan Bread'] });
 
-    const breakfast = await bodyOf(await worker.fetch(req('/api/dishes?period=breakfast'), env));
+    const breakfast = await bodyOf(await served(req('/api/dishes?period=breakfast'), env));
     expect(breakfast.dishes.map((d: any) => d.id)).toEqual(['scrambled eggs']);
     expect(breakfast.period).toBe('breakfast');
 
     // All-time means "ever listed under that meal", so a dinner dish from an
     // earlier day is still there.
-    const dinner = await bodyOf(await worker.fetch(req('/api/dishes?period=dinner'), env));
+    const dinner = await bodyOf(await served(req('/api/dishes?period=dinner'), env));
     expect(dinner.dishes.map((d: any) => d.id).sort()).toEqual(['naan bread', 'poutine']);
 
     // Today narrows to that day's meal, so only the dish served that evening.
     const todayDinner = await bodyOf(
-      await worker.fetch(req('/api/dishes?period=dinner&scope=today&date=2026-09-26&offset=240'), env)
+      await served(req('/api/dishes?period=dinner&scope=today&date=2026-09-26&offset=240'), env)
     );
     expect(todayDinner.dishes.map((d: any) => d.id)).toEqual(['naan bread']);
   });
 
   test('rejects an unknown period in the dish list and history', async () => {
-    expect((await worker.fetch(req('/api/dishes?period=brunch'), env)).status).toBe(400);
-    expect((await worker.fetch(req('/api/ratings/history?period=brunch'), env)).status).toBe(400);
+    expect((await served(req('/api/dishes?period=brunch'), env)).status).toBe(400);
+    expect((await served(req('/api/ratings/history?period=brunch'), env)).status).toBe(400);
   });
 
   test('graphs a period timeline across its dishes', async () => {
@@ -779,8 +797,9 @@ describe('meal periods', () => {
 
   test('creates dish_periods on demand for a database that predates it', async () => {
     await env.RATINGS_DB.prepare('DROP TABLE IF EXISTS dish_periods').run();
+    resetRatingsSchemaCache();
     await catalogPeriods('2026-09-25', { lunch: ['Tacos'] });
-    const stats = await bodyOf(await worker.fetch(req('/api/stats'), env));
+    const stats = await bodyOf(await served(req('/api/stats'), env));
     expect(stats.periods.find((p: any) => p.period === 'lunch').dishes).toBe(0);
     const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM dish_periods').first<{ n: number }>();
     expect(Number(rows?.n)).toBe(1);
@@ -789,8 +808,8 @@ describe('meal periods', () => {
 
 describe('static sections', () => {
   const catalogSections = (date: string, stations: unknown) =>
-    worker.fetch(req('/api/dishes/catalog', 'POST', { date, dishes: [], stations }), env);
-  const history = (query: string) => worker.fetch(req(`/api/ratings/history?${query}`), env);
+    served(req('/api/dishes/catalog', 'POST', { date, dishes: [], stations }), env);
+  const history = (query: string) => served(req(`/api/ratings/history?${query}`), env);
 
   test('break the ratings down per static section like a station', async () => {
     await catalogSections('2026-09-25', {
@@ -804,7 +823,7 @@ describe('static sections', () => {
     await rate('Salad', 2, 'rater-c');
     await rate('Sandwich', 3, 'rater-d');
 
-    const stats = await bodyOf(await worker.fetch(req('/api/stats'), env));
+    const stats = await bodyOf(await served(req('/api/stats'), env));
     const byStation = Object.fromEntries(stats.stations.map((s: any) => [s.station, s]));
     expect(byStation.Soupside).toMatchObject({ ratings: 1, average: 4 });
     expect(byStation.Greens).toMatchObject({ ratings: 1, average: 2 });
@@ -829,14 +848,14 @@ describe('static sections', () => {
 
   test('accepts each section name and still rejects a stranger', async () => {
     for (const name of ['Soupside', 'Sauce + Stone', 'Greens', 'Sandwich']) {
-      expect((await worker.fetch(req(`/api/ratings/history?station=${encodeURIComponent(name)}`), env)).status).toBe(200);
+      expect((await served(req(`/api/ratings/history?station=${encodeURIComponent(name)}`), env)).status).toBe(200);
     }
-    expect((await worker.fetch(req('/api/ratings/history?station=Fryolator'), env)).status).toBe(400);
+    expect((await served(req('/api/ratings/history?station=Fryolator'), env)).status).toBe(400);
   });
 });
 
 describe('ratings per day', () => {
-  const daily = (query = '') => worker.fetch(req(`/api/ratings/daily?${query}`), env);
+  const daily = (query = '') => served(req(`/api/ratings/daily?${query}`), env);
 
   test('counts the ratings cast on each day and fills the quiet days', async () => {
     // Rating timestamps come from Date.now(), so catalogue "today" and rate
@@ -869,7 +888,7 @@ describe('ratings per day', () => {
 
   test('narrows to a static section category', async () => {
     const date = new Date().toLocaleDateString('en-CA');
-    await worker.fetch(
+    await served(
       req('/api/dishes/catalog', 'POST', { date, dishes: [], stations: { Greens: ['Salad'] } }),
       env
     );
@@ -895,7 +914,7 @@ describe('ratings per day', () => {
 // Rates against a catalogue that puts one dish at lunch and one at dinner.
 async function catalogPeriodsForDaily() {
   const date = new Date().toLocaleDateString('en-CA');
-  await worker.fetch(
+  await served(
     req('/api/dishes/catalog', 'POST', {
       date,
       dishes: [],

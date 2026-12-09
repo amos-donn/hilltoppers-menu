@@ -14,6 +14,8 @@
 import { json, preflight } from './http';
 import { ensureMenuSchema, type MenuEnv } from './menu';
 import { ensurePersonSchema, readPersonId } from './person';
+import { markRatingsDirty } from './cache';
+import { ensureRatingsSchema } from './shared';
 
 export interface VotesEnv extends MenuEnv {}
 
@@ -64,6 +66,9 @@ let schemaReady = false;
 export async function ensureVotesSchema(env: VotesEnv): Promise<void> {
   if (schemaReady) return;
   await ensureMenuSchema(env);
+  // A vote moves the dashboard's people count, and that is stamped in
+  // `cache_state`, which is part of the ratings schema.
+  await ensureRatingsSchema(env);
   for (const sql of SCHEMA_SQL) await env.RATINGS_DB.prepare(sql).run();
   // The vote rows written before this used `device`; their old value becomes
   // `person`, so a person who already voted stays one person.
@@ -389,6 +394,10 @@ export async function postVote(request: Request, env: VotesEnv): Promise<Respons
     .bind(day, person, side)
     .run();
 
+  // The dashboard's people count moves with a vote. One row, no rebuild: the
+  // cron does that on its next tick.
+  await markRatingsDirty(env).catch(() => undefined);
+
   return json(statePayload(await dayState(env, day, person)), 200);
 }
 
@@ -418,6 +427,8 @@ export async function deleteVote(request: Request, env: VotesEnv): Promise<Respo
   await env.RATINGS_DB.prepare('DELETE FROM side_scores WHERE day = ? AND person = ?')
     .bind(day, person)
     .run();
+
+  await markRatingsDirty(env).catch(() => undefined);
 
   return json(statePayload(await dayState(env, day, person)), 200);
 }

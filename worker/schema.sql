@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS dish_days (
   PRIMARY KEY (dish_id, day)
 );
 
+CREATE INDEX IF NOT EXISTS dish_days_by_day ON dish_days (day);
+
 -- Which stations served a dish on which day. A dish can be on both stations,
 -- and can move between them, so this is a many-to-many over days.
 CREATE TABLE IF NOT EXISTS dish_stations (
@@ -29,6 +31,8 @@ CREATE TABLE IF NOT EXISTS dish_stations (
   PRIMARY KEY (dish_id, station, day)
 );
 
+CREATE INDEX IF NOT EXISTS dish_stations_by_day ON dish_stations (day);
+
 -- Which meal periods a dish was listed in on which day. A dish can appear at
 -- both lunch and dinner, so this is a many-to-many like dish_stations.
 CREATE TABLE IF NOT EXISTS dish_periods (
@@ -37,6 +41,8 @@ CREATE TABLE IF NOT EXISTS dish_periods (
   day TEXT NOT NULL,
   PRIMARY KEY (dish_id, period, day)
 );
+
+CREATE INDEX IF NOT EXISTS dish_periods_by_day ON dish_periods (day);
 
 -- One rating per dish per person. Re-rating replaces the previous value.
 -- `person` is the same random id the vote and the side score carry (see
@@ -50,6 +56,9 @@ CREATE TABLE IF NOT EXISTS dish_ratings (
 );
 
 CREATE INDEX IF NOT EXISTS dish_ratings_by_dish ON dish_ratings (dish_id);
+
+-- One person's own rows, so "my rating" is a lookup instead of a table scan.
+CREATE INDEX IF NOT EXISTS dish_ratings_by_person ON dish_ratings (person);
 
 -- A light daily write cap per person, so a script cannot stuff the ballot.
 CREATE TABLE IF NOT EXISTS rater_writes (
@@ -68,6 +77,29 @@ CREATE TABLE IF NOT EXISTS leaderboard_cache (
   payload TEXT NOT NULL,
   computed_at INTEGER NOT NULL,
   ratings INTEGER NOT NULL
+);
+
+-- The page numbers, one row per page-shaped answer: the statistics block, a
+-- dish list, the per-dish averages, the per-day histogram and the per-station
+-- timelines. The cron builds them, and a read route fetches one row. A page
+-- view therefore costs a row rather than an aggregation over every rating.
+-- Without this, two full scans of `dish_ratings` per page view reached the free
+-- plan's daily read limit in one busy day.
+CREATE TABLE IF NOT EXISTS snapshot_cache (
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  computed_at INTEGER NOT NULL
+);
+
+-- One row of bookkeeping behind the cache: when a write last made it stale,
+-- when the cron last rebuilt it, when the strength fit was rebuilt, and whether
+-- the catalogue (which the dish list is built from) needs re-reading.
+CREATE TABLE IF NOT EXISTS cache_state (
+  id TEXT PRIMARY KEY,
+  dirty_at INTEGER NOT NULL,
+  built_at INTEGER NOT NULL,
+  board_at INTEGER NOT NULL,
+  catalog_dirty INTEGER NOT NULL DEFAULT 0
 );
 
 -- The menu itself. One row per dish, keyed by the source's dish id (the GUID in

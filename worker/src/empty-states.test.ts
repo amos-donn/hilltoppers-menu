@@ -69,7 +69,17 @@ async function allRoutesAnswer() {
 
 /** Empties every row but leaves the tables, so a case starts from no data. */
 async function clearRows() {
-  for (const table of ['votes', 'side_scores', 'dish_ratings', 'rater_writes', 'menu_days', 'dishes', 'dish_days']) {
+  for (const table of [
+    'votes',
+    'side_scores',
+    'dish_ratings',
+    'rater_writes',
+    'menu_days',
+    'dishes',
+    'dish_days',
+    'snapshot_cache',
+    'cache_state'
+  ]) {
     await env.RATINGS_DB.prepare(`DELETE FROM ${table}`).run();
   }
 }
@@ -158,7 +168,8 @@ describe('empty states answer 200', () => {
       const ratings = (await (await get('/api/ratings?dishes=no-such-dish')).json()) as any;
       expect(stats.totalRatings).toBe(0);
       expect(board.totals.ratings).toBe(0);
-      expect(ratings).toEqual({ ratings: {} });
+      // The reply carries `asOf` now, so the shape is compared loosely.
+      expect(ratings).toMatchObject({ ratings: {} });
     });
   });
 
