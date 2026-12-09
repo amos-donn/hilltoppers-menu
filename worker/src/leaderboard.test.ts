@@ -205,9 +205,14 @@ describe('the leaderboard endpoint', () => {
     expect(body.todayLunch).not.toBeNull();
     expect(body.todayLunch.period).toBe('lunch');
     expect(body.todayLunch.dishes).toBe(2);
-    expect(typeof body.todayLunch.ratio).toBe('number');
-    // Today's lunch is below the median lunch in the history.
-    expect(body.todayLunch.ratio).toBeLessThan(1);
+    // Two plain numbers on one scale, and the gap between them.
+    expect(Number.isInteger(body.todayLunch.score)).toBe(true);
+    expect(Number.isInteger(body.todayLunch.average)).toBe(true);
+    expect(body.todayLunch.score).toBeGreaterThanOrEqual(0);
+    expect(body.todayLunch.score).toBeLessThanOrEqual(100);
+    // Today's lunch is below the average lunch in the history.
+    expect(body.todayLunch.score).toBeLessThan(body.todayLunch.average);
+    expect(body.todayLunch.percent).toBeLessThan(0);
   });
 
   test('caches the fit instead of rebuilding it on every view', async () => {

@@ -15,15 +15,20 @@ import { json } from './http';
 
 export interface MenuEnv {
   RATINGS_DB: D1Database;
-  /** Shared secret for the ingest path. Set with `wrangler secret put`. */
-  MENU_INGEST_TOKEN?: string;
+  /**
+   * Where the public one-day file and the history archive live. They default to
+   * the Pages site, so nothing has to be set; the overrides exist so the tests
+   * and a local run can point the sync somewhere else.
+   */
+  MENU_FILE_URL?: string;
+  MENU_ARCHIVE_URL?: string;
 }
 
 const MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 const STATIONS = ['globalFare', 'classicKitchen'] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_DAYS_PER_INGEST = 60;
-const MAX_DISHES_PER_INGEST = 4000;
+const MAX_DAYS_PER_WRITE = 60;
+const MAX_DISHES_PER_WRITE = 4000;
 const MAX_ID_LENGTH = 80;
 const MAX_NAME_LENGTH = 200;
 
@@ -95,7 +100,7 @@ function asJson(value: unknown): string {
   return JSON.stringify(Array.isArray(value) ? value : []);
 }
 
-/** One dish from the ingest body, or null when it cannot be stored. */
+/** One dish from the file, or null when it cannot be stored. */
 function readDish(raw: unknown): {
   id: string;
   name: string;
@@ -151,38 +156,30 @@ function readDay(raw: unknown): { date: string; meals: Record<string, Record<str
   return { date, meals };
 }
 
-function tokenCheck(request: Request, env: MenuEnv): 'ok' | 'denied' | 'unset' {
-  if (!env.MENU_INGEST_TOKEN) return 'unset';
-  const given = request.headers.get('X-Ingest-Token');
-  return given && given === env.MENU_INGEST_TOKEN ? 'ok' : 'denied';
-}
-
 /**
- * Replaces the menu for the days in the body. Every dish is upserted by its
- * source id, so a dish seen again is updated rather than duplicated, and a
- * renamed dish keeps its row (and therefore its ratings entry).
+ * Writes one read of the menu into D1. Every dish is upserted by its source
+ * id, so a dish seen again is updated rather than duplicated, and a renamed
+ * dish keeps its row (and therefore its ratings entry).
+ *
+ * There is no HTTP route to this. The only caller is the scheduled sync, which
+ * reads the public one-day file the Action commits, so nothing outside this
+ * Worker can write the menu.
  */
-export async function ingestMenu(request: Request, env: MenuEnv): Promise<Response> {
-  const auth = tokenCheck(request, env);
-  if (auth === 'unset') {
-    return json({ error: 'Ingest is not configured on this Worker.' }, 503);
-  }
-  if (auth === 'denied') return json({ error: 'Unauthorised.' }, 401);
+export async function storeMenu(
+  env: MenuEnv,
+  body: { days?: unknown; dishes?: unknown }
+): Promise<{ days: number; dishes: number }> {
+  const rawDays = Array.isArray(body?.days) ? body.days : [];
+  const rawDishes = Array.isArray(body?.dishes) ? body.dishes : [];
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return json({ error: 'Expected a JSON body.' }, 400);
-  }
-
-  const rawDays = Array.isArray(body.days) ? body.days : [];
-  const rawDishes = Array.isArray(body.dishes) ? body.dishes : [];
-  if (rawDays.length > MAX_DAYS_PER_INGEST) return json({ error: 'Too many days.' }, 400);
-  if (rawDishes.length > MAX_DISHES_PER_INGEST) return json({ error: 'Too many dishes.' }, 400);
-
-  const days = rawDays.map(readDay).filter((day): day is NonNullable<typeof day> => day !== null);
-  const dishes = rawDishes.map(readDish).filter((dish): dish is NonNullable<typeof dish> => dish !== null);
+  const days = rawDays
+    .slice(0, MAX_DAYS_PER_WRITE)
+    .map(readDay)
+    .filter((day): day is NonNullable<typeof day> => day !== null);
+  const dishes = rawDishes
+    .slice(0, MAX_DISHES_PER_WRITE)
+    .map(readDish)
+    .filter((dish): dish is NonNullable<typeof dish> => dish !== null);
 
   await ensureMenuSchema(env);
 
@@ -275,14 +272,7 @@ export async function ingestMenu(request: Request, env: MenuEnv): Promise<Respon
 
   if (statements.length) await env.RATINGS_DB.batch(statements);
 
-  return json(
-    {
-      dishes: dishesWritten,
-      days: days.length,
-      statements: statements.length
-    },
-    200
-  );
+  return { days: days.length, dishes: dishesWritten };
 }
 
 /** One day's menu with the detail a dish card needs, in a single request. */
@@ -394,7 +384,7 @@ export async function listMenuDays(env: MenuEnv): Promise<Response> {
   return json({ days }, 200);
 }
 
-/** How much is in D1, so the ingest run can report it. */
+/** How much is in D1, so the sync can be checked from outside. */
 export async function menuStats(env: MenuEnv): Promise<Response> {
   await ensureMenuSchema(env);
   const [dishes, days] = await env.RATINGS_DB.batch([

@@ -58,6 +58,11 @@ function localDay(ms: number, offset: number): string {
   return new Date(ms - offset * 60_000).toISOString().slice(0, 10);
 }
 
+/** A mean log-strength, on the 0–100 scale the dashboard shows. */
+function mealToScore(logStrength: number): number {
+  return Math.max(0, Math.min(100, Math.round(50 * (1 + logStrength / LOG_CAP))));
+}
+
 function median(values: number[]): number | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -278,23 +283,33 @@ export async function buildLeaderboard(
   const pastMedian = median(pastMeals);
   const todayLunch =
     todayScore !== null && pastMedian !== null
-      ? {
-          date,
-          period: 'lunch',
-          dishes: [...mealsByDishDay.entries()]
-            .filter(([key]) => key.endsWith(`\u0000${date}`))
-            .filter(([, periods]) => periods.includes('lunch'))
-            .map(([key]) => key.split('\u0000')[0])
-            .filter((id) => {
-              const dish = fit.dishes[id];
-              return dish && dish.comparisons >= MIN_COMPARISONS &&
-                (ratersPerDish.get(id)?.size ?? 0) >= MIN_RATERS;
-            }).length,
-          score: round(todayScore, 3),
-          median: round(pastMedian, 3),
-          ratio: round(Math.exp(todayScore - pastMedian), 2),
-          days: pastMeals.length
-        }
+      ? (() => {
+          // A 0–100 reading of a log-strength: 50 is an average dish and 100 is
+          // the strength cap. People read a lunch score, not a log-odds, and the
+          // scale has to be the same every day for the comparison to mean
+          // anything.
+          const score = mealToScore(todayScore);
+          const average = mealToScore(pastMedian);
+          return {
+            date,
+            period: 'lunch',
+            dishes: [...mealsByDishDay.entries()]
+              .filter(([key]) => key.endsWith(`\u0000${date}`))
+              .filter(([, periods]) => periods.includes('lunch'))
+              .map(([key]) => key.split('\u0000')[0])
+              .filter((id) => {
+                const dish = fit.dishes[id];
+                return dish && dish.comparisons >= MIN_COMPARISONS &&
+                  (ratersPerDish.get(id)?.size ?? 0) >= MIN_RATERS;
+              }).length,
+            score,
+            average,
+            // The gap is on the score, not on the log-strength: a percentage of
+            // a log-odds number means nothing to a reader.
+            percent: average > 0 ? Math.round(((score - average) / average) * 1000) / 10 : null,
+            days: pastMeals.length
+          };
+        })()
       : null;
 
   return {
@@ -356,7 +371,7 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   // The day and offset are part of the key: the meal line is about that day.
   // Bump the version when the model changes, so a cached fit from the old
   // rules is never served under the new ones.
-  const key = `v5:${day}:${offset}`;
+  const key = `v6:${day}:${offset}`;
   const cached = await env.RATINGS_DB.prepare(
     'SELECT payload, computed_at, ratings FROM leaderboard_cache WHERE key = ?'
   )

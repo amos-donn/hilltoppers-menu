@@ -37,7 +37,7 @@ GIT_TERMINAL_PROMPT=0 git push -u origin <branch>
 git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 ```
 
-- Never echo, print, or commit the token. The Worker's only secret is `MENU_INGEST_TOKEN` (the ingest path), which lives in Cloudflare and in the repo's Actions secrets — not in this environment.
+- Never echo, print, or commit a token. There are none: the Worker holds no secret and the repo has no Actions secrets, so do not add one back.
 
 ## The menu lives in D1
 
@@ -46,8 +46,8 @@ git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 Consequences to keep in mind:
 
 - **A Worker deploy is needed for the menu detail.** Until `/api/menu/*` is live, the widget renders the day from `menu.json` and every card says "Nutrition not available." The menu itself still shows, so the site does not go dark.
-- The ingest needs the `MENU_INGEST_TOKEN` secret on the Worker *and* the same value in the repo's Actions secrets. Without it the scraper writes the file and skips the database.
-- The tables are created on demand, so there is no migration step. Replaying the old history is automatic on the first run against an empty database, or `node scripts/backfill-menu.mjs`.
+- Nothing is configured for this. The Worker's cron (`*/5` in `wrangler.toml`) fetches `menu.json` from Pages and writes it with `storeMenu`; there is no ingest endpoint and no token. The scraper only writes the file.
+- The tables are created on demand, so there is no migration step. Replaying the old history is automatic on the first cron run against an empty database.
 - Older days replayed from the archive have `legacy-<slug>` ids because the old file never stored the source id. Do not treat those ids as authoritative.
 - Ratings are still keyed by dish name (the ratings tables were left alone). A rename therefore starts a new rating history for that dish; keep names as the source gives them.
 

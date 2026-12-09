@@ -1,29 +1,27 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import worker from './index';
-import { type MenuEnv } from './menu';
+import { storeMenu, type MenuEnv } from './menu';
+import { legacyId, payloadFromArchive, payloadFromFile, syncMenu } from './sync';
 
 let mf: Miniflare;
 let env: MenuEnv;
 
-const TOKEN = 'test-ingest-token';
-
-function req(path: string, method = 'GET', body?: unknown, headers: Record<string, string> = {}): Request {
-  const all: Record<string, string> = { ...headers };
-  if (body !== undefined) all['Content-Type'] = 'application/json';
+function req(path: string, method = 'GET', body?: unknown): Request {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   return new Request(`https://example.org${path}`, {
     method,
-    headers: all,
+    headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
 }
 
-const ingest = (body: unknown, token: string | null = TOKEN) =>
-  worker.fetch(req('/api/menu/ingest', 'POST', body, token ? { 'X-Ingest-Token': token } : {}), env);
+const store = (body: unknown) => storeMenu(env, body as { days?: unknown; dishes?: unknown });
 
-const day = (date: string, headers: Record<string, string> = {}) =>
-  worker.fetch(req(`/api/menu/day?date=${date}`, 'GET', undefined, headers), env);
+const day = (date: string) => worker.fetch(req(`/api/menu/day?date=${date}`), env);
 
 const bodyOf = async (r: Response) => (await r.json()) as any;
 
@@ -43,16 +41,83 @@ const oneDay = (date: string, dishes: unknown[], meals: Record<string, unknown>)
   days: [{ date, meals }]
 });
 
+/** A fetch that answers only the routes it is given, so a read is visible. */
+function fakeFetch(routes: Record<string, () => Response>): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input).split('?')[0];
+    const make = routes[url];
+    if (!make) return new Response('not found', { status: 404 });
+    return make();
+  }) as unknown as typeof fetch;
+}
+
+const json = (value: unknown) => () =>
+  new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
+const gzip = (value: unknown) => () => new Response(gzipSync(Buffer.from(JSON.stringify(value))));
+
+const FILE_URL = 'https://test.example/menu.json';
+const ARCHIVE_URL = 'https://test.example/archive.json.gz';
+
+const syncEnv: MenuEnv = {
+  get RATINGS_DB() {
+    return env.RATINGS_DB;
+  },
+  MENU_FILE_URL: FILE_URL,
+  MENU_ARCHIVE_URL: ARCHIVE_URL
+} as MenuEnv;
+
+const dayFile = {
+  updatedAt: '2026-12-09T11:00:00.000Z',
+  menuDate: '2026-12-09',
+  days: {
+    '2026-12-09': {
+      lunch: { globalFare: [{ id: 'g1', name: 'Chicken Bowl' }], classicKitchen: [] }
+    }
+  },
+  dishes: {
+    'Chicken Bowl': {
+      id: 'g1',
+      section: 'Global Fare',
+      portion: '1 bowl',
+      nutrients: [['Calories', '520 cal', '26%']],
+      labels: [['11', 'Milk']],
+      ingredients: ['Chicken', 'Rice']
+    }
+  }
+};
+
+const archiveFile = {
+  days: {
+    '2026-09-25': {
+      breakfast: { globalFare: ['Toast'], classicKitchen: ['Eggs'] },
+      lunch: { globalFare: [], classicKitchen: [] },
+      dinner: { globalFare: ['Toast'], classicKitchen: [] }
+    },
+    '2026-09-26': {
+      breakfast: { globalFare: ['Toast'], classicKitchen: [] },
+      lunch: { globalFare: [], classicKitchen: [] },
+      dinner: { globalFare: [], classicKitchen: [] }
+    }
+  },
+  dishes: {
+    Toast: {
+      name: 'Toast',
+      section: 'Global Fare',
+      portion: '1 slice',
+      nutrients: [['Calories', '80 cal', '4%']],
+      labels: [],
+      ingredients: ['Bread']
+    }
+  }
+};
+
 beforeAll(async () => {
   mf = new Miniflare({
     modules: true,
     script: 'export default { fetch() { return new Response("ok") } }',
     d1Databases: ['RATINGS_DB']
   });
-  env = {
-    RATINGS_DB: await mf.getD1Database('RATINGS_DB'),
-    MENU_INGEST_TOKEN: TOKEN
-  } as unknown as MenuEnv;
+  env = { RATINGS_DB: await mf.getD1Database('RATINGS_DB') } as unknown as MenuEnv;
   // The whole schema, so ratings and menu tables live in one database.
   const schema = readFileSync('schema.sql', 'utf8');
   for (const statement of schema.split(';').filter((part: string) => part.trim())) {
@@ -73,35 +138,14 @@ beforeEach(async () => {
   ]);
 });
 
-describe('ingest', () => {
-  test('refuses a request without the token', async () => {
-    const response = await ingest(oneDay('2026-12-08', [dish('a', 'Stew')], {}), null);
-    expect(response.status).toBe(401);
-  });
-
-  test('refuses a request with the wrong token', async () => {
-    const response = await ingest(oneDay('2026-12-08', [dish('a', 'Stew')], {}), 'nope');
-    expect(response.status).toBe(401);
-  });
-
-  test('says so plainly when no token is configured on the Worker', async () => {
-    const response = await worker.fetch(
-      req('/api/menu/ingest', 'POST', oneDay('2026-12-08', [], {}), { 'X-Ingest-Token': TOKEN }),
-      { RATINGS_DB: env.RATINGS_DB } as MenuEnv
-    );
-    expect(response.status).toBe(503);
-  });
-
+describe('store', () => {
   test('stores a day and its dishes', async () => {
-    const response = await ingest(
-      oneDay(
-        '2026-12-08',
-        [dish('id-1', 'Stew'), dish('id-2', 'Roll')],
-        { dinner: { globalFare: ['id-1'], classicKitchen: ['id-2'] } }
-      )
+    const result = await store(
+      oneDay('2026-12-08', [dish('id-1', 'Stew'), dish('id-2', 'Roll')], {
+        dinner: { globalFare: ['id-1'], classicKitchen: ['id-2'] }
+      })
     );
-    expect(response.status).toBe(200);
-    expect(await bodyOf(response)).toMatchObject({ dishes: 2, days: 1 });
+    expect(result).toMatchObject({ dishes: 2, days: 1 });
 
     const read = await bodyOf(await day('2026-12-08'));
     expect(read.days['2026-12-08'].dinner.globalFare).toEqual(['Stew']);
@@ -109,8 +153,8 @@ describe('ingest', () => {
   });
 
   test('updates a known dish instead of inserting a duplicate', async () => {
-    await ingest(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
-    await ingest(
+    await store(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
+    await store(
       oneDay('2026-12-09', [dish('id-1', 'Beef Stew', { nutrients: [['Calories', '300 cal', '15%']] })], {
         dinner: { globalFare: ['id-1'] }
       })
@@ -125,15 +169,13 @@ describe('ingest', () => {
   });
 
   test('keeps the first and last day a dish was seen', async () => {
-    await ingest(
-      {
-        dishes: [dish('id-1', 'Stew')],
-        days: [
-          { date: '2026-12-01', meals: { dinner: { globalFare: ['id-1'] } } },
-          { date: '2026-12-08', meals: { dinner: { globalFare: ['id-1'] } } }
-        ]
-      }
-    );
+    await store({
+      dishes: [dish('id-1', 'Stew')],
+      days: [
+        { date: '2026-12-01', meals: { dinner: { globalFare: ['id-1'] } } },
+        { date: '2026-12-08', meals: { dinner: { globalFare: ['id-1'] } } }
+      ]
+    });
     const row = await env.RATINGS_DB.prepare(
       'SELECT first_seen, last_seen FROM menu_dishes WHERE id = ?'
     )
@@ -143,12 +185,12 @@ describe('ingest', () => {
   });
 
   test('a later day for the same date replaces that day only', async () => {
-    await ingest(
+    await store(
       oneDay('2026-12-08', [dish('id-1', 'Stew'), dish('id-2', 'Roll')], {
         dinner: { globalFare: ['id-1', 'id-2'] }
       })
     );
-    await ingest(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
+    await store(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
 
     const read = await bodyOf(await day('2026-12-08'));
     expect(read.days['2026-12-08'].dinner.globalFare).toEqual(['Stew']);
@@ -156,15 +198,107 @@ describe('ingest', () => {
     expect(Number(days?.n)).toBe(1);
   });
 
-  test('rejects a badly shaped body', async () => {
-    expect((await ingest({ days: 'no', dishes: [] })).status).toBe(200);
-    expect((await ingest({ days: [{ date: '25-09-2026', meals: {} }] })).status).toBe(200);
+  test('a badly shaped body writes nothing', async () => {
+    expect(await store({ days: 'no', dishes: [] })).toEqual({ days: 0, dishes: 0 });
+    expect(await store({ days: [{ date: '25-09-2026', meals: {} }] })).toEqual({ days: 0, dishes: 0 });
+  });
+});
+
+describe('write path', () => {
+  test('there is no HTTP route that writes the menu', async () => {
+    const response = await worker.fetch(
+      req('/api/menu/ingest', 'POST', oneDay('2026-12-08', [dish('id-1', 'Stew')], {})),
+      env
+    );
+    expect(response.status).not.toBe(200);
+    const days = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM menu_days').first<{ n: number }>();
+    expect(Number(days?.n)).toBe(0);
+  });
+});
+
+describe('sync', () => {
+  test('reads the one-day file into days, dishes and detail', () => {
+    const payload = payloadFromFile(dayFile);
+    expect(payload).not.toBeNull();
+    expect(payload!.days).toEqual([
+      { date: '2026-12-09', meals: { lunch: { globalFare: ['g1'] } } }
+    ]);
+    expect(payload!.dishes).toEqual([
+      {
+        id: 'g1',
+        name: 'Chicken Bowl',
+        section: 'Global Fare',
+        portion: '1 bowl',
+        nutrients: [['Calories', '520 cal', '26%']],
+        labels: [['11', 'Milk']],
+        ingredients: ['Chicken', 'Rice']
+      }
+    ]);
+  });
+
+  test('a file with no days is refused, not written', () => {
+    expect(payloadFromFile(null)).toBeNull();
+    expect(payloadFromFile({ days: {} })).toBeNull();
+    expect(payloadFromFile({ days: { '2026-12-09': {} } })).toBeNull();
+  });
+
+  test('the archive keeps stable ids from the dish names', () => {
+    expect(legacyId('Chicken Bowl')).toBe('legacy-chicken-bowl');
+    const payload = payloadFromArchive(archiveFile);
+    expect(payload!.days).toHaveLength(2);
+    expect(payload!.days[0].meals.breakfast).toEqual({
+      globalFare: ['legacy-toast'],
+      classicKitchen: ['legacy-eggs']
+    });
+    expect(payload!.dishes.find((entry) => entry.id === 'legacy-toast')).toMatchObject({
+      name: 'Toast',
+      portion: '1 slice'
+    });
+  });
+
+  test('the cron fills D1 from the public file alone', async () => {
+    const result = await syncMenu(
+      syncEnv,
+      fakeFetch({ [FILE_URL]: json(dayFile) })
+    );
+    expect(result).toMatchObject({ file: true, replayed: false, days: 1, dishes: 1 });
+
+    const read = await bodyOf(await day('2026-12-09'));
+    expect(read.days['2026-12-09'].lunch.globalFare).toEqual(['Chicken Bowl']);
+    expect(read.dishes['Chicken Bowl'].nutrients[0][1]).toBe('520 cal');
+    expect(read.dishes['Chicken Bowl'].ingredients).toEqual(['Chicken', 'Rice']);
+  });
+
+  test('a fresh database replays the archive before the file', async () => {
+    const result = await syncMenu(
+      syncEnv,
+      fakeFetch({ [FILE_URL]: json(dayFile), [ARCHIVE_URL]: gzip(archiveFile) })
+    );
+    expect(result).toMatchObject({ file: true, replayed: true, days: 3 });
+
+    const days = await bodyOf(await worker.fetch(req('/api/menu/days'), env));
+    expect(days.days).toEqual(['2026-09-25', '2026-09-26', '2026-12-09']);
+  });
+
+  test('the archive is not read again once D1 has days', async () => {
+    await syncMenu(syncEnv, fakeFetch({ [FILE_URL]: json(dayFile), [ARCHIVE_URL]: gzip(archiveFile) }));
+    const second = await syncMenu(syncEnv, fakeFetch({ [FILE_URL]: json(dayFile) }));
+    expect(second.replayed).toBe(false);
+    expect(second.days).toBe(1);
+  });
+
+  test('a broken file fails loudly and leaves D1 as it was', async () => {
+    await expect(
+      syncMenu(syncEnv, fakeFetch({ [FILE_URL]: json({ days: null }) }))
+    ).rejects.toThrow(/no usable days/);
+    const days = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM menu_days').first<{ n: number }>();
+    expect(Number(days?.n)).toBe(0);
   });
 });
 
 describe('day endpoint', () => {
   test('returns the ordered names and the card detail in one response', async () => {
-    await ingest(
+    await store(
       oneDay(
         '2026-12-08',
         [
@@ -192,7 +326,7 @@ describe('day endpoint', () => {
   });
 
   test('an unchanged day answers with a small reply when given its stamp', async () => {
-    await ingest(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
+    await store(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
     const first = await bodyOf(await day('2026-12-08'));
     expect(first.stamp).toBeGreaterThan(0);
 
@@ -220,24 +354,22 @@ describe('day endpoint', () => {
   test('defaults to the caller local day when no date is given', async () => {
     const now = new Date();
     const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-    await ingest(
-      oneDay(local, [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } })
+    await store(oneDay(local, [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
+    const body = await bodyOf(
+      await worker.fetch(req(`/api/menu/day?offset=${new Date().getTimezoneOffset()}`), env)
     );
-    const body = await bodyOf(await worker.fetch(req(`/api/menu/day?offset=${new Date().getTimezoneOffset()}`, 'GET'), env));
     expect(body.date).toBe(local);
     expect(body.days[local].dinner.globalFare).toEqual(['Stew']);
   });
 
   test('lists the days that are stored', async () => {
-    await ingest(
-      {
-        dishes: [dish('id-1', 'Stew')],
-        days: [
-          { date: '2026-12-07', meals: { dinner: { globalFare: ['id-1'] } } },
-          { date: '2026-12-08', meals: { dinner: { globalFare: ['id-1'] } } }
-        ]
-      }
-    );
+    await store({
+      dishes: [dish('id-1', 'Stew')],
+      days: [
+        { date: '2026-12-07', meals: { dinner: { globalFare: ['id-1'] } } },
+        { date: '2026-12-08', meals: { dinner: { globalFare: ['id-1'] } } }
+      ]
+    });
     const body = await bodyOf(await worker.fetch(req('/api/menu/days'), env));
     expect(body.days).toEqual(['2026-12-07', '2026-12-08']);
   });
@@ -248,7 +380,7 @@ describe('day endpoint', () => {
   });
 
   test('the stats endpoint counts dishes and days', async () => {
-    await ingest(
+    await store(
       oneDay('2026-12-08', [dish('id-1', 'Stew'), dish('id-2', 'Roll')], {
         dinner: { globalFare: ['id-1'], classicKitchen: ['id-2'] }
       })
@@ -259,8 +391,8 @@ describe('day endpoint', () => {
 });
 
 describe('ratings still work alongside the menu tables', () => {
-  test('a rating saved before a re-ingest still resolves', async () => {
-    await ingest(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
+  test('a rating saved before a menu sync still resolves', async () => {
+    await store(oneDay('2026-12-08', [dish('id-1', 'Stew')], { dinner: { globalFare: ['id-1'] } }));
 
     const rated = await worker.fetch(
       new Request('https://example.org/api/ratings', {
@@ -274,9 +406,7 @@ describe('ratings still work alongside the menu tables', () => {
 
     // A later scrape renames the dish; the rating is keyed by name for now, so
     // the old name is asked for and still answers.
-    await ingest(
-      oneDay('2026-12-09', [dish('id-1', 'Beef Stew')], { dinner: { globalFare: ['id-1'] } })
-    );
+    await store(oneDay('2026-12-09', [dish('id-1', 'Beef Stew')], { dinner: { globalFare: ['id-1'] } }));
     const read = await worker.fetch(
       new Request('https://example.org/api/ratings?dishes=stew', {
         headers: { 'X-Rater-ID': 'rater-menu' }

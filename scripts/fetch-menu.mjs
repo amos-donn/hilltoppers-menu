@@ -1,5 +1,6 @@
-// Reads the SJA dining menu from the source site, writes the one-day
-// `menu.json` fallback, and sends the menu to the Worker's D1 database.
+// Reads the SJA dining menu from the source site and writes the one-day
+// `menu.json` fallback. The Worker's cron reads that public file and fills D1
+// with it, so this script has nothing to send and no secret to hold.
 //
 // Run by .github/workflows/update-menu.yml on a short schedule, and by hand with:
 //   node scripts/fetch-menu.mjs
@@ -12,31 +13,15 @@
 // allergen/diet labels, an ingredient list and the section it sits under. Those
 // are read from the same downloaded HTML — no extra request.
 //
-// D1 is the record. `menu.json` is only today's menu, with dish ids and names,
-// so the widget still shows something if the Worker or the database is down.
+// D1 is the record. `menu.json` is today's menu with full detail — nutrition,
+// labels, ingredients — so the widget still shows everything if the Worker or
+// the database is down, and the Worker's cron can fill D1 from the file alone.
 
 import fs from "node:fs/promises";
-import { gunzipSync } from "node:zlib";
 import { load } from "cheerio";
 
 const MENU_URL = "https://menus.tenkites.com/eliorna/d0358";
 const OUT = "menu.json";
-
-// The menu worker. The same origin the widget reads ratings from.
-const WORKER_URL =
-  process.env.MENU_INGEST_URL?.replace(/\/api\/menu\/ingest\/?$/, "") ||
-  "https://hilltoppers-menu-ratings.amos-donn.workers.dev";
-const INGEST_URL = `${WORKER_URL}/api/menu/ingest`;
-
-// The history from before D1 carried the menu. It is replayed once, on the
-// first run that finds the database empty, so nothing that was already
-// published is lost when the file stops carrying it.
-const HISTORY_ARCHIVE = "scripts/archive/menu-history.json.gz";
-
-// Future days change rarely. They are only read when the database does not
-// already hold them, which costs one request to the Worker per run.
-const DAYS_AHEAD = 7;
-const INGEST_BATCH_DAYS = 20;
 
 const MEALS = ["breakfast", "lunch", "dinner"];
 
@@ -325,11 +310,13 @@ async function fetchMealsForDate(date, locationGuid, knownMeta) {
 }
 
 /**
- * The one-day fallback file: today's menu, with dish ids and names, in order.
- * No nutrition, no history — that lives in D1.
+ * The one-day fallback file: today's menu in order, plus the detail a dish card
+ * needs (nutrition rows, allergen and diet labels, ingredients). One day is a
+ * few tens of KB; every other day lives in D1.
  */
-export function buildFallbackFile({ date, meals, updatedAt }) {
+export function buildFallbackFile({ date, meals, details = new Map(), updatedAt = null }) {
   const day = {};
+  const served = new Set();
   for (const meal of MEALS) {
     const entry = meals[meal];
     if (!entry) continue;
@@ -337,102 +324,29 @@ export function buildFallbackFile({ date, meals, updatedAt }) {
       globalFare: entry.globalFare.map((dish) => ({ id: dish.id, name: dish.name })),
       classicKitchen: entry.classicKitchen.map((dish) => ({ id: dish.id, name: dish.name }))
     };
+    for (const dish of [...entry.globalFare, ...entry.classicKitchen]) served.add(dish.id);
   }
-  return {
-    updatedAt,
-    source: "menus.tenkites.com",
-    menuDate: date,
-    days: { [date]: day }
-  };
-}
-
-/**
- * The body the Worker stores: dishes once, then each day's ordered dish ids.
- * A station list may hold dish objects (a fresh read) or ids (the replayed
- * history), so both shapes go through the same id extraction.
- */
-export function buildIngestPayload(days, details) {
-  const toId = (item) => (typeof item === "string" ? item : item?.id) || null;
-  const payloadDays = days.map((day) => {
-    const meals = {};
-    for (const meal of MEALS) {
-      const entry = day.meals?.[meal];
-      if (!entry) continue;
-      meals[meal] = {
-        globalFare: entry.globalFare.map(toId).filter(Boolean),
-        classicKitchen: entry.classicKitchen.map(toId).filter(Boolean)
-      };
-    }
-    return { date: day.date, meals };
-  });
-
-  const dishes = [];
-  for (const [id, dish] of details) {
-    dishes.push({
-      id,
-      name: dish.name,
+  // Only the dishes actually served: a meal page also carries dishes that are
+  // not on either station, and they are not this day's food.
+  const dishes = {};
+  for (const dish of details.values()) {
+    if (!served.has(dish.id)) continue;
+    dishes[dish.name] = {
+      id: dish.id,
       section: dish.section || null,
       portion: dish.portion || null,
       nutrients: dish.nutrients || [],
       labels: dish.labels || [],
       ingredients: dish.ingredients || []
-    });
+    };
   }
-
-  return { dishes, days: payloadDays };
-}
-
-/** The old file's shape, turned into the ingest body. */
-export function historyToIngestPayload(history) {
-  const days = [];
-  const details = new Map();
-  const daysEntries = Object.keys(history?.days || {}).sort();
-
-  for (const date of daysEntries) {
-    const source = history.days[date];
-    const meals = {};
-    for (const meal of MEALS) {
-      const entry = source?.[meal];
-      if (!entry) continue;
-      const stations = {};
-      for (const station of ["globalFare", "classicKitchen"]) {
-        const items = Array.isArray(entry[station]) ? entry[station] : [];
-        stations[station] = [];
-        for (const item of items) {
-          const name = typeof item === "string" ? item : item?.name;
-          if (!name) continue;
-          // The old file never stored the source's dish id, so a stable id is
-          // derived from the only identity it had: the name.
-          const id = `legacy-${norm(name).replace(/[^a-z0-9]+/g, "-")}`;
-          stations[station].push(id);
-          if (details.has(id)) continue;
-          const known = history.dishes?.[name] || {};
-          details.set(id, {
-            id,
-            name,
-            section: known.section || null,
-            portion: known.portion || null,
-            nutrients: known.nutrients || [],
-            labels: known.labels || [],
-            ingredients: known.ingredients || []
-          });
-        }
-      }
-      meals[meal] = stations;
-    }
-    if (Object.keys(meals).length) days.push({ date, meals });
-  }
-
-  return buildIngestPayload(days, details);
-}
-
-async function readHistoryArchive() {
-  try {
-    const raw = await fs.readFile(HISTORY_ARCHIVE);
-    return JSON.parse(gunzipSync(raw).toString("utf8"));
-  } catch {
-    return null;
-  }
+  return {
+    updatedAt,
+    source: "menus.tenkites.com",
+    menuDate: date,
+    days: { [date]: day },
+    dishes
+  };
 }
 
 async function readExisting() {
@@ -441,68 +355,6 @@ async function readExisting() {
   } catch {
     return null;
   }
-}
-
-/* ---------- worker ---------- */
-
-async function workerFetch(path, init = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    return await fetch(`${WORKER_URL}${path}`, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** The dates D1 already holds, or null when the Worker cannot be reached. */
-async function fetchKnownDates() {
-  try {
-    const response = await workerFetch("/api/menu/days");
-    if (!response.ok) return null;
-    const data = await response.json();
-    return Array.isArray(data?.days) ? data.days : null;
-  } catch {
-    return null;
-  }
-}
-
-async function ingest(body, token) {
-  const response = await workerFetch("/api/menu/ingest", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ingest-Token": token },
-    body: JSON.stringify(body)
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`ingest HTTP ${response.status} ${text.slice(0, 120)}`);
-  }
-  return response.json();
-}
-
-async function pushToWorker(days, details, token, known) {
-  // First run against an empty database: replay the history that was in the
-  // old file before today's menu is written, so the dates the widget could
-  // already browse stay available.
-  if (known && known.length === 0) {
-    const history = await readHistoryArchive();
-    if (!history) return;
-    const payload = historyToIngestPayload(history);
-    const batches = [];
-    for (let index = 0; index < payload.days.length; index += INGEST_BATCH_DAYS) {
-      batches.push(payload.days.slice(index, index + INGEST_BATCH_DAYS));
-    }
-    for (const batch of batches) {
-      const ids = new Set(batch.flatMap((day) => Object.values(day.meals).flatMap((s) => Object.values(s).flat())));
-      const dishes = payload.dishes.filter((dish) => ids.has(dish.id));
-      const resultBatch = await ingest({ days: batch, dishes }, token);
-      console.log(`D1 backfill: ${resultBatch.days} day(s), ${resultBatch.dishes} dish(es)`);
-    }
-  }
-
-  const today = buildIngestPayload(days, details);
-  const result = await ingest(today, token);
-  console.log(`D1 ingest: ${result.days} day(s), ${result.dishes} dish(es)`);
 }
 
 async function main() {
@@ -518,44 +370,21 @@ async function main() {
     return;
   }
 
-  const known = await fetchKnownDates();
-  const days = [today];
-  const details = new Map(today.details);
-
-  // Only read a future day the database does not already hold. When the Worker
-  // cannot be reached, only today is read, so the source is not hammered.
-  if (known) {
-    for (let offset = 1; offset <= DAYS_AHEAD; offset += 1) {
-      const target = addDays(date, offset);
-      if (known.includes(target)) continue;
-      const day = await fetchMealsForDate(target, locationGuid);
-      if (!day) continue;
-      days.push(day);
-      for (const [id, dish] of day.details) if (!details.has(id)) details.set(id, dish);
-    }
-  }
-
-  const file = buildFallbackFile({ date, meals: today.meals, updatedAt: new Date().toISOString() });
+  // Nothing is written when the menu did not change: the timestamp is left
+  // out of the comparison, so an idle run makes no commit.
+  const body = buildFallbackFile({ date, meals: today.meals, details: today.details });
   const existing = await readExisting();
-  if (JSON.stringify(existing) !== JSON.stringify(file)) {
-    await fs.writeFile(OUT, `${JSON.stringify(file, null, 2)}\n`, "utf8");
-    console.log(`menu.json updated (${countItems(today.meals)} dishes, one day, ${JSON.stringify(file).length} bytes)`);
-  } else {
+  if (existing && JSON.stringify({ ...existing, updatedAt: null }) === JSON.stringify(body)) {
     console.log("menu.json unchanged.");
-  }
-
-  const token = process.env.MENU_INGEST_TOKEN;
-  if (!token) {
-    console.log("MENU_INGEST_TOKEN is not set: skipped the D1 ingest.");
     return;
   }
-  try {
-    await pushToWorker(days, details, token, known);
-  } catch (error) {
-    // The file is already written, so the widget keeps working; the next run
-    // tries the database again.
-    console.error("D1 ingest failed:", error.message);
-  }
+
+  const file = { ...body, updatedAt: new Date().toISOString() };
+  await fs.writeFile(OUT, `${JSON.stringify(file, null, 2)}\n`, "utf8");
+  console.log(
+    `menu.json updated (${countItems(today.meals)} dishes, one day, ` +
+      `${Object.keys(file.dishes).length} dish records, ${JSON.stringify(file).length} bytes)`
+  );
 }
 
 // Only run when invoked directly, so the helpers stay importable for tests.

@@ -6,12 +6,10 @@ import {
   addDays,
   buildDayUrl,
   buildFallbackFile,
-  buildIngestPayload,
   extractSectionDishes,
   extractSectionItems,
   extractStationDishes,
   extractStationItems,
-  historyToIngestPayload,
   parseBaseMeta,
   STATION_SECTIONS
 } from "../fetch-menu.mjs";
@@ -108,93 +106,71 @@ test("addDays crosses month and year boundaries", () => {
   assert.equal(addDays("2026-03-01", -1), "2026-02-28");
 });
 
-test("the fallback file is one day, and carries ids and names only", () => {
+test("the fallback file is one day, with the detail a dish card needs", () => {
   const meals = {
     breakfast: { classicKitchen: [{ id: "b", name: "Eggs" }], globalFare: [{ id: "a", name: "Toast" }] },
     lunch: { classicKitchen: [], globalFare: [] },
     dinner: { classicKitchen: [], globalFare: [] }
   };
-  const file = buildFallbackFile({ date: "2026-12-08", meals, updatedAt: "2026-12-08T07:00:00.000Z" });
+  const details = new Map([
+    [
+      "a",
+      {
+        id: "a",
+        name: "Toast",
+        section: "Global Fare",
+        portion: "1 slice",
+        nutrients: [["Calories", "80 cal", "4%"]],
+        labels: [["50", "Vegetarian"]],
+        ingredients: ["Bread"]
+      }
+    ]
+  ]);
+  const file = buildFallbackFile({
+    date: "2026-12-08",
+    meals,
+    details,
+    updatedAt: "2026-12-08T07:00:00.000Z"
+  });
 
-  assert.deepEqual(Object.keys(file).sort(), ["days", "menuDate", "source", "updatedAt"]);
+  assert.deepEqual(Object.keys(file).sort(), ["days", "dishes", "menuDate", "source", "updatedAt"]);
   assert.deepEqual(Object.keys(file.days), ["2026-12-08"]);
   assert.equal(file.menuDate, "2026-12-08");
   assert.deepEqual(file.days["2026-12-08"].breakfast.globalFare, [{ id: "a", name: "Toast" }]);
   assert.deepEqual(file.days["2026-12-08"].breakfast.classicKitchen, [{ id: "b", name: "Eggs" }]);
-  assert.equal(file.dishes, undefined, "no dish records in the fallback file");
-});
-
-test("the fallback file for a whole day stays small", () => {
-  const meals = { breakfast: { classicKitchen: [], globalFare: [] } };
-  for (const meal of ["breakfast", "lunch", "dinner"]) {
-    meals[meal] = {
-      globalFare: Array.from({ length: 8 }, (_, i) => ({ id: `g-${meal}-${i}`, name: `A fairly long dish name ${i}` })),
-      classicKitchen: Array.from({ length: 8 }, (_, i) => ({ id: `k-${meal}-${i}`, name: `Another fairly long dish name ${i}` }))
-    };
-  }
-  const file = buildFallbackFile({ date: "2026-12-08", meals, updatedAt: new Date().toISOString() });
-  const bytes = Buffer.byteLength(JSON.stringify(file, null, 2));
-  assert.ok(bytes < 40000, `the one-day file must stay small, got ${bytes}`);
-});
-
-test("the ingest body carries the days as ordered ids and the dishes once", () => {
-  const days = [
-    {
-      date: "2026-12-08",
-      meals: {
-        breakfast: { globalFare: [{ id: "a", name: "Toast" }], classicKitchen: [] },
-        lunch: { globalFare: [], classicKitchen: [] },
-        dinner: { globalFare: [], classicKitchen: [] }
-      }
-    }
-  ];
-  const details = new Map([
-    ["a", { id: "a", name: "Toast", section: "Global Fare", portion: "1 slice", nutrients: [], labels: [], ingredients: ["Bread"] }]
-  ]);
-  const body = buildIngestPayload(days, details);
-
-  assert.deepEqual(body.days, [
-    {
-      date: "2026-12-08",
-      meals: {
-        breakfast: { globalFare: ["a"], classicKitchen: [] },
-        lunch: { globalFare: [], classicKitchen: [] },
-        dinner: { globalFare: [], classicKitchen: [] }
-      }
-    }
-  ]);
-  assert.equal(body.dishes.length, 1);
-  assert.deepEqual(body.dishes[0], {
+  assert.deepEqual(file.dishes.Toast, {
     id: "a",
-    name: "Toast",
     section: "Global Fare",
     portion: "1 slice",
-    nutrients: [],
-    labels: [],
+    nutrients: [["Calories", "80 cal", "4%"]],
+    labels: [["50", "Vegetarian"]],
     ingredients: ["Bread"]
   });
 });
 
-test("the old file converts into the ingest body with stable ids", () => {
-  const history = {
-    days: {
-      "2026-09-25": {
-        breakfast: { globalFare: ["Toast"], classicKitchen: ["Eggs"] },
-        lunch: { globalFare: [], classicKitchen: [] },
-        dinner: { globalFare: ["Toast"], classicKitchen: [] }
-      }
-    },
-    dishes: { Toast: { name: "Toast", section: "Global Fare", portion: "1 slice", nutrients: [["Calories", "80 cal", "4%"]], labels: [], ingredients: [] } }
-  };
-  const body = historyToIngestPayload(history);
-
-  assert.equal(body.days.length, 1);
-  assert.deepEqual(body.days[0].meals.breakfast.globalFare, ["legacy-toast"]);
-  assert.deepEqual(body.days[0].meals.dinner.globalFare, ["legacy-toast"]);
-  const toast = body.dishes.find((dish) => dish.id === "legacy-toast");
-  assert.equal(toast.name, "Toast");
-  assert.equal(toast.portion, "1 slice");
-  assert.equal(body.dishes.length, 2, "one entry per dish id, not per occurrence");
+test("the fallback file for a whole day stays small, even with the detail", () => {
+  const meals = { breakfast: { classicKitchen: [], globalFare: [] } };
+  const details = new Map();
+  for (const meal of ["breakfast", "lunch", "dinner"]) {
+    meals[meal] = {
+      globalFare: Array.from({ length: 8 }, (_, i) => ({ id: `g-${meal}-${i}`, name: `A fairly long ${meal} dish name ${i}` })),
+      classicKitchen: Array.from({ length: 8 }, (_, i) => ({ id: `k-${meal}-${i}`, name: `Another fairly long ${meal} dish name ${i}` }))
+    };
+    for (const item of [...meals[meal].globalFare, ...meals[meal].classicKitchen]) {
+      details.set(item.id, {
+        ...item,
+        section: "Global Fare",
+        portion: "1 each per portion",
+        nutrients: Array.from({ length: 8 }, (_, i) => [`Nutrient ${i}`, "12 g", "4%"]),
+        labels: [["50", "Vegetarian"], ["11", "Milk"]],
+        ingredients: ["Wheat Flour", "Water", "Salt", "Sunflower Oil"]
+      });
+    }
+  }
+  const file = buildFallbackFile({ date: "2026-12-08", meals, details, updatedAt: new Date().toISOString() });
+  const bytes = Buffer.byteLength(JSON.stringify(file, null, 2));
+  assert.equal(Object.keys(file.dishes).length, 48);
+  assert.ok(bytes < 150000, `the one-day file must stay small, got ${bytes}`);
 });
 
 test("dishes carry the source's own id, in page order", () => {

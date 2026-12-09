@@ -2,23 +2,20 @@ name: Update menu
 
 # The menu must reach visitors as soon as it is posted, so this runs on the
 # shortest interval GitHub reliably honours. GitHub's own scheduler can lag by
-# several minutes under load, so the job also re-runs on a schedule external
-# callers can trigger (workflow_dispatch) and commits only when the menu changed.
+# several minutes under load, so the job also runs on a push to its own files
+# and commits only when the menu changed.
+#
+# This job only writes the file. The Worker's own five-minute cron reads that
+# public file and fills D1 with it, so there is no secret to create and nothing
+# to send from here.
 on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
-    inputs:
-      backfill:
-        description: 'Replay the archived menu history into D1 as well'
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths:
       - 'scripts/fetch-menu.mjs'
-      - 'scripts/backfill-menu.mjs'
-      - 'scripts/archive/menu-history.json.gz'
       - '.github/workflows/update-menu.yml'
 
 permissions:
@@ -44,25 +41,10 @@ jobs:
         working-directory: scripts
         run: npm ci
 
-      # menu.json is only today's menu now; the record lives in D1. The token
-      # is a repository secret and is never printed. Without it the scraper
-      # still writes the file and simply skips the database.
+      # One day, with nutrition, labels and ingredients. No token is read and
+      # nothing is sent: the Worker pulls this file from Pages by itself.
       - name: Fetch the menu
-        env:
-          MENU_INGEST_TOKEN: ${{ secrets.MENU_INGEST_TOKEN }}
         run: node scripts/fetch-menu.mjs
-
-      - name: Replay the menu history into D1
-        if: ${{ inputs.backfill }}
-        env:
-          MENU_INGEST_TOKEN: ${{ secrets.MENU_INGEST_TOKEN }}
-        run: node scripts/backfill-menu.mjs
-
-      - name: Report what D1 holds
-        if: always()
-        run: |
-          curl -fsS https://hilltoppers-menu-ratings.amos-donn.workers.dev/api/menu/stats || true
-          echo
 
       - name: Commit when the menu changed
         run: |

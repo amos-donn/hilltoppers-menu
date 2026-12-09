@@ -27,11 +27,12 @@ The dashboard is a capped 1180px measure, so the charts (drawn on small SVG view
 
 ## How updates reach users
 
-The menu is stored in D1; `menu.json` is only a fallback for the day.
+The menu is stored in D1. `menu.json` is the one-day input to D1 and the fallback.
 
-1. **`scripts/fetch-menu.mjs`** reads the dining site, writes the one-day `menu.json`, and sends the same read to the Worker's ingest endpoint (dish records plus each day's ordered dish ids). It only writes the file when it changed, so an idle run makes no commit.
+1. **`scripts/fetch-menu.mjs`** reads the dining site and writes the one-day `menu.json` with full detail: the ordered dishes, plus each dish's nutrition rows, labels, portion and ingredients. One day is about 35 KB. It writes nothing when the menu did not change, so an idle run makes no commit.
 2. **`.github/workflows/update-menu.yml`** runs that script every 5 minutes and commits `menu.json` when it changed. This is the main lever on how fast new data lands — see *Keeping updates fast* below.
-3. **`index.html`** fetches today's day from the Worker first (`/api/menu/day`), falls back to `menu.json` on any error, timeout or empty day, polls (only while visible) and re-reads on focus, visibility change and reconnect. The poll sends the stamp it already holds, so an unchanged day costs a small reply rather than the whole day again.
+3. **The Worker's own cron** (`*/5`, in `worker/wrangler.toml`) fetches that public file from Pages and upserts the dishes and the day into D1 through the same internal code the old ingest used. It is the only write path: there is no token, no secret and no endpoint to call. On a database with no days it first replays `scripts/archive/menu-history.json.gz`.
+4. **`index.html`** fetches today's day from the Worker first (`/api/menu/day`), falls back to `menu.json` on any error, timeout or empty day, polls (only while visible) and re-reads on focus, visibility change and reconnect. The poll sends the stamp it already holds, so an unchanged day costs a small reply rather than the whole day again.
 
 ## Keeping updates fast
 
@@ -53,7 +54,8 @@ worker/
                       menu:    menu_dishes, menu_days
                       beta:    leaderboard_cache
   src/ratings.ts      the ratings API: read, rate, catalogue
-  src/menu.ts         the menu API: one day, the date list, ingest, stats
+  src/menu.ts         the menu API: one day, the date list, stats, and the store
+  src/sync.ts         reads the public menu file (and the archive) into D1
   src/bt.ts           the Bradley–Terry fit, on its own so it can be tested
   src/leaderboard.ts  the dish-strength endpoint and its cache
   src/http.ts         CORS + JSON helpers
@@ -75,10 +77,11 @@ worker/
 | --- | --- | --- |
 | `GET` | `/api/menu/day?date=&offset=` | One day's menu with every dish's detail, in a single response. `date` defaults to the caller's local day. `since=<stamp>` answers `{unchanged:true}` when that day is already current. |
 | `GET` | `/api/menu/days` | Every stored date, ascending — what the day arrows step through |
-| `POST` | `/api/menu/ingest` | Replace the given days; body `{ "dishes": [...], "days": [{ "date", "meals": { meal: { station: [id] } } }] }`. Needs the `X-Ingest-Token` header. Dishes are upserted by id. |
-| `GET` | `/api/menu/stats` | Dish and day counts, for the ingest run's log |
+| `GET` | `/api/menu/stats` | Dish and day counts, so a sync can be checked from outside |
 
-A day is one row, so one ingest run costs a handful of writes rather than one per dish per day — far below the free tier's 100,000 writes a day. Reads: one row plus one `IN` query per day request.
+There is no write endpoint. `menu_dishes` and `menu_days` are written by the Worker's cron from the public file, so nothing outside the Worker can write the menu, and there is no token to leak.
+
+A day is one row, so one sync costs a handful of writes rather than one per dish per day — far below the free tier's 100,000 writes a day. Reads: one row plus one `IN` query per day request.
 
 ### Endpoints
 
@@ -140,13 +143,10 @@ cd worker
 npm install
 npx wrangler d1 create hilltoppers-menu-ratings   # put the id in wrangler.toml
 npx wrangler d1 execute hilltoppers-menu-ratings --config wrangler.toml --file=schema.sql --remote
-npx wrangler secret put MENU_INGEST_TOKEN        # pick a long random value
 npm run deploy
 ```
 
-Then set `RATINGS_API` in `index.html` to the deployed Worker URL, and add the same token to the repository's GitHub secrets as `MENU_INGEST_TOKEN` (Settings → Secrets and variables → Actions). The scheduled scraper sends it; without it, the scraper still writes `menu.json` and simply skips the database.
-
-The token is never printed, never committed, and is only checked on the ingest path. Generate one with `openssl rand -hex 32`.
+Then set `RATINGS_API` in `index.html` to the deployed Worker URL. That is the whole setup: the Worker creates its own tables on demand, and its five-minute cron fills them from `menu.json`. No secret, no token, nothing to add in the repository's settings.
 
 The `dish_stations` table was added after the first deploy, and `dish_periods` after that. This Worker has no migration step and `wrangler deploy` does not apply `schema.sql`, so each is created on demand on the first catalogue call (and by `/api/stats`), which heals a database created before the per-side and per-meal breakdowns existed. `menu_dishes` and `menu_days` are created the same way, on the first menu request or ingest, so **no migration step is needed** — applying `schema.sql` by hand is only the cleanest option for a brand-new database.
 
@@ -154,13 +154,7 @@ Until the Worker is deployed, `/api/menu/*` 404s and the widget renders from `me
 
 ### Backfilling the menu history
 
-The old 559 KB `menu.json` held 82 days of menus and every dish's nutrition. That content is saved in `scripts/archive/menu-history.json.gz`. The scheduled scraper replays it automatically the first time it finds the database empty (it checks `/api/menu/days` before writing today). To do it by hand:
-
-```bash
-cd ..
-MENU_INGEST_TOKEN=... node scripts/backfill-menu.mjs
-node scripts/backfill-menu.mjs --dry-run     # report only
-```
+The old 559 KB `menu.json` held 82 days of menus and every dish's nutrition. That content is saved in `scripts/archive/menu-history.json.gz`, which Pages serves next to the site. The Worker's cron replays it automatically the first time it finds `menu_days` empty, before it writes the file's day — no command to run.
 
 The old file never stored the source dish id, so replayed days use a stable id derived from the dish name (`legacy-<slug>`). Days scraped from now on carry the real id.
 
@@ -217,7 +211,7 @@ and keeps the fixed layout until a valid one arrives.
 
 ## Menu Data Format
 
-`menu.json` is generated; edit it only by hand as a stopgap. It holds **today only** — names, dish ids, station and meal, in order, and nothing else. The detail (nutrition, allergens, ingredients) and the history live in D1. Structure:
+`menu.json` is generated; edit it only by hand as a stopgap. It holds **today only**, with full detail — the ordered dishes per meal and station, and one record per served dish (nutrition, allergens, ingredients). The history lives in D1, and the Worker's cron reads this file to fill it. Structure:
 
 ```json
 {
@@ -230,12 +224,23 @@ and keeps the fixed layout until a valid one arrives.
       "lunch": { ... },
       "dinner": { ... }
     }
+  },
+  "dishes": {
+    "Item 1": {
+      "id": "guid",
+      "section": "Global Fare",
+      "portion": "1 each per portion",
+      "nutrients": [["Calories", "510 cal", "26%"]],
+      "labels": [["50", "Vegetarian"]],
+      "ingredients": ["Wheat Flour", "Water"]
+    }
   }
 }
 ```
 
 **Notes:**
-- One day, so the file stays a few kilobytes; it is the fallback, not the record
+- One day, about 35 KB with the detail; it is D1's input and the fallback, not the record
+- `dishes` is keyed by dish name (the widget's own key) and carries the source `id` inside; the cron joins the two
 - An item is `{ id, name }`; the widget also still accepts a plain name string, which is what the reference feed publishes
 - A missing or empty station shows "No item found" rather than breaking the layout
 
@@ -243,7 +248,7 @@ and keeps the fixed layout until a valid one arrives.
 
 1. **Set the cron interval.** `.github/workflows/update-menu.yml` runs every 5 minutes. Shorten it if you want tighter latency; it is the single biggest lever on how fast a new menu reaches users.
 2. **Keep the ratings Worker deployed.** `RATINGS_API` in `index.html` points at the deployed Worker (`https://hilltoppers-menu-ratings.amos-donn.workers.dev`). If that Worker is ever removed, clear `RATINGS_API` to fall back to per-browser ratings rather than leaving the widget pointing at a dead URL.
-3. **Set the menu ingest token.** Run `cd worker && npx wrangler secret put MENU_INGEST_TOKEN` (paste a long random value), then add the same value as a repository secret named `MENU_INGEST_TOKEN` (Settings → Secrets and variables → Actions). Until both exist, `/api/menu/ingest` answers 503, D1 stays empty, and the widget shows the menu from `menu.json` without nutrition. Once they exist, the next scheduled run fills D1 — including the archived history.
+3. **Nothing to configure for the menu.** The Worker's cron reads `menu.json` from Pages by itself, so there is no secret and no token anywhere. D1 fills within five minutes of the first deploy, archived history included; until then the widget shows the day from `menu.json`, with nutrition.
 4. **Confirm Pages serves from the repository root (`/`).**
 
 ## Development

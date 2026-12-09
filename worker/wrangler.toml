@@ -3,6 +3,12 @@ main = "src/index.ts"
 compatibility_date = "2026-09-17"
 workers_dev = true
 
+# The menu fills D1 itself: the cron reads the public one-day file the GitHub
+# Action commits and upserts it. Nothing is configured for this, and there is
+# no other write path.
+[triggers]
+crons = ["*/5 * * * *"]
+
 [[d1_databases]]
 binding = "RATINGS_DB"
 database_name = "hilltoppers-menu-ratings"

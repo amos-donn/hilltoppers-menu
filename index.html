@@ -1877,17 +1877,87 @@
         vertical-align: 1px;
       }
 
-      .dash .beta-meal {
-        margin: 0;
-        padding: 1px 14px 10px;
-        font-size: 13px;
+      /* The lunch verdict leads: one quiet line, large enough to be the point of
+         the panel. The numbers are dark and the words are grey, so the eye lands
+         on “62” and “75” without a box or a colour. */
+      .dash .beta-verdict {
+        margin: 16px 14px 6px;
+        font-size: 23px;
+        line-height: 1.3;
+        font-weight: 600;
+        color: var(--text-muted);
+        letter-spacing: -0.01em;
+      }
+
+      .dash .beta-verdict .figure,
+      .dash .beta-verdict .unit {
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .dash .beta-verdict .dot {
+        color: var(--border);
+        padding: 0 2px;
+        font-weight: 400;
+      }
+
+      .dash .beta-verdict.is-empty {
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 1.45;
         color: var(--text-muted);
       }
 
-      .dash .beta-meal .figure {
-        color: var(--text-primary);
+      /* A plain line that opens the dish table in place. No bar, no fill. */
+      .dash .beta-toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: calc(100% - 28px);
+        margin: 2px 14px 10px;
+        padding: 7px 0 2px;
+        border: 0;
+        border-top: 1px solid var(--line);
+        background: transparent;
+        font: inherit;
+        font-size: 12px;
         font-weight: 600;
-        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.02em;
+        color: var(--text-muted);
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .dash .beta-toggle:hover {
+        color: var(--text-primary);
+      }
+
+      .dash .beta-toggle .chev {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        transition: transform 140ms ease;
+      }
+
+      .dash .beta-toggle[aria-expanded='true'] .chev {
+        transform: rotate(180deg);
+      }
+
+      .dash .beta-toggle .count {
+        font-weight: 400;
+      }
+
+      .dash .beta-table-note {
+        padding-top: 2px;
+      }
+
+      @media (max-width: 620px) {
+        .dash .beta-verdict {
+          margin: 14px 12px 6px;
+          font-size: 19px;
+        }
       }
 
       .dash .beta-table td {
@@ -2145,26 +2215,32 @@
 
       <div class="panel" id="betaPanel">
         <div class="panel-title">
-          <span>Dish strength <span class="beta-tag">Beta</span></span>
-          <span class="count" id="betaCount"></span>
+          <span>Lunch score <span class="beta-tag">Beta</span></span>
         </div>
-        <p class="pie-note" id="betaNote">Loading…</p>
-        <p class="beta-meal" id="betaMeal" hidden></p>
-        <div class="table-wrap beta-wrap">
-          <table class="beta-table" id="betaTable">
-            <thead>
-              <tr>
-                <th>Dish</th>
-                <th class="num">Strength</th>
-                <th class="num">95% range</th>
-                <th class="num">Compares</th>
-                <th class="num optional">Ratings</th>
-              </tr>
-            </thead>
-            <tbody id="betaRows">
-              <tr><td class="message" colspan="5">Loading…</td></tr>
-            </tbody>
-          </table>
+        <p class="beta-verdict" id="betaVerdict">Loading…</p>
+        <p class="pie-note" id="betaNote"></p>
+        <button class="beta-toggle" id="betaToggle" type="button" aria-expanded="false" aria-controls="betaTableWrap">
+          <svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5l5 5 5-5" /></svg>
+          <span id="betaToggleText">Dish strengths</span>
+        </button>
+        <div id="betaTableWrap" hidden>
+          <p class="pie-note beta-table-note" id="betaTableNote"></p>
+          <div class="table-wrap beta-wrap">
+            <table class="beta-table" id="betaTable">
+              <thead>
+                <tr>
+                  <th>Dish</th>
+                  <th class="num">Strength</th>
+                  <th class="num">95% range</th>
+                  <th class="num">Compares</th>
+                  <th class="num optional">Ratings</th>
+                </tr>
+              </thead>
+              <tbody id="betaRows">
+                <tr><td class="message" colspan="5">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -4535,13 +4611,12 @@
        * does not narrow it; the day does, for the lunch line.
        */
       async function loadBeta({ silent = false } = {}) {
+        const verdictEl = document.getElementById('betaVerdict');
         const noteEl = document.getElementById('betaNote');
-        const mealEl = document.getElementById('betaMeal');
-        const tableEl = document.getElementById('betaTable');
         const rowsTarget = document.getElementById('betaRows');
-        const countEl = document.getElementById('betaCount');
-        if (!noteEl || !rowsTarget) return;
+        if (!verdictEl || !rowsTarget) return;
         if (!silent && !state.beta) {
+          verdictEl.textContent = 'Loading…';
           rowsTarget.innerHTML = '<tr><td class="message" colspan="5">Loading…</td></tr>';
         }
         try {
@@ -4550,10 +4625,11 @@
           });
           // An older Worker answers 404; that is a "not yet", not a fault.
           if (response.status === 404) {
-            noteEl.textContent =
-              'The strength table waits for the ratings backend to publish it.';
+            verdictEl.classList.add('is-empty');
+            verdictEl.textContent =
+              'The lunch score waits for the ratings backend to publish it.';
+            noteEl.textContent = '';
             rowsTarget.innerHTML = '';
-            mealEl.hidden = true;
             return;
           }
           if (!response.ok) throw new Error(`leaderboard returned ${response.status}`);
@@ -4562,30 +4638,68 @@
           renderBeta(data);
         } catch (error) {
           if (!state.beta) {
-            noteEl.textContent = 'Could not load the strength table. It retries on its own.';
+            verdictEl.classList.add('is-empty');
+            verdictEl.textContent = 'Could not load the lunch score. It retries on its own.';
+            noteEl.textContent = '';
             rowsTarget.innerHTML = '';
-            mealEl.hidden = true;
-            countEl.textContent = '';
           }
         }
       }
 
       function renderBeta(data) {
+        const verdictEl = document.getElementById('betaVerdict');
         const noteEl = document.getElementById('betaNote');
-        const mealEl = document.getElementById('betaMeal');
+        const tableNoteEl = document.getElementById('betaTableNote');
         const tableEl = document.getElementById('betaTable');
         const rowsTarget = document.getElementById('betaRows');
-        const countEl = document.getElementById('betaCount');
+        const toggleTextEl = document.getElementById('betaToggleText');
 
         const dishes = Array.isArray(data.dishes) ? data.dishes : [];
         const totals = data.totals || {};
         const min = Number(data.minComparisons) || 5;
         const hidden = Number(totals.hidden) || 0;
+        const lunch = data.todayLunch;
+        const dayWordNow = onToday() ? 'Today’s' : fmtDay(scopeDate());
 
-        countEl.textContent = dishes.length ? ` · ${fmt(dishes.length)}` : '';
+        // The headline is the lunch score itself: the two numbers and the gap.
+        // A percentage alone never appears, because a gap with nothing to
+        // compare against is not a fact anyone can use.
+        if (lunch && Number.isFinite(Number(lunch.score)) && Number.isFinite(Number(lunch.average))) {
+          const score = Math.round(Number(lunch.score));
+          const average = Math.round(Number(lunch.average));
+          const percent = Number(lunch.percent);
+          const gap = Number.isFinite(percent)
+            ? Math.abs(percent) < 1
+              ? 'about level with the average'
+              : `about ${Math.abs(Math.round(percent))}% ${percent > 0 ? 'above' : 'below'}`
+            : 'no gap to show';
+          verdictEl.classList.remove('is-empty');
+          verdictEl.innerHTML =
+            `${esc(dayWordNow)} lunch <span class="figure">${score}</span>` +
+            ` <span class="dot">·</span> average lunch <span class="figure">${average}</span>` +
+            ` <span class="dot">·</span> <span class="unit">${esc(gap)}</span>`;
 
-        // What the number means, then the two things it is not. One sentence for
-        // the meaning, one for the caveat, so nobody reads it as a score.
+          const days = Number(lunch.days) || 0;
+          noteEl.textContent =
+            'The score is the strength of the dishes served that lunch, on a 0–100 ' +
+            'scale where 50 is an average dish, put beside the average of all ' +
+            `${fmt(days)} lunch ${days === 1 ? 'day' : 'days'} there is data for.`;
+        } else {
+          verdictEl.classList.add('is-empty');
+          verdictEl.textContent =
+            `There is not enough rated food to score ${onToday() ? 'today’s' : `${fmtDay(scopeDate())}’s`} ` +
+            'lunch against other lunches yet.';
+          noteEl.textContent =
+            'A lunch needs at least two dishes with a few ratings each before it can ' +
+            'be scored.';
+        }
+
+        // The table is the working, not the point, so it stays folded away.
+        toggleTextEl.innerHTML =
+          `Dish strengths${dishes.length ? ` <span class="count">· ${fmt(dishes.length)}</span>` : ''}`;
+
+        // What the strength number means, and the two things it is not. This
+        // belongs to the table, so it rides with the table.
         const meaning =
           'Strength is a Bradley–Terry fit of the star ratings: 1.00 is a typical dish, ' +
           'and 1.25 beats a 1.00 dish about 56% of the time — it compares dishes that ' +
@@ -4603,7 +4717,7 @@
             `comparisons or fewer than ${minRaters} ratings ` +
             `${hidden === 1 ? 'is' : 'are'} left out.`
           : '';
-        noteEl.textContent = meaning + caveat + order + thin;
+        tableNoteEl.textContent = meaning + caveat + order + thin;
 
         tableEl.classList.toggle('is-weak', !data.separated);
 
@@ -4611,7 +4725,6 @@
           rowsTarget.innerHTML =
             `<tr><td class="message" colspan="5">No dish has ${min} comparisons yet. ` +
             'The table fills in as people rate more dishes.</td></tr>';
-          mealEl.hidden = true;
           return;
         }
 
@@ -4632,28 +4745,6 @@
             </tr>`;
           })
           .join('');
-
-        // One line, one number: today's lunch against the middle lunch of the
-        // history. No number is better than a made-up one.
-        const lunch = data.todayLunch;
-        if (lunch && Number.isFinite(Number(lunch.ratio))) {
-          const ratio = Number(lunch.ratio);
-          const level = Math.abs(ratio - 1) < 0.03;
-          const percent = `${Math.round(Math.abs(ratio - 1) * 100)}%`;
-          const figure = level
-            ? 'level with the median lunch'
-            : `${percent} ${ratio > 1 ? 'above' : 'below'} the median lunch`;
-          mealEl.innerHTML =
-            `${onToday() ? 'Today’s' : `The ${fmtDay(scopeDate())}`} lunch is ` +
-            `<span class="figure">${esc(figure)}</span> ` +
-            `(${esc(ratio.toFixed(2))}× the median; ${fmt(lunch.days)} lunch ` +
-            `${lunch.days === 1 ? 'day' : 'days'} compared).`;
-          mealEl.hidden = false;
-        } else {
-          mealEl.textContent =
-            'The lunch line needs more rated dishes at lunch before it can compare a day.';
-          mealEl.hidden = false;
-        }
       }
 
       /**
@@ -4916,6 +5007,19 @@
         load();
         loadVolume();
       });
+
+      // The dish table is the working behind the lunch score, so it starts
+      // folded and opens in place. Nothing else on the page moves when it does.
+      (function () {
+        const toggle = document.getElementById('betaToggle');
+        const wrapper = document.getElementById('betaTableWrap');
+        if (!toggle || !wrapper) return;
+        toggle.addEventListener('click', () => {
+          const open = toggle.getAttribute('aria-expanded') === 'true';
+          toggle.setAttribute('aria-expanded', String(!open));
+          wrapper.hidden = open;
+        });
+      })();
 
       applyHash();
       searchEl.value = state.query;

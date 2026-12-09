@@ -1,22 +1,22 @@
 import { handleRatings, type RatingsEnv } from './ratings';
-import { getMenuDay, ingestMenu, listMenuDays, menuStats } from './menu';
+import { getMenuDay, listMenuDays, menuStats, type MenuEnv } from './menu';
 import { getLeaderboard } from './leaderboard';
+import { syncMenu } from './sync';
 import { json, preflight } from './http';
 
-// The menu routes share the ratings database and add the ingest secret.
-type Env = RatingsEnv & { MENU_INGEST_TOKEN?: string };
+type Env = RatingsEnv & MenuEnv;
 
 async function handleMenu(request: Request, env: Env): Promise<Response | null> {
   const { pathname } = new URL(request.url);
   const method = request.method;
 
   if (method === 'OPTIONS') return preflight();
-  // Read-only, and cached in D1: it never touches a rating.
+  // Read-only, and cached in D1: it never touches a rating. The menu is written
+  // by the cron below, so there is no write route to guard.
   if (pathname === '/api/leaderboard' && method === 'GET') return getLeaderboard(request, env);
   if (pathname === '/api/menu/day' && method === 'GET') return getMenuDay(request, env);
   if (pathname === '/api/menu/days' && method === 'GET') return listMenuDays(env);
   if (pathname === '/api/menu/stats' && method === 'GET') return menuStats(env);
-  if (pathname === '/api/menu/ingest' && method === 'POST') return ingestMenu(request, env);
 
   return null;
 }
@@ -31,5 +31,18 @@ export default {
       console.error('[ratings]', error);
       return json({ error: 'Ratings are unavailable. Please try again.' }, 503);
     }
+  },
+
+  /**
+   * The menu reaches D1 through this cron alone: it reads the public one-day
+   * file the Action commits and upserts the dishes and the day. No secret, no
+   * token, nothing for the owner to configure.
+   */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      syncMenu(env)
+        .then((result) => console.log('[sync]', JSON.stringify(result)))
+        .catch((error: unknown) => console.error('[sync]', error))
+    );
   }
 };
