@@ -19,6 +19,21 @@
  * comparison paid for, and the strengths then diverge.
  *
  * Ties are half a win to each side, which is the usual Bradley–Terry treatment.
+ *
+ * SHRINKING (the prior). A dish with four ratings and one with forty are not
+ * equally known. Given each dish's evidence count n (the number of different
+ * raters), two things change:
+ *
+ * 1. Every comparison is weighted by the confidence of BOTH dishes in it,
+ *    n / (n + k). A pair where both dishes are well rated keeps its weight; a
+ *    pair where one has two votes counts for much less.
+ * 2. Each fitted strength is pulled toward the mean by the same factor
+ *    k / (n + k): "strength ≈ 1.00" is the prior, and k raters are worth as
+ *    much as that prior. So `log(strength) = fitted log-strength × n/(n+k)`.
+ *
+ * This is a prior, not a multiplier. Strength is never multiplied by the number
+ * of ratings: a popular bad dish keeps its low strength and only gains a
+ * narrower interval, and a dish everyone rates 1 star stays near the bottom.
  */
 
 export interface BtPair {
@@ -33,6 +48,11 @@ export interface BtPair {
 export interface BtDish {
   strength: number;
   logStrength: number;
+  /**
+   * n/(n+k) for this dish's evidence: how much of its fitted strength survived
+   * the prior. 1 means the prior did nothing (no evidence map was given).
+   */
+  confidence: number;
   /** Standard error of the log-strength, from the fit's information matrix. */
   se: number;
   /** How many weighted comparisons this dish took part in. */
@@ -59,6 +79,17 @@ export interface BtOptions {
   maxIterations?: number;
   /** z for the interval. 1.96 is 95%. */
   z?: number;
+  /**
+   * How many different raters stand behind each dish. With this and `prior`, the
+   * fit weights comparisons by confidence and shrinks thin dishes toward the
+   * mean (see the note at the top of this file). Without it, the plain fit.
+   */
+  evidence?: Map<string, number>;
+  /**
+   * k in n/(n+k) and k/(n+k), in raters: how many raters a dish needs before
+   * the prior stops mattering. A larger k shrinks thin dishes harder.
+   */
+  prior?: number;
 }
 
 /**
@@ -86,6 +117,16 @@ export function fitBradleyTerry(
   const tolerance = options.tolerance ?? 1e-3;
   const maxIterations = options.maxIterations ?? 2000;
   const z = options.z ?? 1.96;
+  const evidence = options.evidence;
+  const prior = options.prior ?? 0;
+
+  // n/(n+k). No evidence map, or no prior, means every dish is taken at face
+  // value and this is the plain fit.
+  const confidenceOf = (id: string): number => {
+    if (!evidence || prior <= 0) return 1;
+    const n = Math.max(0, evidence.get(id) ?? 0);
+    return n / (n + prior);
+  };
 
   // Every dish the caller asked about starts at the anchor's strength, so a
   // dish with no comparisons comes back at 1.00 rather than at zero.
@@ -111,16 +152,21 @@ export function fitBradleyTerry(
   for (const pair of pairs) {
     if (!strengths.has(pair.a) || !strengths.has(pair.b)) continue;
     if (!(pair.weight > 0)) continue;
+    // Both dishes' confidence: a pair where one side is barely known is weak
+    // evidence about the other. This is knob 1 of the shrinking, and it never
+    // turns into a reward for being popular — it only scales down.
+    const weight = pair.weight * confidenceOf(pair.a) * confidenceOf(pair.b);
+    if (!(weight > 0)) continue;
     const half = pair.draw ? 0.5 : 1;
-    wins.set(pair.a, (wins.get(pair.a) ?? 0) + pair.weight * half);
-    wins.set(pair.b, (wins.get(pair.b) ?? 0) + pair.weight * (1 - half));
-    link(pair.a, pair.b, pair.weight);
-    link(pair.b, pair.a, pair.weight);
-    matches.set(pair.a, (matches.get(pair.a) ?? 0) + pair.weight);
-    matches.set(pair.b, (matches.get(pair.b) ?? 0) + pair.weight);
+    wins.set(pair.a, (wins.get(pair.a) ?? 0) + weight * half);
+    wins.set(pair.b, (wins.get(pair.b) ?? 0) + weight * (1 - half));
+    link(pair.a, pair.b, weight);
+    link(pair.b, pair.a, weight);
+    matches.set(pair.a, (matches.get(pair.a) ?? 0) + weight);
+    matches.set(pair.b, (matches.get(pair.b) ?? 0) + weight);
     comparisons.set(pair.a, (comparisons.get(pair.a) ?? 0) + 1);
     comparisons.set(pair.b, (comparisons.get(pair.b) ?? 0) + 1);
-    totalWeight += pair.weight;
+    totalWeight += weight;
   }
 
   const denominator = (id: string) => {
@@ -200,11 +246,16 @@ export function fitBradleyTerry(
     // A dish at a cap has almost no information, so its interval is capped too;
     // it then reads as "somewhere in here" rather than as a precise figure.
     const rawSe = information > 0 ? 1 / Math.sqrt(information) : MAX_SE;
-    const se = Math.min(rawSe, MAX_SE);
-    const logStrength = Math.log(strength);
+    // The prior pulls the strength toward the mean, so the reported interval is
+    // on the pulled-in value: both its centre and its width shrink together.
+    const confidence = confidenceOf(id);
+    const se = Math.min(rawSe, MAX_SE) * confidence;
+    const logStrength = Math.log(strength) * confidence;
+    const pulled = Math.exp(logStrength);
     dishes[id] = {
-      strength,
+      strength: pulled,
       logStrength,
+      confidence,
       se,
       weight: row ? [...row.values()].reduce((sum, w) => sum + w, 0) : 0,
       comparisons: comparisons.get(id) ?? 0,

@@ -10,6 +10,18 @@
  * The fit is Bradley–Terry (see `bt.ts`). The result is cached in D1, so a page
  * view costs one small read rather than a refit.
  *
+ * Weighting, in one place, so it can be read in one go:
+ *
+ * - PRIOR_K is the prior's strength in raters. The fit shrinks each dish's
+ *   strength toward the mean by n/(n+k) (k = PRIOR_K, n = how many people rated
+ *   it) and weights each comparison by the confidence of both dishes in it. A
+ *   dish with 30 raters keeps almost all of its fitted strength; a dish with 4
+ *   loses more than half of it. It is a prior: a popular bad dish does not
+ *   climb, because nothing is ever multiplied by its rating count.
+ * - The same weight, n/(n+k), is the `weight` column in the table and the weight
+ *   of that dish in the lunch score. So a 40-rating dish moves today's number
+ *   more than a 2-rating dish, and the column shows by how much.
+ *
  * BETA. This is a rough ordering that leans on ratings people gave for other
  * reasons. It is read-only: nothing here changes a rating.
  */
@@ -31,6 +43,17 @@ export interface LeaderboardEnv {
  */
 export const MIN_COMPARISONS = 5;
 export const MIN_RATERS = 3;
+/**
+ * k in n/(n+k): how many raters a dish needs before the prior stops mattering,
+ * used by the fit's shrink, the comparison weighting and the lunch weights.
+ *
+ * Three is deliberately small. With k = 5 in this data set (most ranked dishes
+ * have 4–10 raters) the shrink is strong enough to re-order the table by how
+ * many raters a dish has, which is not what this panel is for; 3 keeps the
+ * ordering driven by the ratings and still stops a handful of votes from
+ * carrying a dish. `/api/leaderboard?k=` recomputes with another value.
+ */
+export const PRIOR_K = 3;
 /** How long a cached fit is served before it is rebuilt. */
 const CACHE_MS = 10 * 60 * 1000;
 /** Ratings this recent are counted fully; older ones fade. */
@@ -154,6 +177,8 @@ interface DishLine {
   high: number;
   comparisons: number;
   ratings: number;
+  /** n/(n+k): the dish's weight in the lunch score, shown in the table. */
+  weight: number;
 }
 
 /**
@@ -162,7 +187,7 @@ interface DishLine {
  */
 export async function buildLeaderboard(
   env: LeaderboardEnv,
-  { date, offset }: { date: string; offset: number }
+  { date, offset, prior = PRIOR_K }: { date: string; offset: number; prior?: number }
 ): Promise<Record<string, unknown>> {
   const [ratingRows, dishRows, periodRows] = await Promise.all([
     env.RATINGS_DB.prepare(
@@ -202,17 +227,20 @@ export async function buildLeaderboard(
     ratingsPerDish.set(row.dish_id, (ratingsPerDish.get(row.dish_id) ?? 0) + 1);
   }
 
-  const build = pairsFromRatings(ratings, mealOf, Date.now(), offset);
-  const fit = fitBradleyTerry(build.dishes, build.pairs);
-
   // Different people behind a dish. A comparison count alone is not evidence:
-  // one ballot can supply a hundred of them.
+  // one ballot can supply a hundred of them. This count is the fit's evidence,
+  // the table's `weight` column and the lunch weights — one number, one place.
   const ratersPerDish = new Map<string, Set<string>>();
   for (const row of ratings) {
     const set = ratersPerDish.get(row.dish_id) ?? new Set<string>();
     set.add(row.rater_id);
     ratersPerDish.set(row.dish_id, set);
   }
+  const evidence = new Map<string, number>();
+  for (const [id, set] of ratersPerDish) evidence.set(id, set.size);
+
+  const build = pairsFromRatings(ratings, mealOf, Date.now(), offset);
+  const fit = fitBradleyTerry(build.dishes, build.pairs, { evidence, prior });
 
   const lines: DishLine[] = build.dishes.map((id) => {
     const dish = fit.dishes[id];
@@ -223,7 +251,8 @@ export async function buildLeaderboard(
       low: dish.low,
       high: dish.high,
       comparisons: dish.comparisons,
-      ratings: ratersPerDish.get(id)?.size ?? 0
+      ratings: ratersPerDish.get(id)?.size ?? 0,
+      weight: dish.confidence
     };
   });
 
@@ -255,9 +284,10 @@ export async function buildLeaderboard(
     top && medianLine && ranked.length >= 3 && !capped && top.low > medianLine.high
   );
 
-      // "Is today's lunch better than usual": the mean log-strength of the dishes
-    // served at lunch that day, against the median lunch. Only dishes with
-    // enough evidence behind them count, or one 5-star rating would swing a day.
+      // "Is today's lunch better than usual": the weighted mean log-strength of
+    // the dishes served at lunch that day, against the median lunch. Only dishes
+    // with enough evidence behind them count, and each counts by n/(n+k), so a
+    // 40-rating dish moves the day more than a 2-rating one.
     const mealScore = (day: string, period: string) => {
       const served = [...mealsByDishDay.entries()]
         .filter(([key]) => key.endsWith(`\u0000${day}`))
@@ -268,9 +298,11 @@ export async function buildLeaderboard(
           return dish && dish.comparisons >= MIN_COMPARISONS &&
             (ratersPerDish.get(id)?.size ?? 0) >= MIN_RATERS;
         })
-        .map((id) => fit.dishes[id].logStrength);
+        .map((id) => fit.dishes[id]);
       if (served.length < 2) return null;
-      return served.reduce((sum, value) => sum + value, 0) / served.length;
+      const total = served.reduce((sum, dish) => sum + dish.confidence, 0);
+      if (!(total > 0)) return null;
+      return served.reduce((sum, dish) => sum + dish.confidence * dish.logStrength, 0) / total;
     };
 
   const allDays = [...days].sort();
@@ -314,10 +346,11 @@ export async function buildLeaderboard(
 
   return {
     beta: true,
-    model: 'Bradley–Terry on star-rating pairs',
+    model: 'Bradley–Terry on star-rating pairs, shrunk toward the mean by n/(n+k)',
     halfLifeDays: HALF_LIFE_DAYS,
     minComparisons: MIN_COMPARISONS,
     minRaters: MIN_RATERS,
+    priorK: prior,
     totals: {
       ratings: build.ratings,
       raters: build.raters,
@@ -338,7 +371,9 @@ export async function buildLeaderboard(
       low: round(line.low),
       high: round(line.high),
       comparisons: line.comparisons,
-      ratings: line.ratings
+      ratings: line.ratings,
+      // n/(n+k): how much this dish counts in the lunch score, and why.
+      weight: round(line.weight, 2)
     })),
     hiddenDishes: hidden
       .sort((a, b) => b.comparisons - a.comparisons)
@@ -359,6 +394,9 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   const rawOffset = Number(url.searchParams.get('offset'));
   const offset = Number.isFinite(rawOffset) ? Math.max(-840, Math.min(840, rawOffset)) : 0;
   const day = date ?? localDay(Date.now(), offset);
+  // A tuning knob for checking the prior, not a page control: k in n/(n+k).
+  const rawK = Number(url.searchParams.get('k'));
+  const prior = Number.isFinite(rawK) && rawK > 0 ? Math.min(50, Math.max(0.5, rawK)) : PRIOR_K;
 
   await env.RATINGS_DB.prepare(SCHEMA_SQL).run();
 
@@ -371,7 +409,7 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   // The day and offset are part of the key: the meal line is about that day.
   // Bump the version when the model changes, so a cached fit from the old
   // rules is never served under the new ones.
-  const key = `v6:${day}:${offset}`;
+  const key = `v7:${prior}:${day}:${offset}`;
   const cached = await env.RATINGS_DB.prepare(
     'SELECT payload, computed_at, ratings FROM leaderboard_cache WHERE key = ?'
   )
@@ -386,7 +424,7 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   // One timestamp for the row and the reply, so a later cached read reports the
   // same moment this fit was made.
   const computedAt = Date.now();
-  const payload = await buildLeaderboard(env, { date: day, offset });
+  const payload = await buildLeaderboard(env, { date: day, offset, prior });
   await env.RATINGS_DB.prepare(
     `INSERT INTO leaderboard_cache (key, payload, computed_at, ratings) VALUES (?, ?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET

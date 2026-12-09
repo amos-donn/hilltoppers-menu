@@ -126,6 +126,56 @@ describe('the fit', () => {
     expect(result.dishes.b.strength).toBeLessThan(0.05);
   });
 
+  test('the prior pulls a thin dish toward the mean, and leaves a well-known one alone', () => {
+    const pairs = [...beats('a', 'b', 12), ...beats('b', 'c', 12), ...beats('a', 'c', 12)];
+    const plain = fitBradleyTerry(['a', 'b', 'c'], pairs);
+    const shrunk = fitBradleyTerry(['a', 'b', 'c'], pairs, {
+      evidence: new Map([
+        ['a', 2],
+        ['b', 20],
+        ['c', 20]
+      ]),
+      prior: 3
+    });
+
+    // a has two raters: n/(n+3) = 0.4 of its log-strength survives.
+    expect(shrunk.dishes.a.confidence).toBeCloseTo(0.4, 6);
+    expect(shrunk.dishes.a.strength).toBeLessThan(plain.dishes.a.strength);
+    expect(shrunk.dishes.a.low).toBeLessThan(plain.dishes.a.low);
+    // b has twenty: 20/23 = 0.87, so it keeps most of its fitted strength.
+    expect(shrunk.dishes.b.confidence).toBeCloseTo(20 / 23, 6);
+    expect(shrunk.dishes.b.strength).toBeGreaterThan(plain.dishes.b.strength * 0.7);
+    // Every comparison now counts a little less than a plain one.
+    expect(shrunk.weight).toBeLessThan(plain.weight);
+  });
+
+  test('a popular but badly rated dish does not climb', async () => {
+    // Forty people rate the popular dish 2 and the middle dish 3. Five people
+    // rate the quiet dish 5 and the middle dish 3. Popular has eight times the
+    // evidence and must still lose to the dish everyone likes.
+    for (let i = 0; i < 40; i += 1) {
+      await rate('popular', `p${i}`, 2, now);
+      await rate('middle', `p${i}`, 3, now);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      await rate('quiet', `q${i}`, 5, now);
+      await rate('middle', `q${i}`, 3, now);
+    }
+
+    const { body } = await leaderboard();
+    const names = body.dishes.map((dish: any) => dish.name);
+    expect(names).toContain('Quiet');
+    expect(names).toContain('Popular');
+    expect(names.indexOf('Quiet')).toBeLessThan(names.indexOf('Popular'));
+
+    const popular = body.dishes.find((dish: any) => dish.name === 'Popular');
+    const quiet = body.dishes.find((dish: any) => dish.name === 'Quiet');
+    // Popular keeps the weight its raters earn, but its strength stays low.
+    expect(popular.weight).toBeGreaterThan(quiet.weight);
+    expect(popular.strength).toBeLessThan(1);
+    expect(quiet.strength).toBeGreaterThan(1);
+  });
+
   test('a draw counts for less than a win but not for nothing', () => {
     const win = strengths(fitBradleyTerry(['a', 'b'], [{ a: 'a', b: 'b', weight: 1 }]));
     const draw = strengths(fitBradleyTerry(['a', 'b'], [{ a: 'a', b: 'b', weight: 1, draw: true }]));
@@ -213,6 +263,57 @@ describe('the leaderboard endpoint', () => {
     // Today's lunch is below the average lunch in the history.
     expect(body.todayLunch.score).toBeLessThan(body.todayLunch.average);
     expect(body.todayLunch.percent).toBeLessThan(0);
+  });
+
+  test('the weight column is n/(n+k), and rises with the number of raters', async () => {
+    for (let i = 0; i < 12; i += 1) {
+      await rate('meatball', `r${i}`, 5, now);
+      await rate('tofu', `r${i}`, 2, now);
+    }
+    for (let i = 12; i < 20; i += 1) await rate('tofu', `r${i}`, 2, now);
+
+    const { body } = await leaderboard();
+    const meatball = body.dishes.find((dish: any) => dish.name === 'Meatball');
+    const tofu = body.dishes.find((dish: any) => dish.name === 'Tofu');
+    const k = body.priorK;
+    expect(k).toBeGreaterThan(0);
+    expect(meatball.weight).toBeCloseTo(12 / (12 + k), 2);
+    expect(tofu.weight).toBeCloseTo(20 / (20 + k), 2);
+    expect(tofu.weight).toBeGreaterThan(meatball.weight);
+  });
+
+  test('a well-rated dish moves the lunch score more than a thin one', async () => {
+    // A day of one strongly rated dish known from twenty raters and one badly
+    // rated dish known from three. The weighted day must sit closer to the
+    // strong dish than a plain average would.
+    for (let i = 0; i < 20; i += 1) await rate('strong', `s${i}`, 5, now, 'lunch', '2026-12-08');
+    for (let i = 0; i < 3; i += 1) await rate('weak', `w${i}`, 1, now, 'lunch', '2026-12-08');
+    for (let i = 0; i < 10; i += 1) {
+      await rate('strong', `x${i}`, 4, now - 10 * DAY, 'lunch', '2026-11-02');
+      await rate('weak', `x${i}`, 3, now - 10 * DAY, 'lunch', '2026-11-02');
+    }
+
+    const { body } = await leaderboard();
+    const strong = body.dishes.find((dish: any) => dish.name === 'Strong');
+    const weak = body.dishes.find((dish: any) => dish.name === 'Weak');
+    expect(strong.weight).toBeGreaterThan(weak.weight);
+    const plain = 50 * (1 + (Math.log(strong.strength) + Math.log(weak.strength)) / 2 / 3);
+    expect(body.todayLunch.score).toBeGreaterThan(plain);
+  });
+
+  test('the prior can be asked for another k, and it is cached apart', async () => {
+    for (let i = 0; i < 8; i += 1) {
+      await rate('meatball', `r${i}`, 5, now);
+      await rate('tofu', `r${i}`, 2, now);
+    }
+    const base = await leaderboard();
+    const other = await leaderboard('date=2026-12-08&offset=300&k=6');
+    expect(base.body.priorK).toBe(3);
+    expect(other.body.priorK).toBe(6);
+    expect(other.body.cached).toBe(false);
+    expect(other.body.dishes[0].strength).toBeLessThan(base.body.dishes[0].strength);
+    const keys = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM leaderboard_cache').first<{ n: number }>();
+    expect(Number(keys?.n)).toBe(2);
   });
 
   test('caches the fit instead of rebuilding it on every view', async () => {

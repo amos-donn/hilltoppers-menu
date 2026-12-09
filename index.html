@@ -2232,12 +2232,13 @@
                   <th>Dish</th>
                   <th class="num">Strength</th>
                   <th class="num">95% range</th>
+                  <th class="num" title="n/(n+k): how much this dish counts">Weight</th>
                   <th class="num">Compares</th>
                   <th class="num optional">Ratings</th>
                 </tr>
               </thead>
               <tbody id="betaRows">
-                <tr><td class="message" colspan="5">Loading…</td></tr>
+                <tr><td class="message" colspan="6">Loading…</td></tr>
               </tbody>
             </table>
           </div>
@@ -4617,7 +4618,7 @@
         if (!verdictEl || !rowsTarget) return;
         if (!silent && !state.beta) {
           verdictEl.textContent = 'Loading…';
-          rowsTarget.innerHTML = '<tr><td class="message" colspan="5">Loading…</td></tr>';
+          rowsTarget.innerHTML = '<tr><td class="message" colspan="6">Loading…</td></tr>';
         }
         try {
           const response = await fetch(`${RATINGS_API}/api/leaderboard?${scopeQuery()}`, {
@@ -4700,10 +4701,14 @@
 
         // What the strength number means, and the two things it is not. This
         // belongs to the table, so it rides with the table.
+        const k = Number(data.priorK) || 3;
         const meaning =
           'Strength is a Bradley–Terry fit of the star ratings: 1.00 is a typical dish, ' +
           'and 1.25 beats a 1.00 dish about 56% of the time — it compares dishes that ' +
-          'the same people rated, not how many people like a dish.';
+          'the same people rated, not how many people like a dish. A dish with few ' +
+          `ratings is pulled toward 1.00 by n/(n+${k}), so a handful of votes cannot ` +
+          'carry it far; weight is that same n/(n+k), and it is how much the dish ' +
+          'counts in the lunch score.';
         const caveat = data.separated
           ? ''
           : ' The ratings cannot separate these dishes yet: the 95% ranges overlap, so the' +
@@ -4723,7 +4728,7 @@
 
         if (!dishes.length) {
           rowsTarget.innerHTML =
-            `<tr><td class="message" colspan="5">No dish has ${min} comparisons yet. ` +
+            `<tr><td class="message" colspan="6">No dish has ${min} comparisons yet. ` +
             'The table fills in as people rate more dishes.</td></tr>';
           return;
         }
@@ -4736,10 +4741,14 @@
               Number.isFinite(low) && Number.isFinite(high)
                 ? `${low.toFixed(2)}–${high.toFixed(2)}`
                 : '—';
+            // n/(n+k), the dish's weight in the lunch score, so the number can
+            // be checked by eye: more ratings, more weight, but never a reward.
+            const weight = Number(dish.weight);
             return `<tr>
               <td class="dish">${esc(dish.name)}</td>
               <td class="num">${Number(dish.strength).toFixed(2)}</td>
               <td class="num">${range}</td>
+              <td class="num">${Number.isFinite(weight) ? weight.toFixed(2) : '—'}</td>
               <td class="num">${fmt(dish.comparisons)}</td>
               <td class="num optional">${fmt(dish.ratings)}</td>
             </tr>`;
