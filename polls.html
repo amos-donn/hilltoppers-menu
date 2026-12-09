@@ -1577,7 +1577,7 @@
 
         /* ---------- small helpers ---------- */
 
-        const CACHE_KEY = 'hilltoppers.polls.v1';
+        const CACHE_KEY = 'hilltoppers.polls.v2';
 
         /** The school's calendar day, on the reader's clock. */
         const nyToday = () =>
@@ -1822,7 +1822,11 @@
           render();
 
           if (state.open) {
-            if (!cachedLineup || cachedLineup.date !== state.date) await loadMenu(state.date);
+            // The lists bring the nutrition with them, so a cache without it is
+            // not enough to skip the menu request.
+            if (!cachedLineup || cachedLineup.date !== state.date || !Object.keys(dishDetails).length) {
+              await loadMenu(state.date);
+            }
             writeCache();
             return;
           }
