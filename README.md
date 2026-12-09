@@ -213,6 +213,20 @@ The meal filter has the same catch-up rule: an older Worker ignores `period=` an
 
 The volume histogram and the category filter need `/api/ratings/daily`, so they too wait on a Worker deploy. Until then the histogram shows its "No ratings in range yet." placeholder rather than an empty chart, and the category picker still lists the stations and static sections but the counts behind it stay flat.
 
+## Status page
+
+`status.html` is served at `/status`. It shows the last 30 days as a grid — one row per day, one bar per UTC hour — green (every check passed), amber (some checks failed or were slow), red (the site or the ratings were down) and grey (no check was made). Above the grid are three downtime figures, each a percentage with the count behind it, or "No reports yet" when no check supports one. Below it is the incident list.
+
+The data comes from `.github/workflows/status.yml`, which runs every 15 minutes and makes six requests: the menu page, the poll page, and `GET /api/stats`, `/api/leaderboard`, `/api/votes/day?date=…` and `/api/side-scores/day?date=…` on the Worker. `scripts/check-status.mjs` records each one (UTC minute, HTTP status, time taken, and the first 200 characters of a failed body), keeps 40 days in `status-data.json`, and writes `status-now.json` for the banner. It uses only the automatic `GITHUB_TOKEN`: no secret, no API key, no paid plan, and no retry loop.
+
+Incidents are derived from those checks: a run of failed checks on one part becomes one incident with a start, an end (the first run where that part passed again) and a duration. A check slower than 3 s is amber, never an incident. The one recorded incident in `status-data.json` (`"source": "backfill"`) is the D1 read-limit outage of 9 December; its end fills in by itself when the checks pass again.
+
+Every page loads `status-banner.js`. It reads `status-now.json` only — never the Worker and never the database — and shows a red banner at the top when an incident is open and the newest check is younger than 45 minutes. Missing, stale or broken data shows nothing and leaves the page untouched.
+
+```bash
+cd scripts && node --test   # includes the status tests
+```
+
 ## Embedding
 
 Use an iframe with the following sandbox configuration:
