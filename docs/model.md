@@ -85,16 +85,31 @@ fixed target".
 
 ## What it may read
 
-Only the menu: the dishes on each side that day, their names and ids, their
-ratings history, their jobs (main, starch, veg, sauce), their pairs,
-ingredients and nutrition.
+Only the menu and its past: the dishes on each side of the day being predicted,
+their names and ids, their jobs (main, starch, veg, sauce), their pairs,
+ingredients and nutrition, and the dish ratings history.
 
-It may **not** read: the vote on any day, the side score on any day, the line
-score, the vote share, or any popularity count. Those are the things it is
-trying to reproduce.
+**The cut.** For a day `d`, Part B may read a dish rating only when that
+rating's own day is **before** `d`. The model gets the menu and the past, and
+**none** of the day it is predicting: no dish rating, no side score and no vote
+from `d`. That is one rule, and the code enforces it by passing the fit a date
+bound — the fit for day `d` reads only rows with `day < d` — and not by a
+comment. A test asserts that the bound holds.
 
-The test in the code must enforce that, not a comment: the fit is given the
-menu tables and the dish ratings, and nothing else.
+It may **not** read:
+
+- the vote on any day (`votes`),
+- the side score on any day (`side_scores`),
+- the line score (`line_score`),
+- the vote share, or any popularity count,
+- a same-day dish rating: any `dish_ratings` row whose day is `d`,
+- any `menu_days` or `menu_dishes` row from the day being predicted, used as
+  evidence. That day's line-up is the question, not the answer. Only its list of
+  dishes and their side is read.
+
+Those are the things it is trying to reproduce. The test in the code must assert
+each one: the fit is given the menu tables and the dish ratings up to `d - 1`,
+and nothing else.
 
 ## A rating is a comparison, not a mark
 
@@ -161,8 +176,16 @@ line(s, d) = grand mean
            + job terms for the line
            + dish pair terms on the line
            + job pair terms on the line
-           + head-to-head against the other line that day
+           + belief about this line against the other line, from earlier days only
 ```
+
+The last term is **not** a same-day comparison. A head-to-head on day `d` would
+use the result of the day it is predicting: that is the answer, not a clue. The
+term is a **persistent, centred belief** between the two sides. For each pair of
+sides it holds how much one tends to beat the other, learned only from days
+before `d`. It has a mean of zero, so it cannot absorb a general bias toward a
+side or a general level for the day. A pair of sides that have not met before
+gets a value of zero.
 
 The connections are the model. Drawn out:
 
@@ -170,7 +193,7 @@ The connections are the model. Drawn out:
 person ── scale ─────────────┐
                              ├── rating ── dish ── job ── pair ── line(s, d)
 day ──── level ──────────────┘                                   │
-                                                                 ├── other line that day
+                                                                 ├── the other line (past meetings only)
 popularity ── (separate term, its own weight, never inside quality)
 ```
 
@@ -181,27 +204,48 @@ evidence stands behind it. There is no per-layer training step.
 
 Part B's output for a day is a pair of numbers, one per side. Part A gives the
 pair of numbers to match. **The gap between them is the model's score**, and it
-is the number we report. Lower is better. Nothing else is reported as the
-model's performance — not vote accuracy, not a rating average.
+is the number we report, once for each of the three checks below. Lower is
+better. Nothing else is reported as the model's performance — not vote accuracy,
+not a rating average.
 
-## The two checks
+## The three checks
 
 1. **Match the full Part A score.** Fit Part B against Part A built from every
    signal, votes included (at their 0.03).
 2. **Match a Part A score rebuilt with the vote share removed.** The same fit,
    against a Part A where the vote term is deleted and the other weights
    rescaled to 1.00.
+3. **Match a Part A score rebuilt with the dish-rating term removed.** The same
+   fit, against a Part A where the mean dish rating (0.24) is deleted and the
+   other weights are rescaled to 1.00.
 
-Then read the two gaps together:
+What each one tells us:
 
-- **Both close** — the food is doing the work. The model reaches the line score
-  and it does not need visits to do it. This is the result we want.
-- **Only the first is close** — the model is copying visits. It has found a way
-  to reproduce popularity, and its accuracy says nothing about the food. The
-  report must say this plainly, and it must not be presented as a good model.
+- **Full Part A** says only that the model can reach the target we publish. It
+  is the weakest of the three, on its own.
+- **Without the vote share** says whether the food is doing the work, or whether
+  the model has found a way to reproduce visits.
+- **Without the dish ratings** is the clean test. Part A leans on dish ratings at
+  0.24, and Part B is allowed to read past dish ratings, so matching the full
+  score is partly circular: the model can rebuild most of that term from the
+  same ratings Part A was built from. Deleting the term and fitting again takes
+  the shared input away.
 
-This check exists because a model can score well on a target that is mostly
-popularity. Taking the votes out and fitting again is how we find out.
+Then read the three gaps together:
+
+- **All three close** — the food is doing the work. The model reaches the line
+  score, it does not need visits, and it is not just repeating the dish ratings
+  back. This is the result we want.
+- **Only the full one is close** — the model is copying visits, or it is
+  rebuilding Part A's dish term out of the same ratings. Either way its accuracy
+  says nothing about the food. The report must say this plainly, and it must not
+  be presented as a good model.
+- **Full and no-votes close, no-dish-ratings wide** — the match rests on the
+  dish ratings, which the model got for free. The food-only claim is not shown.
+
+A model that matches only the full Part A score is not evidence of anything.
+This check set exists because a model can score well on a target that is mostly
+popularity, or mostly an input it was handed.
 
 ## Evaluation rules
 
