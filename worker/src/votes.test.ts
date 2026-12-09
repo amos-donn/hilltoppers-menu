@@ -55,6 +55,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await env.RATINGS_DB.batch([
     env.RATINGS_DB.prepare('DELETE FROM votes'),
+    env.RATINGS_DB.prepare('DELETE FROM side_scores'),
     env.RATINGS_DB.prepare('DELETE FROM menu_days')
   ]);
 });
@@ -326,6 +327,119 @@ describe('history', () => {
     expect(body.days.map((d: any) => d.date)).toEqual(['2026-12-01', '2026-12-02']);
     expect(body.days[0]).toMatchObject({ total: 2, shares: { classicKitchen: 0.5, globalFare: 0.5 } });
     expect(body.prediction.ready).toBe(false);
+  });
+});
+
+const score = (value: unknown, device = 'device-1') =>
+  worker.fetch(req('/api/side-scores', 'POST', { score: value }, device), env);
+const dropScore = (device = 'device-1') =>
+  worker.fetch(req('/api/side-scores', 'DELETE', undefined, device), env);
+const scoresDay = (date?: string, device?: string) =>
+  worker.fetch(req(`/api/side-scores/day${date ? `?date=${date}` : ''}`, 'GET', undefined, device), env);
+
+describe('the side score', () => {
+  test('needs a vote first', async () => {
+    await menuUp();
+    const res = await score(4);
+    expect(res.status).toBe(409);
+    expect((await bodyOf(res)).error).toMatch(/Pick a side first/);
+  });
+
+  test('is stored on the vote day, with the side it was about', async () => {
+    await menuUp();
+    await vote('globalFare');
+    const res = await score(4);
+    expect(res.status).toBe(200);
+    const body = await bodyOf(res);
+    expect(body.sideScore).toMatchObject({ side: 'globalFare', score: 4 });
+    expect(body.sideScore.at).toBeGreaterThan(0);
+    expect(body.sideScores).toEqual({
+      classicKitchen: { n: 0, mean: null },
+      globalFare: { n: 1, mean: 4 }
+    });
+  });
+
+  test('takes a whole number from 1 to 5 only', async () => {
+    await menuUp();
+    await vote('classicKitchen');
+    for (const bad of [0, 6, 3.5, '4', null]) {
+      const res = await score(bad);
+      expect(res.status).toBe(400);
+    }
+    expect((await bodyOf(await day()))?.sideScore).toBeNull();
+  });
+
+  test('can be changed the same day, and counts once', async () => {
+    await menuUp();
+    await vote('classicKitchen');
+    await score(2);
+    const body = await bodyOf(await score(5));
+    expect(body.sideScore.score).toBe(5);
+    expect(body.sideScores.classicKitchen).toEqual({ n: 1, mean: 5 });
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM side_scores').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(1);
+  });
+
+  test('comes back on the day payload after a reload', async () => {
+    await menuUp();
+    await vote('classicKitchen', 'phone-a');
+    await score(3, 'phone-a');
+    const mine = await bodyOf(await day(undefined, 'phone-a'));
+    expect(mine.sideScore).toMatchObject({ side: 'classicKitchen', score: 3 });
+    const other = await bodyOf(await day(undefined, 'phone-b'));
+    expect(other.sideScore).toBeNull();
+    expect(other.sideScores.classicKitchen).toEqual({ n: 1, mean: 3 });
+  });
+
+  test('goes with the vote when the vote is removed', async () => {
+    await menuUp();
+    await vote('classicKitchen');
+    await score(4);
+    const body = await bodyOf(await worker.fetch(req('/api/votes', 'DELETE', undefined, 'device-1'), env));
+    expect(body.sideScore).toBeNull();
+    const rows = await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM side_scores').first<{ n: number }>();
+    expect(Number(rows?.n)).toBe(0);
+  });
+
+  test('goes when the person switches to the other side', async () => {
+    await menuUp();
+    await vote('classicKitchen');
+    await score(1);
+    const body = await bodyOf(await vote('globalFare'));
+    expect(body.mine).toBe('globalFare');
+    expect(body.sideScore).toBeNull();
+  });
+
+  test('keeps the vote when only the score is taken back', async () => {
+    await menuUp();
+    await vote('classicKitchen');
+    await score(4);
+    const body = await bodyOf(await dropScore());
+    expect(body.mine).toBe('classicKitchen');
+    expect(body.sideScore).toBeNull();
+  });
+
+  test('reads back per day from its own route', async () => {
+    await menuUp();
+    await vote('classicKitchen', 'a');
+    await vote('globalFare', 'b');
+    await vote('globalFare', 'c');
+    await score(2, 'a');
+    await score(5, 'b');
+    await score(4, 'c');
+    const body = await bodyOf(await scoresDay(undefined, 'b'));
+    expect(body.total).toBe(3);
+    expect(body.scores).toEqual({
+      classicKitchen: { n: 1, mean: 2 },
+      globalFare: { n: 2, mean: 4.5 }
+    });
+    expect(body.mine).toMatchObject({ side: 'globalFare', score: 5 });
+    expect((await bodyOf(await scoresDay(PAST))).total).toBe(0);
+  });
+
+  test('is off before the menu is up', async () => {
+    const res = await score(4);
+    expect(res.status).toBe(409);
   });
 });
 

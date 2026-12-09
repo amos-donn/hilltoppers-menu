@@ -519,6 +519,83 @@
         outline-offset: 2px;
       }
 
+      /* How good was the side you ate. A quiet block under the vote, hidden
+         until the vote is in and never in the way of it. */
+      .sidescore {
+        margin: 14px 0 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+
+      .sidescore-q {
+        margin: 0;
+        font-size: 14px;
+        line-height: 19px;
+        font-weight: 600;
+      }
+
+      .sidescore-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+      }
+
+      .score-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+      }
+
+      .score-btn:hover:not(:disabled) {
+        border-color: rgba(17, 17, 17, 0.32);
+        color: var(--text);
+      }
+
+      .score-btn[aria-pressed='true'] {
+        border-color: var(--green);
+        background: var(--green-bg);
+        color: var(--green);
+      }
+
+      .score-btn:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+
+      .score-btn:disabled {
+        cursor: default;
+      }
+
+      .sidescore-foot {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 7px 0 0;
+      }
+
+      .sidescore-hint {
+        margin: 0;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--muted);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .score-btn {
+          transition: none;
+        }
+      }
+
       /* The one loud line on the page: the predictor needs more votes. */
       .callout {
         margin: 20px 0 0;
@@ -1118,6 +1195,15 @@
         </button>
       </div>
 
+      <div class="sidescore" id="sideScore" hidden>
+        <p class="sidescore-q" id="sideScoreQ"></p>
+        <div class="sidescore-row" id="sideScoreRow" role="group" aria-label="Score the side"></div>
+        <div class="sidescore-foot">
+          <p class="sidescore-hint" id="sideScoreHint" role="status" aria-live="polite"></p>
+          <button class="unvote" type="button" id="sideScoreSkip">Not now</button>
+        </div>
+      </div>
+
       <p class="callout" id="callout" hidden>Tell your friends. We need more votes before the predictor can pick a side.</p>
 
       <p class="note" id="note"></p>
@@ -1156,6 +1242,11 @@
         const calloutEl = document.getElementById('callout');
         const statsEl = document.getElementById('stats');
         const saidDetailEl = document.getElementById('saidDetail');
+        const sideScoreEl = document.getElementById('sideScore');
+        const sideScoreQ = document.getElementById('sideScoreQ');
+        const sideScoreRow = document.getElementById('sideScoreRow');
+        const sideScoreHint = document.getElementById('sideScoreHint');
+        const sideScoreSkip = document.getElementById('sideScoreSkip');
         const yesterdayEl = document.getElementById('yesterday');
         const pctEl = document.getElementById('percentile');
         const pctGraph = document.getElementById('pctGraph');
@@ -1959,6 +2050,118 @@
           yesterdayEl.hidden = false;
         }
 
+        /* ---------- how good was the side ---------- */
+
+        const SCORE_WORD = { 1: 'bad', 2: 'poor', 3: 'ok', 4: 'good', 5: 'great' };
+        let scoreBusy = false;
+        let scoreNote = ''; // the last save or failure, shown once
+        let scoreSkipped = false; // "Not now", for this visit
+        let scoreSide = null; // a new side asks again
+
+        for (let value = 1; value <= 5; value += 1) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'score-btn';
+          button.dataset.value = String(value);
+          button.textContent = String(value);
+          button.setAttribute('aria-pressed', 'false');
+          button.setAttribute('aria-label', value + ' of 5, ' + SCORE_WORD[value]);
+          sideScoreRow.appendChild(button);
+        }
+
+        function paintScore(value) {
+          sideScoreRow.querySelectorAll('.score-btn').forEach((button) => {
+            button.setAttribute('aria-pressed', String(Number(button.dataset.value) === value));
+          });
+        }
+
+        function scoreHint(text) {
+          if (sideScoreHint.textContent !== text) sideScoreHint.textContent = text;
+        }
+
+        function renderSideScore(data) {
+          const mine = data.mine;
+          if (mine !== scoreSide) {
+            scoreSide = mine || null;
+            scoreSkipped = false;
+          }
+          if (!data.open || !mine || scoreSkipped) {
+            sideScoreEl.hidden = true;
+            return;
+          }
+          sideScoreEl.hidden = false;
+          sideScoreQ.textContent = 'How was ' + NAMES[mine] + ' today?';
+          sideScoreRow.setAttribute('aria-label', 'Score ' + NAMES[mine] + ' from 1 to 5');
+
+          const value = data.sideScore ? Number(data.sideScore.score) : 0;
+          paintScore(value);
+          sideScoreRow.querySelectorAll('.score-btn').forEach((button) => {
+            button.disabled = scoreBusy;
+          });
+          sideScoreSkip.hidden = Boolean(value) || scoreBusy;
+
+          if (scoreBusy) scoreHint('Saving\u2026');
+          else if (scoreNote) scoreHint(scoreNote);
+          else if (value) scoreHint('You gave it ' + value + ' of 5.');
+          else scoreHint('1 = bad, 5 = great.');
+        }
+
+        /**
+         * One tap saves. The button fills at once, so the tap is answered; the
+         * line under it says whether it landed. A failure puts the old value
+         * back and says so, so nothing ever looks saved that was not.
+         */
+        async function saveSideScore(value) {
+          if (scoreBusy || !state || !state.mine) return;
+          const previous = state.sideScore ? Number(state.sideScore.score) : 0;
+          const side = state.mine;
+          scoreBusy = true;
+          scoreNote = '';
+          paintScore(value);
+          renderSideScore(state);
+
+          try {
+            const res = await fetch(API + '/api/side-scores', {
+              method: 'POST',
+              cache: 'no-store',
+              headers: { 'Content-Type': 'application/json', 'X-Device-ID': device },
+              body: JSON.stringify({ score: value })
+            });
+            const body = await res.json();
+            if (!res.ok) throw new Error((body && body.error) || 'HTTP ' + res.status);
+            scoreBusy = false;
+            state = body;
+            scoreNote = 'Saved. You gave ' + NAMES[side] + ' ' + value + ' of 5.';
+            render();
+          } catch (error) {
+            scoreBusy = false;
+            paintScore(previous);
+            scoreNote = previous
+              ? 'Did not save. Your ' + previous + ' of 5 stands.'
+              : 'Did not save. Your score was not kept.';
+            renderSideScore(state);
+          }
+
+          // The line is a note, not a permanent state.
+          setTimeout(() => {
+            if (!scoreBusy && state && state.open) {
+              scoreNote = '';
+              renderSideScore(state);
+            }
+          }, 5000);
+        }
+
+        sideScoreRow.addEventListener('click', (event) => {
+          const button = event.target.closest('.score-btn');
+          if (!button || button.disabled) return;
+          saveSideScore(Number(button.dataset.value));
+        });
+
+        sideScoreSkip.addEventListener('click', () => {
+          scoreSkipped = true;
+          renderSideScore(state || {});
+        });
+
         function render() {
           const data = state;
           if (!data) return;
@@ -2014,6 +2217,8 @@
               saidDetailEl.innerHTML = '';
             }
 
+            renderSideScore(data);
+
             // The pitch is for people who have not voted yet.
             whyEl.hidden = Boolean(mine);
             renderStats(data);
@@ -2027,6 +2232,7 @@
             questionEl.hidden = false;
             saidEl.hidden = true;
             saidDetailEl.hidden = true;
+            sideScoreEl.hidden = true;
             whyEl.hidden = false;
             calloutEl.hidden = true;
             statsEl.hidden = true;

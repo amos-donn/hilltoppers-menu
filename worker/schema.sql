@@ -114,3 +114,20 @@ CREATE TABLE IF NOT EXISTS votes (
 );
 
 CREATE INDEX IF NOT EXISTS votes_by_day ON votes (day);
+
+-- How good was the side the person ate, 1 to 5, given the same day they voted.
+-- One row per device per day, and only after a vote: the row is deleted when
+-- the vote is deleted or when the person switches to the other side. `side` is
+-- the side they scored, `changes` caps how often one device may edit.
+CREATE TABLE IF NOT EXISTS side_scores (
+  day TEXT NOT NULL,
+  device TEXT NOT NULL,
+  side TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  changes INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, device)
+);
+
+CREATE INDEX IF NOT EXISTS side_scores_by_day ON side_scores (day);

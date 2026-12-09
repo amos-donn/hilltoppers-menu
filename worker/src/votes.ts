@@ -42,7 +42,20 @@ const SCHEMA_SQL = [
      changes INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY (day, device)
    )`,
-  `CREATE INDEX IF NOT EXISTS votes_by_day ON votes (day)`
+  `CREATE INDEX IF NOT EXISTS votes_by_day ON votes (day)`,
+  // How good the side was, 1 to 5, given by the person who ate it. One row per
+  // device per day, and only while the vote stands.
+  `CREATE TABLE IF NOT EXISTS side_scores (
+     day TEXT NOT NULL,
+     device TEXT NOT NULL,
+     side TEXT NOT NULL,
+     score INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL,
+     changes INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (day, device)
+   )`,
+  `CREATE INDEX IF NOT EXISTS side_scores_by_day ON side_scores (day)`
 ];
 
 let schemaReady = false;
@@ -146,6 +159,55 @@ interface DayState {
   split: Split;
   prediction: { ready: boolean; days: number; daysNeeded: number };
   stats: DeviceStats | null;
+  /** What this device said about the side it ate, or null. */
+  sideScore: SideScore | null;
+  /** The day's mean per side: the new label the model will learn from. */
+  sideScores: SideMeans;
+}
+
+/** One person's answer to "how was the side today", 1 to 5. */
+export interface SideScore {
+  side: Side;
+  score: number;
+  at: number;
+}
+
+export interface SideMean {
+  n: number;
+  mean: number | null;
+}
+
+export type SideMeans = Record<Side, SideMean>;
+
+function isScore(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+async function sideScoreFor(env: VotesEnv, day: string, device: string): Promise<SideScore | null> {
+  const row = await env.RATINGS_DB.prepare(
+    'SELECT side, score, updated_at FROM side_scores WHERE day = ? AND device = ?'
+  )
+    .bind(day, device)
+    .first<{ side: string; score: number; updated_at: number }>();
+  if (!row || !isSide(row.side) || !isScore(Number(row.score))) return null;
+  return { side: row.side, score: Number(row.score), at: Number(row.updated_at) || 0 };
+}
+
+/** The day's mean score for each side, for the model and for the page. */
+async function sideMeans(env: VotesEnv, day: string): Promise<SideMeans> {
+  const rows = await env.RATINGS_DB.prepare(
+    'SELECT side, COUNT(*) AS n, AVG(score) AS mean FROM side_scores WHERE day = ? GROUP BY side'
+  )
+    .bind(day)
+    .all<{ side: string; n: number; mean: number | null }>();
+
+  const out: SideMeans = { classicKitchen: { n: 0, mean: null }, globalFare: { n: 0, mean: null } };
+  for (const row of rows.results ?? []) {
+    if (!isSide(row.side)) continue;
+    const n = Number(row.n) || 0;
+    out[row.side] = { n, mean: n ? Math.round((Number(row.mean) || 0) * 1000) / 1000 : null };
+  }
+  return out;
 }
 
 /**
@@ -225,6 +287,9 @@ async function dayState(env: VotesEnv, date: string, device: string | null): Pro
     if (row && isSide(row.side)) mine = row.side;
   }
 
+  const sideScore = device ? await sideScoreFor(env, date, device) : null;
+  const sideScores = await sideMeans(env, date);
+
   const open = date === today && up;
   const reason: DayState['reason'] = open
     ? null
@@ -241,7 +306,9 @@ async function dayState(env: VotesEnv, date: string, device: string | null): Pro
     mine,
     split,
     prediction: { ready: days >= PREDICTION_DAYS, days, daysNeeded: PREDICTION_DAYS },
-    stats: device ? await deviceStats(env, device, today) : null
+    stats: device ? await deviceStats(env, device, today) : null,
+    sideScore,
+    sideScores
   };
 }
 
@@ -255,7 +322,9 @@ function statePayload(state: DayState): Record<string, unknown> {
     shares: state.split.shares,
     mine: state.mine,
     prediction: state.prediction,
-    stats: state.stats
+    stats: state.stats,
+    sideScore: state.sideScore,
+    sideScores: state.sideScores
   };
 }
 
@@ -319,6 +388,12 @@ export async function postVote(request: Request, env: VotesEnv): Promise<Respons
     );
   }
 
+  // The score belongs to the side they ate. Switching sides drops it, so an
+  // answer about one kitchen never lands on the other.
+  await env.RATINGS_DB.prepare('DELETE FROM side_scores WHERE day = ? AND device = ? AND side <> ?')
+    .bind(day, device, side)
+    .run();
+
   return json(statePayload(await dayState(env, day, device)), 200);
 }
 
@@ -344,8 +419,121 @@ export async function deleteVote(request: Request, env: VotesEnv): Promise<Respo
   await env.RATINGS_DB.prepare('DELETE FROM votes WHERE day = ? AND device = ?')
     .bind(day, device)
     .run();
+  // The score goes with the vote: it was about the meal the vote said they ate.
+  await env.RATINGS_DB.prepare('DELETE FROM side_scores WHERE day = ? AND device = ?')
+    .bind(day, device)
+    .run();
 
   return json(statePayload(await dayState(env, day, device)), 200);
+}
+
+/**
+ * POST /api/side-scores — how good was the side today, 1 to 5.
+ *
+ * It sits on top of the vote: no vote, no score. A second call the same day
+ * replaces the first, so a person can change their mind. The side comes from
+ * the vote, not from the body, so a score can never name a kitchen the person
+ * did not say they ate.
+ */
+export async function postSideScore(request: Request, env: VotesEnv): Promise<Response> {
+  await ensureVotesSchema(env);
+
+  const device = readDevice(request);
+  if (!device) return json({ error: 'Missing device id.' }, 400);
+
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) return json({ error: 'Body is too large.' }, 413);
+
+  let score: unknown;
+  try {
+    score = (JSON.parse(raw || '{}') as { score?: unknown }).score;
+  } catch {
+    return json({ error: 'Body must be JSON.' }, 400);
+  }
+  if (!isScore(score)) return json({ error: 'Give a whole number from 1 to 5.' }, 400);
+
+  const day = schoolToday();
+  if (!(await menuIsUp(env, day))) {
+    return json(
+      { error: 'The poll is not open yet.', reason: 'menu-not-up', ...statePayload(await dayState(env, day, device)) },
+      409
+    );
+  }
+
+  const vote = await env.RATINGS_DB.prepare('SELECT side FROM votes WHERE day = ? AND device = ?')
+    .bind(day, device)
+    .first<{ side: string }>();
+  if (!vote || !isSide(vote.side)) {
+    return json(
+      { error: 'Pick a side first.', ...statePayload(await dayState(env, day, device)) },
+      409
+    );
+  }
+
+  const now = Date.now();
+  const result = await env.RATINGS_DB.prepare(
+    `INSERT INTO side_scores (day, device, side, score, created_at, updated_at, changes)
+     VALUES (?, ?, ?, ?, ?, ?, 0)
+     ON CONFLICT (day, device) DO UPDATE SET
+       side = excluded.side,
+       score = excluded.score,
+       updated_at = excluded.updated_at,
+       changes = side_scores.changes + 1
+     WHERE side_scores.changes < ?`
+  )
+    .bind(day, device, vote.side, Number(score), now, now, MAX_CHANGES_PER_DAY)
+    .run();
+
+  if (Number(result.meta?.changes ?? 0) === 0) {
+    return json(
+      { error: 'Too many changes today.', ...statePayload(await dayState(env, day, device)) },
+      429
+    );
+  }
+
+  return json(statePayload(await dayState(env, day, device)), 200);
+}
+
+/** DELETE /api/side-scores — take the score back. The vote stays. */
+export async function deleteSideScore(request: Request, env: VotesEnv): Promise<Response> {
+  await ensureVotesSchema(env);
+
+  const device = readDevice(request);
+  if (!device) return json({ error: 'Missing device id.' }, 400);
+
+  const day = schoolToday();
+  await env.RATINGS_DB.prepare('DELETE FROM side_scores WHERE day = ? AND device = ?')
+    .bind(day, device)
+    .run();
+
+  return json(statePayload(await dayState(env, day, device)), 200);
+}
+
+/**
+ * GET /api/side-scores/day?date=YYYY-MM-DD — the day's mean score per side,
+ * and this device's own score. Names nothing, counts nothing personal.
+ */
+export async function getSideScoresDay(request: Request, env: VotesEnv): Promise<Response> {
+  const url = new URL(request.url);
+  await ensureVotesSchema(env);
+
+  const raw = url.searchParams.get('date');
+  if (raw && !isDate(raw)) return json({ error: 'Unknown date.' }, 400);
+
+  const date = raw ?? schoolToday();
+  const device = readDevice(request);
+  return json(
+    {
+      date,
+      scores: await sideMeans(env, date),
+      total: await env.RATINGS_DB.prepare('SELECT COUNT(*) AS n FROM side_scores WHERE day = ?')
+        .bind(date)
+        .first<{ n: number }>()
+        .then((row) => Number(row?.n) || 0),
+      mine: device ? await sideScoreFor(env, date, device) : null
+    },
+    200
+  );
 }
 
 /**
@@ -400,5 +588,8 @@ export async function handleVotes(request: Request, env: VotesEnv): Promise<Resp
   if (pathname === '/api/votes' && method === 'DELETE') return deleteVote(request, env);
   if (pathname === '/api/votes/day' && method === 'GET') return getVotesDay(request, env);
   if (pathname === '/api/votes/history' && method === 'GET') return votesHistory(env);
+  if (pathname === '/api/side-scores' && method === 'POST') return postSideScore(request, env);
+  if (pathname === '/api/side-scores' && method === 'DELETE') return deleteSideScore(request, env);
+  if (pathname === '/api/side-scores/day' && method === 'GET') return getSideScoresDay(request, env);
   return null;
 }
