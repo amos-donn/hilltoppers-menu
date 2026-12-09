@@ -41,13 +41,13 @@ jobs:
 
       - name: Commit the checks
         run: |
-          if git diff --quiet -- status-data.json status-now.json; then
+          if git diff --quiet -- status-data.json status-page.json status-now.json; then
             echo "No status change to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add status-data.json status-now.json
+          git add status-data.json status-page.json status-now.json
           git commit -m "Record status checks"
           if git push; then
             exit 0
