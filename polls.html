@@ -2057,6 +2057,7 @@
         let scoreNote = ''; // the last save or failure, shown once
         let scoreSkipped = false; // "Not now", for this visit
         let scoreSide = null; // a new side asks again
+        let scorePending = 0; // the value being saved, shown at once
 
         for (let value = 1; value <= 5; value += 1) {
           const button = document.createElement('button');
@@ -2093,7 +2094,7 @@
           sideScoreQ.textContent = 'How was ' + NAMES[mine] + ' today?';
           sideScoreRow.setAttribute('aria-label', 'Score ' + NAMES[mine] + ' from 1 to 5');
 
-          const value = data.sideScore ? Number(data.sideScore.score) : 0;
+          const value = scorePending || (data.sideScore ? Number(data.sideScore.score) : 0);
           paintScore(value);
           sideScoreRow.querySelectorAll('.score-btn').forEach((button) => {
             button.disabled = scoreBusy;
@@ -2117,6 +2118,7 @@
           const side = state.mine;
           scoreBusy = true;
           scoreNote = '';
+          scorePending = value;
           paintScore(value);
           renderSideScore(state);
 
@@ -2130,11 +2132,13 @@
             const body = await res.json();
             if (!res.ok) throw new Error((body && body.error) || 'HTTP ' + res.status);
             scoreBusy = false;
+            scorePending = 0;
             state = body;
             scoreNote = 'Saved. You gave ' + NAMES[side] + ' ' + value + ' of 5.';
             render();
           } catch (error) {
             scoreBusy = false;
+            scorePending = 0;
             paintScore(previous);
             scoreNote = previous
               ? 'Did not save. Your ' + previous + ' of 5 stands.'
