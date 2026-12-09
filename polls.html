@@ -514,8 +514,9 @@
           if (last && (state.reason === 'menu-not-up' || state.reason === 'not-open')) {
             try {
               const closed = await get('/api/votes/day?date=' + encodeURIComponent(last));
-              state = closed;
-              state.reason = 'closed';
+              // The day on screen is closed whatever the day's own flag says:
+              // it is not today, so there is nothing here to vote on.
+              state = { ...closed, open: false, reason: 'closed' };
             } catch (error) {
               // Keep the "not up yet" line.
             }
