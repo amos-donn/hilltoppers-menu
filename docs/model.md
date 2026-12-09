@@ -39,26 +39,71 @@ table below is that constant.
 
 | signal | weight | why this weight |
 | --- | --- | --- |
-| mean side score, 1 to 5 | **0.46** | The only signal that answers the question directly, from people who ate the side. It is one response per person per day, so there are few of them, but each one is about the meal as a whole. It carries the most weight because it is the closest thing to the truth we have. |
-| mean dish rating on that side | **0.24** | Many more rows than side scores: every dish can be rated by anyone. It sees individual dishes, which the side score cannot. It is smaller than the side score because a dish rating is about one plate, not the meal, and a person may rate a dish they did not eat as their own meal. |
-| rating coverage (how many rated) | **0.10** | A 4.6 from 3 people and a 4.6 from 40 people are not the same claim. This term raises a well-sampled day above a thinly-sampled one with the same mean. |
-| dish coverage (share of the line rated) | **0.10** | A line judged on one dish is not judged. A line where every dish was rated is fully seen. |
-| agreement (spread of the scores) | **0.07** | A line everyone splits on is not a secure 4. Wide disagreement pulls the line score toward the middle, where we are sure of less. |
-| **vote share** | **0.03** | The smallest weight of all, on purpose. It says who came, not how good the food was. Its only job is to record that one line drew the crowd, which is a real thing about the day but a poor thing to call quality. |
+| mean side score, 1 to 5 | **0.58** | The only signal that answers the question directly, from people who ate the side. It is one response per person per day, so there are few of them, but each one is about the meal as a whole. It carries the most weight because it is the closest thing to the truth we have. |
+| mean dish rating on that side | **0.30** | Many more rows than side scores: every dish can be rated by anyone. It sees individual dishes, which the side score cannot. It is still below the side score because a dish rating is about one plate, not the meal, and a person may rate a dish they did not eat as their own meal. It rises from 0.24 to 0.30 because it now shares the score with only one measure of the meal and one measure of how secure that measure is, and because it is the many-rows signal that sees individual plates. |
+| agreement (spread of the scores) | **0.08** | A **penalty**, not a signal. A line everyone splits on is not a secure 4. Wide disagreement pulls the line score toward the middle, where we are sure of less. It may only ever move a line score **down**: it never pushes a line up, and a line that is not split is not moved by it at all. |
+| **vote share** | **0.04** | The smallest weight of all, on purpose, and the **only count-based term left in the score**. It says who came, not how good the food was. Its only job is to record that one line drew the crowd, which is a real thing about the day but a poor thing to call quality. |
 |  | **1.00** | |
+| (rating coverage) | **removed** | How many people rated is not evidence about the meal. See below. |
+| (dish coverage) | **removed** | How much of the line got rated is not evidence about the meal. See below. |
 
-Two rules keep the weights honest:
+Three rules keep the weights honest:
 
 1. **Votes are the smallest weight, always.** If a change would make vote share
-   larger than any other signal, the change is wrong.
+   larger than any other signal, the change is wrong. Vote share is also the only
+   count-based term in the score. No count may enter the score by any other name.
 2. **Every signal is shrunk before it is weighted**, by `n / (n + k)` with its
    own `k`, so a signal with three people behind it moves the line score by
    very little however loud it looks.
+3. **Every signal is normalised to 0..1 before it is weighted**, and a test
+   asserts each one's range. A term that can leave 0..1 cannot be weighted
+   against the others.
+
+### Why coverage left the score
+
+Rating coverage and dish coverage took 0.20 of the score, together. That is not
+the food. It is who came and who was bothered to rate. Two problems came from
+it:
+
+- **The score was not quality.** On full data, a line that more people visited
+  scored higher than an identical meal that fewer people visited, because more
+  rated it and more of it got rated. That is the popularity number this design
+  set out to remove. The vote share is held at 0.04 to keep popularity out;
+  coverage let in five times as much by another name.
+- **Part B could never reach it.** Part B may read no count and no popularity
+  number, so two pure counts in Part A put a piece in every gap that no
+  food-only model can close. The gap then stops being a measure of the model.
+
+It was also a double count. The shrinkage `n / (n + k)` already stops a thin day
+from looking loud. Coverage charged for the same thing again, and then added it
+to the score as if it were evidence about the meal.
+
+Coverage is now two things, and neither is the score:
+
+1. **Shrinkage.** `n / (n + k)` stays, per signal, with its own `k`.
+2. **A published band, beside the score.** Every line score is reported with
+   the number of side scores behind it, `n`, and the page shows that number next
+   to the score. A 1600 from 4 people and a 1600 from 40 are shown as the same
+   score with a different band. The score does not move. The reader sees how
+   much stands behind it. The band is reported as `n`; how wide it is drawn is
+   set when the code is written, and a test asserts that more evidence never
+   gives a wider band.
+
+### Tests that hold Part A's rules
+
+- **The weights** sum to 1.00.
+- **Each signal** lands in 0..1.
+- **A line that is not split** is never moved by the agreement term.
+- **Adding raters who agree must not move the line score.** Take a day with `n`
+  side scores at a steady 4, and rate every dish. Add another 50 people giving
+  the same 4. The line score must not change, beyond floating point. Only the
+  reported `n` and the band may change. With the old coverage weights this
+  score rose. That was the bug, and this test is what proves it is gone.
 
 ## From the weighted mean to the Elo scale
 
-The weighted mean lands on a small number (in practice roughly 0.6 to 0.9 on a
-0 to 1 scale). It is mapped to the Elo scale against a running baseline:
+The weighted mean lands on a 0 to 1 scale. It is mapped to the Elo scale against
+a running baseline:
 
 ```
 z     = (weighted mean - running mean) / running spread
@@ -78,6 +123,8 @@ fixed target".
   chicken and rice is not the same meal as a 1600 on a day of curry.
 - It is not final. It is one label per side per day; the model's whole purpose is
   to reach it from the food, not to replace it.
+- It is not a statement that many people agreed. The number of people behind it
+  is published beside it, never inside it.
 
 ---
 
@@ -187,6 +234,9 @@ before `d`. It has a mean of zero, so it cannot absorb a general bias toward a
 side or a general level for the day. A pair of sides that have not met before
 gets a value of zero.
 
+There is no count term in this formula, and now there is none in Part A either.
+The model's target and the model's own terms describe the same thing.
+
 The connections are the model. Drawn out:
 
 ```
@@ -211,12 +261,12 @@ not a rating average.
 ## The three checks
 
 1. **Match the full Part A score.** Fit Part B against Part A built from every
-   signal, votes included (at their 0.03).
+   signal, votes included (at their 0.04).
 2. **Match a Part A score rebuilt with the vote share removed.** The same fit,
    against a Part A where the vote term is deleted and the other weights
    rescaled to 1.00.
 3. **Match a Part A score rebuilt with the dish-rating term removed.** The same
-   fit, against a Part A where the mean dish rating (0.24) is deleted and the
+   fit, against a Part A where the mean dish rating (0.30) is deleted and the
    other weights are rescaled to 1.00.
 
 What each one tells us:
@@ -226,7 +276,7 @@ What each one tells us:
 - **Without the vote share** says whether the food is doing the work, or whether
   the model has found a way to reproduce visits.
 - **Without the dish ratings** is the clean test. Part A leans on dish ratings at
-  0.24, and Part B is allowed to read past dish ratings, so matching the full
+  0.30, and Part B is allowed to read past dish ratings, so matching the full
   score is partly circular: the model can rebuild most of that term from the
   same ratings Part A was built from. Deleting the term and fitting again takes
   the shared input away.
