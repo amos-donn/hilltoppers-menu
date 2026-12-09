@@ -816,7 +816,10 @@
           if (days.length < 5 || !today) {
             pctGraph.innerHTML = '';
             pctGraph.hidden = true;
-            pctLine.textContent = 'The graph needs a few more days.';
+            // The share still shows; only the graph waits.
+            pctLine.textContent = today
+              ? SHORT[mine] + ' ' + pct(today.shares[mine]) + ' today — ' + (5 - days.length) + ' more days for the graph.'
+              : 'The graph needs a few more days.';
             pctCrowd.textContent = '';
             pctEl.hidden = false;
             return;
@@ -967,9 +970,7 @@
 
               saidDetailEl.innerHTML = '';
               const facts = document.createElement('span');
-              facts.textContent = data.total
-                ? votesLabel(data.total) + ' today · ' + splitLine(data)
-                : 'First vote today.';
+              facts.textContent = data.total ? votesLabel(data.total) + ' today' : 'First vote today.';
               saidDetailEl.appendChild(facts);
 
               const links = document.createElement('span');
