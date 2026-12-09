@@ -301,8 +301,9 @@
       <a class="back" href="./">Hilltoppers Menu</a>
       <h1>Status</h1>
       <p class="lede">
-        Six checks run every 15 minutes: the menu page, the poll page, and four ratings routes on the
-        Worker. Times are UTC. An hour with no check is shown as “no report”, never as a pass.
+        Thirteen checks run every 15 minutes: the three pages, eight Worker routes (two of them
+        sampled twice) and the saved menu file. Times are UTC. Grey means monitoring had not
+        started yet.
       </p>
 
       <div id="status-body">
@@ -311,10 +312,11 @@
 
       <footer class="foot">
         <p>
-          The page reads <a href="./status-data.json">status-data.json</a> and nothing else. The checks
-          are made by the “Status checks” GitHub Actions workflow and committed to the repository.
+          The page reads <a href="./status-page.json">status-page.json</a> and nothing else, so it
+          never calls the Worker. The raw record is <a href="./status-data.json">status-data.json</a>,
+          written by the “Status checks” GitHub Actions workflow.
         </p>
-        <p>Latest check times and limits: 15-minute schedule, 40 days of history, 30 days on the grid.</p>
+        <p>15-minute schedule, 40 days of raw checks, 30 days on the grid.</p>
       </footer>
     </main>
 
@@ -328,8 +330,8 @@
       };
 
       try {
-        const response = await fetch('./status-data.json', { cache: 'no-store' });
-        if (!response.ok) throw new Error(`status-data.json returned ${response.status}`);
+        const response = await fetch('./status-page.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`status-page.json returned ${response.status}`);
         const data = await response.json();
         target.innerHTML = renderStatusHtml(data, new Date());
       } catch (error) {
