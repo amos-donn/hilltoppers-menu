@@ -21,6 +21,13 @@
         box-sizing: border-box;
       }
 
+      /* The choices and the lineups set their own display, which would beat the
+         browser's rule for [hidden]; without this a voted-in page keeps its
+         buttons. */
+      [hidden] {
+        display: none !important;
+      }
+
       html,
       body {
         margin: 0;
@@ -110,7 +117,7 @@
       }
 
       .said {
-        margin: 0;
+        margin: 6px 0 0;
         font-size: 14px;
       }
 
@@ -126,7 +133,7 @@
         font: inherit;
         font-size: 12px;
         padding: 0;
-        margin-left: 8px;
+        margin-left: 10px;
         cursor: pointer;
         text-decoration: underline;
       }
