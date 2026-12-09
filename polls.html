@@ -580,7 +580,9 @@
               button.setAttribute('aria-pressed', String(button.dataset.side === mine));
               button.disabled = busy;
             }
-            questionEl.hidden = !showButtons;
+            // The question keeps its space when it goes, so the line lands
+            // exactly where the buttons were and nothing below it moves.
+            questionEl.style.visibility = showButtons ? '' : 'hidden';
             saidEl.hidden = !mine || changing;
 
             if (mine && !changing) {
@@ -615,7 +617,7 @@
               'One vote per device. No name, no email. Changing your vote replaces it.';
           } else {
             choicesEl.hidden = true;
-            questionEl.hidden = false;
+            questionEl.style.visibility = '';
             saidEl.hidden = true;
 
             if (data.reason === 'menu-not-up') {
