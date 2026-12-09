@@ -779,6 +779,25 @@
         overflow-wrap: anywhere;
       }
 
+      /* A refused rating backend: the stars stay grey and flat, and the control
+         is not a target. Grey means grey: no colour on any star, filled or not,
+         no hover change and no pointer cursor. */
+      .dish-rating[aria-disabled="true"] {
+        cursor: default;
+      }
+
+      .dish-rating[aria-disabled="true"]:hover,
+      .dish-rating[aria-disabled="true"]:focus-visible {
+        background: none;
+        border-color: transparent;
+        outline: none;
+      }
+
+      .dish-rating[aria-disabled="true"] .star,
+      .dish-rating[aria-disabled="true"] .star.filled {
+        color: rgba(17, 17, 17, 0.22);
+      }
+
       /* The menu page's rating dialog, unchanged. */
       .rating-dialog {
         border: none;
@@ -1334,6 +1353,19 @@
         let shown = null; // the day whose lineups are on screen
         let busy = false;
 
+        // The rating backend is treated as down until a read proves it answers.
+        // The first read gets this deadline; a slow or refused read greys the
+        // stars for the rest of the page load, and a reload asks once more.
+        const RATING_PROBE_MS = 4000;
+        let ratingsDown = true;
+        let ratingsProbed = false;
+        // A save or delete is in flight: a second click must not start another.
+        let ratingWriteBusy = false;
+        // A refused vote read or write disables the vote controls the same way.
+        let votesDown = false;
+        // A refused side score does the same for its five buttons.
+        let scoreDown = false;
+
         /**
          * A random string this browser keeps. It is the only thing the Worker
          * sees, so one phone is one vote, and a change replaces it.
@@ -1529,6 +1561,10 @@
           rate.dataset.dishName = name;
           rate.setAttribute('aria-haspopup', 'dialog');
           rate.setAttribute('aria-label', 'Rate ' + name);
+          // The backend has not answered yet, so a save is not possible yet.
+          rate.disabled = true;
+          rate.tabIndex = -1;
+          rate.setAttribute('aria-disabled', 'true');
           const stars = document.createElement('span');
           stars.className = 'stars';
           stars.setAttribute('aria-hidden', 'true');
@@ -1555,9 +1591,23 @@
           return li;
         }
 
+        // One gate for every dish's stars: a control that cannot save a rating
+        // is disabled, not focusable, and marked so for a screen reader.
+        function gateRatingNode(node) {
+          const enabled = !ratingsDown && !ratingWriteBusy;
+          node.disabled = !enabled;
+          node.tabIndex = enabled ? 0 : -1;
+          node.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+        }
+
+        function applyRatingGate() {
+          lineupsEl.querySelectorAll('.dish-rating').forEach(gateRatingNode);
+        }
+
         // Copied from the menu page, so the stars and the score read the same.
         function paintRating(el, entry) {
           if (!el) return;
+          gateRatingNode(el);
           const stars = Array.from(el.querySelectorAll('.star'));
           const average = entry && entry.count ? Number(entry.average) : 0;
           const count = entry && entry.count ? Number(entry.count) : 0;
@@ -1591,6 +1641,17 @@
             summary.textContent = 'Ratings not available right now';
             summary.classList.add('is-unavailable');
           }
+          gateRatingNode(el);
+        }
+
+        // A refused rating read is final for this page load: the stars grey at
+        // once, nothing retries in the background, and no dialog can open.
+        function markRatingsUnavailable() {
+          ratingsDown = true;
+          ratingsProbed = true;
+          lineupsEl.querySelectorAll('.dish-rating').forEach(paintRatingsUnavailable);
+          applyRatingGate();
+          if (ratingDialog.open) closeRatingDialog();
         }
 
         /** Fills every row on screen from one request for all the names. */
@@ -1599,40 +1660,63 @@
             Array.from(lineupsEl.querySelectorAll('li[data-dish]')).map((li) => li.dataset.dish)
           )];
           if (!ids.length) return;
+          // Down means down until a reload: no retry and no poll.
+          if (ratingsDown && ratingsProbed) return;
+          const controller = !ratingsProbed && typeof AbortController === 'function'
+            ? new AbortController()
+            : null;
+          const timer = controller ? setTimeout(() => controller.abort(), RATING_PROBE_MS) : 0;
+          let readings = null;
           try {
             const response = await fetch(API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')), {
               cache: 'no-store',
-              headers: { 'X-Person-ID': person }
+              headers: { 'X-Person-ID': person },
+              signal: controller ? controller.signal : undefined
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
-            const map = (data && data.ratings) || {};
-            lineupsEl.querySelectorAll('.dish-rating').forEach((node) => {
-              paintRating(node, map[node.dataset.dishId] || null);
-            });
+            if (!data || typeof data.ratings !== 'object') throw new Error('bad reply');
+            readings = data.ratings || {};
           } catch (error) {
-            // The lists and the nutrition stay; only the scores say they are
+            ratingsProbed = true;
+            // The lists and the nutrition stay; only the stars say they are
             // not available.
-            lineupsEl.querySelectorAll('.dish-rating').forEach(paintRatingsUnavailable);
+            markRatingsUnavailable();
+            return;
+          } finally {
+            if (timer) clearTimeout(timer);
           }
+          ratingsProbed = true;
+          ratingsDown = false;
+          lineupsEl.querySelectorAll('.dish-rating').forEach((node) => {
+            paintRating(node, readings[node.dataset.dishId] || null);
+          });
         }
 
-        // The menu page's save and delete, unchanged.
+        // A refused save throws: the caller greys the stars rather than keeping
+        // a rating that was never stored, and nothing is queued to send later.
         async function submitRating(id, value) {
-          try {
-            const response = await fetch(API + '/api/ratings', {
-              method: 'POST',
-              cache: 'no-store',
-              headers: { 'Content-Type': 'application/json', 'X-Person-ID': person },
-              body: JSON.stringify({ dish: id, rating: value })
-            });
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            const data = await response.json();
-            return data && data.rating ? data.rating : null;
-          } catch (error) {
-            showError('Could not save the rating. Try again.');
-            return null;
-          }
+          const response = await fetch(API + '/api/ratings', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'X-Person-ID': person },
+            body: JSON.stringify({ dish: id, rating: value })
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const data = await response.json();
+          if (!data || !data.rating) throw new Error('bad reply');
+          return data.rating;
+        }
+
+        /** No vote control takes a tap while the backend is down. */
+        function lockVoteControls() {
+          choicesEl.querySelectorAll('.choice').forEach((button) => {
+            button.disabled = true;
+          });
+          saidDetailEl.querySelectorAll('button').forEach((button) => {
+            button.disabled = true;
+          });
+          if (state) renderSideScore(state);
         }
 
         async function clearRating(id) {
@@ -1698,6 +1782,8 @@
         }
 
         function openRatingDialog(id, name) {
+          // No dialog when a save cannot be made: there is nothing to rate.
+          if (ratingsDown || ratingWriteBusy) return;
           const entry = ratingsById.get(id) || null;
           dialogState.dishId = id;
           dialogState.dishName = name;
@@ -1763,8 +1849,11 @@
         });
 
         ratingDialogDelete.addEventListener('click', async () => {
+          if (ratingsDown || ratingWriteBusy) return;
           if (!dialogState.dishId || !dialogState.value) return;
           const id = dialogState.dishId;
+          ratingWriteBusy = true;
+          applyRatingGate();
           ratingDialogDelete.disabled = true;
           ratingDialogSave.disabled = true;
           try {
@@ -1775,25 +1864,36 @@
             if (node) paintRating(node, entry);
             clearError();
           } catch (error) {
-            ratingDialogHint.textContent = 'Could not remove your rating. Try again.';
-            ratingDialogDelete.disabled = false;
-            ratingDialogSave.disabled = !dialogState.value;
+            // A failed delete is a failed write: grey the stars and say so.
+            markRatingsUnavailable();
+          } finally {
+            ratingWriteBusy = false;
+            applyRatingGate();
           }
         });
 
         ratingDialogForm.addEventListener('submit', async (event) => {
           event.preventDefault();
+          if (ratingsDown || ratingWriteBusy) return;
           if (!dialogState.dishId || !dialogState.value) return;
           const id = dialogState.dishId;
           const value = dialogState.value;
+          ratingWriteBusy = true;
+          applyRatingGate();
           ratingDialogSave.disabled = true;
-          const entry = await submitRating(id, value);
-          closeRatingDialog();
-          if (entry) {
+          try {
+            const entry = await submitRating(id, value);
+            closeRatingDialog();
             ratingsById.set(id, entry);
             const node = lineupsEl.querySelector(`.dish-rating[data-dish-id="${CSS.escape(id)}"]`);
             if (node) paintRating(node, entry);
             clearError();
+          } catch (error) {
+            // The save did not land: no score, no invented one, stars grey.
+            markRatingsUnavailable();
+          } finally {
+            ratingWriteBusy = false;
+            applyRatingGate();
           }
         });
 
@@ -1956,6 +2056,7 @@
             openNutrition(info);
             return;
           }
+          if (ratingsDown || ratingWriteBusy) return;
           const meta = event.target.closest('.dish-meta');
           if (!meta) return;
           const button = meta.querySelector('.dish-rating');
@@ -2009,7 +2110,7 @@
             const picked = button.dataset.side === mine;
             button.classList.toggle('is-done', picked);
             button.setAttribute('aria-pressed', String(picked));
-            button.disabled = busy;
+            button.disabled = busy || votesDown;
           }
         }
 
@@ -2226,13 +2327,15 @@
           sideScoreRow.setAttribute('aria-label', 'Score ' + NAMES[mine] + ' from 1 to 5');
 
           const value = scorePending || (data.sideScore ? Number(data.sideScore.score) : 0);
+          const locked = scoreDown || votesDown;
           paintScore(value);
           sideScoreRow.querySelectorAll('.score-btn').forEach((button) => {
-            button.disabled = scoreBusy;
+            button.disabled = scoreBusy || locked;
           });
-          sideScoreSkip.hidden = Boolean(value) || scoreBusy;
+          sideScoreSkip.hidden = Boolean(value) || scoreBusy || locked;
 
           if (scoreBusy) scoreHint('Saving\u2026');
+          else if (locked) scoreHint('Side scores are not available right now.');
           else if (scoreNote) scoreHint(scoreNote);
           else if (value) scoreHint('You gave it ' + value + ' of 5.');
           else scoreHint('1 = bad, 5 = great.');
@@ -2244,7 +2347,7 @@
          * back and says so, so nothing ever looks saved that was not.
          */
         async function saveSideScore(value) {
-          if (scoreBusy || !state || !state.mine) return;
+          if (scoreBusy || scoreDown || votesDown || !state || !state.mine) return;
           const previous = state.sideScore ? Number(state.sideScore.score) : 0;
           const side = state.mine;
           scoreBusy = true;
@@ -2271,15 +2374,16 @@
             scoreBusy = false;
             scorePending = 0;
             paintScore(previous);
-            scoreNote = previous
-              ? 'Did not save. Your ' + previous + ' of 5 stands.'
-              : 'Did not save. Your score was not kept.';
+            // A refused write is not a temporary miss: the buttons grey and the
+            // line says so until the next page load.
+            scoreDown = true;
+            scoreNote = '';
             renderSideScore(state);
           }
 
           // The line is a note, not a permanent state.
           setTimeout(() => {
-            if (!scoreBusy && state && state.open) {
+            if (!scoreBusy && !scoreDown && state && state.open) {
               scoreNote = '';
               renderSideScore(state);
             }
@@ -2331,6 +2435,7 @@
               change.type = 'button';
               change.className = 'unvote';
               change.textContent = 'Change';
+              change.disabled = votesDown || busy;
               change.addEventListener('click', () => {
                 const other = choicesEl.querySelector(
                   '.choice[data-side="' + (mine === 'classicKitchen' ? 'globalFare' : 'classicKitchen') + '"]'
@@ -2343,6 +2448,7 @@
               remove.type = 'button';
               remove.className = 'unvote';
               remove.textContent = 'Remove';
+              remove.disabled = votesDown || busy;
               remove.addEventListener('click', removeVote);
               links.appendChild(remove);
 
@@ -2456,6 +2562,10 @@
         async function load() {
           clearError();
 
+          // Nothing takes a vote until the day's read answers, even when a
+          // cached day is on screen.
+          votesDown = true;
+
           // Paint the last visit before any request: a returning person sees the
           // day, the buttons and the lists at once instead of an empty page.
           const cached = readCache();
@@ -2468,6 +2578,7 @@
               renderLineups(cached.menu);
             }
             render();
+            lockVoteControls();
           }
 
           // The day and the history are independent, so they go together.
@@ -2482,13 +2593,16 @@
             // from the static file and say plainly that the votes are down.
             if (!state) showError('Votes are not available right now. The menu is below.');
             votesUnavailable = true;
+            votesDown = true;
             paintVoteProgress(null);
+            lockVoteControls();
             await loadMenu(nyToday());
             return;
           }
 
           history = days;
           state = day;
+          votesDown = false;
           render();
           loadVoteProgress();
 
@@ -2527,7 +2641,7 @@
 
         /** Take the vote back: the page returns to the two buttons. */
         async function removeVote() {
-          if (busy) return;
+          if (busy || votesDown) return;
           busy = true;
           clearError();
           try {
@@ -2537,7 +2651,13 @@
             });
             const body = await res.json();
             if (!res.ok) {
-              showError((body && body.error) || 'Your vote was not removed. Please try again.');
+              if (res.status >= 500) {
+                votesDown = true;
+                lockVoteControls();
+                showError('Votes are not available right now.');
+              } else {
+                showError((body && body.error) || 'Your vote was not removed. Please try again.');
+              }
               return;
             }
             state = body;
@@ -2546,7 +2666,9 @@
             const first = choicesEl.querySelector('.choice');
             if (first) first.focus({ preventScroll: true });
           } catch (error) {
-            showError('Your vote was not removed. Please try again.');
+            votesDown = true;
+            lockVoteControls();
+            showError('Votes are not available right now.');
           } finally {
             busy = false;
           }
@@ -2583,13 +2705,23 @@
             const arrived = performance.now();
             if (!res.ok) {
               picked.classList.remove('is-picking');
-              for (const button of buttons) button.disabled = false;
               busy = false;
+              // A refused write (5xx) means the vote backend is down: the
+              // buttons stay disabled and say so. A 4xx keeps them live.
+              const down = res.status >= 500;
+              if (down) {
+                votesDown = true;
+                lockVoteControls();
+              } else {
+                for (const button of buttons) button.disabled = false;
+              }
               if (body && body.total !== undefined) {
                 state = body;
                 render();
               }
-              showError((body && body.error) || 'Your vote did not go in. Please try again.');
+              showError(down
+                ? 'Votes are not available right now.'
+                : (body && body.error) || 'Your vote did not go in. Please try again.');
               return;
             }
 
@@ -2611,15 +2743,17 @@
             picked.focus({ preventScroll: true });
           } catch (error) {
             picked.classList.remove('is-picking');
-            for (const button of buttons) button.disabled = false;
             busy = false;
-            showError('Your vote did not go in. Please try again.');
+            votesDown = true;
+            lockVoteControls();
+            showError('Votes are not available right now.');
           }
         }
 
         choicesEl.addEventListener('click', (event) => {
           const button = event.target.closest('.choice');
           if (!button || !SIDES.includes(button.dataset.side)) return;
+          if (votesDown) return;
           cast(button.dataset.side);
         });
 

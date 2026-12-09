@@ -47,6 +47,7 @@ git remote set-url origin "https://github.com/amos-donn/hilltoppers-menu.git"
 - D1 (`RATINGS_DB`) keeps only the rows people write: votes, side scores and dish ratings. Nothing about the menu needs a database read.
 - `/api/menu/*` and the `menu_dishes` / `menu_days` tables still exist unchanged for other callers. No page depends on them.
 - A failed rating read must say "Ratings not available right now". Never fall back to a made-up or borrowed score or count.
+- The stars are gated on the backend: the first rating read is the availability check (4 s deadline). Until it answers, and for the rest of the page load if it fails, the stars are grey, disabled, not focusable (`aria-disabled="true"`) and no tap writes. A failed save greys them at once; nothing retries in the background and nothing is queued. The poll page gates its vote and side-score controls the same way, each with its own plain line.
 - Ratings are still keyed by dish name (the ratings tables were left alone). A rename therefore starts a new rating history for that dish; keep names as the source gives them.
 
 ## The dish strength table is read-only

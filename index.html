@@ -506,6 +506,25 @@
         white-space: normal;
       }
 
+      /* A refused rating backend: the stars stay grey and flat, and the control
+         is not a target. Grey means grey: no colour on any star, filled or not,
+         no hover change and no pointer cursor. */
+      .dish-rating[aria-disabled="true"] {
+        cursor: default;
+      }
+
+      .dish-rating[aria-disabled="true"]:hover,
+      .dish-rating[aria-disabled="true"]:focus-visible {
+        background: none;
+        border-color: transparent;
+        outline: none;
+      }
+
+      .dish-rating[aria-disabled="true"] .star,
+      .dish-rating[aria-disabled="true"] .star.filled {
+        color: rgba(17, 17, 17, 0.22);
+      }
+
       .rating-dialog {
         border: none;
         border-radius: 12px;
@@ -2314,6 +2333,14 @@
       let menuTimer = null;
       let ratingsTimer = null;
       let ratingsBusy = false;
+      // The rating backend is treated as down until a read proves it answers.
+      // The first read gets this deadline; a slow or refused read greys the
+      // stars for the rest of the page load, and a reload asks once more.
+      const RATING_PROBE_MS = 4000;
+      let ratingsDown = true;
+      let ratingsProbed = false;
+      // A save or delete is in flight: a second click must not start another.
+      let ratingWriteBusy = false;
       // Latest known aggregate per dish, so the dialog can preload your rating.
       const ratingsById = new Map();
 
@@ -2488,23 +2515,61 @@
         return mine ? { count: 1, average: mine, myRating: mine } : null;
       }
 
-      async function fetchSharedRatings(ids) {
+      async function fetchSharedRatings(ids, timeoutMs = 0) {
         if (!RATINGS_API || !ids.length) return null;
+        const controller = timeoutMs && typeof AbortController === 'function'
+          ? new AbortController()
+          : null;
+        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
         try {
           const url = `${RATINGS_API}/api/ratings?dishes=${encodeURIComponent(ids.join(','))}`;
           const response = await fetch(url, {
             cache: 'no-store',
-            headers: { 'X-Person-ID': RATER_ID }
+            headers: { 'X-Person-ID': RATER_ID },
+            signal: controller ? controller.signal : undefined
           });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
-          return data && data.ratings ? data.ratings : {};
+          if (!data || typeof data.ratings !== 'object') throw new Error('bad reply');
+          return data.ratings || {};
         } catch (_) {
           return null;
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       }
 
+      // One gate for every dish's stars: a control that cannot save a rating is
+      // disabled, not focusable, and marked so for a screen reader.
+      function gateRatingNode(node) {
+        const enabled = !ratingsDown && !ratingWriteBusy;
+        node.disabled = !enabled;
+        node.tabIndex = enabled ? 0 : -1;
+        node.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+      }
+
+      function applyRatingGate() {
+        ratingNodes().forEach(gateRatingNode);
+      }
+
+      // A refused read or write is final for this page load: the stars grey at
+      // once and nothing retries in the background.
+      function setRatingsDown() {
+        ratingsDown = true;
+        ratingsProbed = true;
+        if (ratingsTimer) {
+          clearTimeout(ratingsTimer);
+          ratingsTimer = null;
+        }
+        ratingNodes().forEach((node) => {
+          gateRatingNode(node);
+          paintRatingsUnavailable(node);
+        });
+        if (ratingDialog.open) closeRatingDialog();
+      }
+
       function paintRating(el, entry) {
+        gateRatingNode(el);
         const stars = Array.from(el.querySelectorAll('.star'));
         const average = entry && entry.count ? Number(entry.average) : 0;
         const count = entry && entry.count ? Number(entry.count) : 0;
@@ -2542,41 +2607,51 @@
           summary.textContent = 'Ratings not available right now';
           summary.classList.add('is-unavailable');
         }
+        gateRatingNode(el);
       }
 
+      // The first read is the one availability check, with the deadline. While
+      // it is unanswered the stars stay disabled, so no tap can start a write
+      // the backend would refuse.
       async function refreshRatings() {
         const nodes = ratingNodes();
         if (!nodes.length) return;
+        // Down means down until a reload: no retry and no poll.
+        if (ratingsDown && ratingsProbed) return;
         const ids = nodes.map((node) => node.dataset.dishId);
         if (!RATINGS_API) {
+          ratingsProbed = true;
+          ratingsDown = false;
           nodes.forEach((node) => paintRating(node, localEntry(node.dataset.dishId)));
           return;
         }
-        const shared = await fetchSharedRatings(ids);
+        const shared = await fetchSharedRatings(ids, ratingsProbed ? 0 : RATING_PROBE_MS);
+        ratingsProbed = true;
         if (!shared) {
-          nodes.forEach(paintRatingsUnavailable);
+          setRatingsDown();
           return;
         }
+        ratingsDown = false;
         nodes.forEach((node) => {
           paintRating(node, shared[node.dataset.dishId] || null);
         });
+        scheduleRatingsRefresh();
       }
 
+      // A refused save throws: the caller greys the stars rather than keeping a
+      // rating that was never stored, and nothing is queued to send later.
       async function submitRating(id, value) {
         if (RATINGS_API) {
-          try {
-            const response = await fetch(`${RATINGS_API}/api/ratings`, {
-              method: 'POST',
-              cache: 'no-store',
-              headers: { 'Content-Type': 'application/json', 'X-Person-ID': RATER_ID },
-              body: JSON.stringify({ dish: id, rating: value })
-            });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const data = await response.json();
-            return data && data.rating ? data.rating : null;
-          } catch (_) {
-            // Fall through to the local rating so a click is never lost.
-          }
+          const response = await fetch(`${RATINGS_API}/api/ratings`, {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'X-Person-ID': RATER_ID },
+            body: JSON.stringify({ dish: id, rating: value })
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          if (!data || !data.rating) throw new Error('bad reply');
+          return data.rating;
         }
         const all = readLocalRatings();
         all[id] = value;
@@ -2702,6 +2777,8 @@
       }
 
       function openRatingDialog(id, name) {
+        // No dialog when a save cannot be made: there is nothing to rate.
+        if (ratingsDown || ratingWriteBusy) return;
         const entry = ratingsById.get(id) || null;
         dialogState.dishId = id;
         dialogState.dishName = name;
@@ -2771,9 +2848,12 @@
       // to the raw community average, or to "No ratings yet" if you were the
       // last one. A failure leaves the dialog open rather than pretending.
       ratingDialogDelete.addEventListener('click', async () => {
+        if (ratingsDown || ratingWriteBusy) return;
         if (!dialogState.dishId || !dialogState.value) return;
         const id = dialogState.dishId;
         const name = dialogState.dishName;
+        ratingWriteBusy = true;
+        applyRatingGate();
         ratingDialogDelete.disabled = true;
         ratingDialogSave.disabled = true;
         try {
@@ -2784,32 +2864,44 @@
           if (node) paintRating(node, entry);
           else console.debug('Cleared a rating for a dish no longer on screen:', name);
         } catch (_) {
-          ratingDialogHint.textContent = 'Could not remove your rating. Try again.';
-          ratingDialogDelete.disabled = false;
-          ratingDialogSave.disabled = !dialogState.value;
+          // A failed delete is a failed write: grey the stars and say so.
+          setRatingsDown();
+        } finally {
+          ratingWriteBusy = false;
+          applyRatingGate();
         }
       });
 
       ratingDialogForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (ratingsDown || ratingWriteBusy) return;
         if (!dialogState.dishId || !dialogState.value) return;
         const id = dialogState.dishId;
         const value = dialogState.value;
         const name = dialogState.dishName;
+        ratingWriteBusy = true;
+        applyRatingGate();
         ratingDialogSave.disabled = true;
-        const entry = await submitRating(id, value);
-        closeRatingDialog();
-        if (entry) {
+        try {
+          const entry = await submitRating(id, value);
+          closeRatingDialog();
           ratingsById.set(id, entry);
           const node = menuDisplay.querySelector(`.dish-rating[data-dish-id="${CSS.escape(id)}"]`);
           if (node) paintRating(node, entry);
           else console.debug('Rated a dish that is no longer on screen:', name);
+        } catch (_) {
+          // The save did not land: no score, no invented one, stars grey.
+          setRatingsDown();
+        } finally {
+          ratingWriteBusy = false;
+          applyRatingGate();
         }
       });
 
       // Opening the dialog: the stars, or the score text beside them. The info
       // icon has its own handler and must not open the dialog.
       menuDisplay.addEventListener('click', (event) => {
+        if (ratingsDown || ratingWriteBusy) return;
         if (event.target.closest('.dish-info')) return;
         const row = event.target.closest('.dish-meta');
         if (!row || !menuDisplay.contains(row)) return;
@@ -3147,7 +3239,7 @@
           <div class="dining-item">
             ${label}
             <div class="dish-meta">
-              <button type="button" class="dish-rating" data-dish-id="${escapeAttr(id)}" aria-haspopup="dialog" aria-label="Rate ${escapeAttr(name)}">
+              <button type="button" class="dish-rating" data-dish-id="${escapeAttr(id)}" aria-haspopup="dialog" aria-label="Rate ${escapeAttr(name)}"${ratingsDown || ratingWriteBusy ? ' disabled tabindex="-1" aria-disabled="true"' : ''}>
                 <span class="stars" aria-hidden="true">${stars}</span>
               </button>
               <button type="button" class="dish-info" data-dish-name="${escapeAttr(name)}" aria-label="Nutrition for ${escapeAttr(name)}" aria-expanded="false" aria-controls="nutritionPanel"><svg class="dish-info-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8.35" cy="4.75" r="1.45"/><path d="M7.3 7.5h1.7l-1.1 5.2H6.2z"/></svg></button>
@@ -3367,7 +3459,13 @@
       }
 
       function scheduleRatingsRefresh() {
-        if (ratingsTimer) clearTimeout(ratingsTimer);
+        if (ratingsTimer) {
+          clearTimeout(ratingsTimer);
+          ratingsTimer = null;
+        }
+        // No background retry while the backend is down; the next page load
+        // asks once more.
+        if (ratingsDown) return;
         ratingsTimer = setTimeout(async () => {
           if (document.visibilityState === 'visible' && !ratingsBusy) {
             ratingsBusy = true;
