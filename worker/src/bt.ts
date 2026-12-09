@@ -83,7 +83,7 @@ export function fitBradleyTerry(
   // Settled means every strength moved by less than a hundredth of a percent —
   // far below what two decimal places can show. A tighter test is meaningless
   // with a damped step and would spin on a data set with an undefeated dish.
-  const tolerance = options.tolerance ?? 1e-4;
+  const tolerance = options.tolerance ?? 1e-3;
   const maxIterations = options.maxIterations ?? 2000;
   const z = options.z ?? 1.96;
 

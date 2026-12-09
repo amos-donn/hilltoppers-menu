@@ -356,7 +356,7 @@ export async function getLeaderboard(request: Request, env: LeaderboardEnv): Pro
   // The day and offset are part of the key: the meal line is about that day.
   // Bump the version when the model changes, so a cached fit from the old
   // rules is never served under the new ones.
-  const key = `v4:${day}:${offset}`;
+  const key = `v5:${day}:${offset}`;
   const cached = await env.RATINGS_DB.prepare(
     'SELECT payload, computed_at, ratings FROM leaderboard_cache WHERE key = ?'
   )

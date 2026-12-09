@@ -4595,12 +4595,15 @@
           : ' The ratings cannot separate these dishes yet: the 95% ranges overlap, so the' +
             ' order below is not a confident one.';
         const minRaters = Number(data.minRaters) || 3;
+        const order =
+          ' Ordered by the bottom of each range, so a dish known from three ratings ' +
+          'cannot jump above one with thirty.';
         const thin = hidden
           ? ` ${fmt(hidden)} dish${hidden === 1 ? '' : 'es'} with fewer than ${min} ` +
-            `comparisons or fewer than ${minRaters} ratings ${hidden === 1 ? 'is' : 'are'} ` +
-            'left out, because one person\u2019s scores are not a crowd.'
+            `comparisons or fewer than ${minRaters} ratings ` +
+            `${hidden === 1 ? 'is' : 'are'} left out.`
           : '';
-        noteEl.textContent = meaning + caveat + thin;
+        noteEl.textContent = meaning + caveat + order + thin;
 
         tableEl.classList.toggle('is-weak', !data.separated);
 
