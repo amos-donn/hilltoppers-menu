@@ -101,10 +101,27 @@ let lastFlush = 0;
 const BATCH_ROWS = 10_000;
 const BATCH_MS = 5 * 60 * 1000;
 
-/** Tests only: forget the unsent total. */
+/**
+ * The answer `readBudget` keeps for a minute.
+ *
+ * Every request used to read the counter, and the five-minute tick runs about
+ * 149 checks through this path, so one tick cost about 149 reads of the same
+ * key: roughly 43,000 a day before a visitor arrived. The free plan allows
+ * 100,000 KV reads a day, and on 10 December 2026 the account was halfway
+ * through that; the alert was about these reads.
+ *
+ * The counter moves in steps of a few thousand rows and the guard sits a
+ * million rows below the limit, so a minute-old answer cannot let a read slip
+ * past it. A burst of requests, and a whole tick, now share one read.
+ */
+const READ_MEMO_MS = 60 * 1000;
+let memo: { day: string; rows: number; at: number } | null = null;
+
+/** Tests only: forget the unsent total and the remembered count. */
 export function resetBudgetCache(): void {
   pending = 0;
   lastFlush = 0;
+  memo = null;
 }
 
 /** Adds rows to today's counter, and writes it at most every few minutes. */
@@ -129,9 +146,14 @@ export async function spend(
       // read yesterday's total while it still matters.
       expirationTtl: 3 * 24 * 60 * 60
     });
+    // The memo follows the write, so the count it serves never goes backwards:
+    // the rows just spent are in it, and the guard trips on them.
+    memo = { day, rows: current + add, at: now };
   } catch {
-    // A failed write must not fail a request. The rows go back in the queue.
+    // A failed write must not fail a request. The rows go back in the queue,
+    // and the memo is dropped so the next read sees what KV really holds.
     pending += add;
+    memo = null;
   }
 }
 
@@ -141,9 +163,21 @@ export interface Budget {
   tripped: boolean;
 }
 
-/** Today's count. A KV that cannot answer reads as zero, so it never blocks. */
+/**
+ * Today's count. A KV that cannot answer reads as zero, so it never blocks.
+ *
+ * One read serves every request for the next minute: the rows counted in this
+ * isolate but not yet written are added to it, so the answer is never behind
+ * what this isolate has charged.
+ */
 export async function readBudget(env: BudgetEnv, now: number = Date.now()): Promise<Budget> {
   const day = utcDay(now);
+
+  if (memo && memo.day === day && now - memo.at < READ_MEMO_MS) {
+    const rows = memo.rows + pending;
+    return { day, rows, tripped: rows >= GUARD_ROWS };
+  }
+
   let rows = 0;
   try {
     const raw = await env.STATUS_KV?.get(budgetKey(day));
@@ -151,7 +185,9 @@ export async function readBudget(env: BudgetEnv, now: number = Date.now()): Prom
   } catch {
     rows = 0;
   }
-  return { day, rows, tripped: rows >= GUARD_ROWS };
+  memo = { day, rows, at: now };
+  const total = rows + pending;
+  return { day, rows: total, tripped: total >= GUARD_ROWS };
 }
 
 /**

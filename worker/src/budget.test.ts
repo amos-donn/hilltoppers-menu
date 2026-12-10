@@ -51,6 +51,22 @@ const withoutDb = (): Env => ({ RATINGS_DB: NO_D1, STATUS_KV: kv }) as unknown a
 
 const get = (path: string) => new Request(`https://example.org${path}`);
 
+/** A KV handle that counts its reads, to prove one read serves a burst. */
+function countingKv(target: KVNamespace, counter: { gets: number }): KVNamespace {
+  return new Proxy(target, {
+    get(source, property) {
+      if (property === 'get') {
+        return async (...args: unknown[]) => {
+          counter.gets += 1;
+          return (source.get as unknown as (...a: unknown[]) => Promise<unknown>)(...args);
+        };
+      }
+      const value = Reflect.get(source, property, source);
+      return typeof value === 'function' ? value.bind(source) : value;
+    }
+  }) as KVNamespace;
+}
+
 beforeAll(async () => {
   mf = new Miniflare({
     modules: true,
@@ -118,7 +134,42 @@ describe("the day's counter", () => {
     await kv.put(budgetKey(DAY), String(GUARD_ROWS - 1));
     expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).tripped).toBe(false);
     await kv.put(budgetKey(DAY), String(GUARD_ROWS));
+    // The answer is kept for a minute, so a test that changes KV says so.
+    resetBudgetCache();
     expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).tripped).toBe(true);
+  });
+
+  test('one KV read serves a minute of requests, and then asks again', async () => {
+    const at = Date.parse(`${DAY}T12:00:00Z`);
+    await kv.put(budgetKey(DAY), '1000');
+    resetBudgetCache();
+
+    const counter = { gets: 0 };
+    const watched = countingKv(kv, counter);
+    for (let request = 0; request < 5; request++) {
+      const budget = await readBudget({ STATUS_KV: watched } as BudgetEnv, at + request * 1000);
+      expect(budget.rows).toBe(1000);
+      expect(budget.tripped).toBe(false);
+    }
+    expect(counter.gets).toBe(1);
+
+    // Past the minute it asks KV again, so a count written elsewhere is seen.
+    await kv.put(budgetKey(DAY), '2000');
+    const later = await readBudget({ STATUS_KV: watched } as BudgetEnv, at + 61_000);
+    expect(later.rows).toBe(2000);
+    expect(counter.gets).toBe(2);
+  });
+
+  test('a spend moves the remembered count forward, never back', async () => {
+    await kv.put(budgetKey(DAY), '1000');
+    resetBudgetCache();
+    expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).rows).toBe(1000);
+
+    await spend({ STATUS_KV: kv } as BudgetEnv, 5000, { flush: true });
+    const after = await readBudget({ STATUS_KV: kv } as BudgetEnv);
+    expect(after.rows).toBe(6000);
+    // The same number KV holds, so the kept answer can never hide a bigger one.
+    expect(Number(await kv.get(budgetKey(DAY)))).toBe(6000);
   });
 
   test('resets at midnight, and only once', async () => {

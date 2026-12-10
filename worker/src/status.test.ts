@@ -6,11 +6,11 @@
  * database handle that throws if anything touches it, and the tick is given a
  * stubbed site and a stubbed route table so no test leaves the machine.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Miniflare } from 'miniflare';
 import worker from './index';
-import { STATUS_KEY, refreshStatus, type StatusEnv } from './status';
+import { STATUS_KEY, refreshStatus, resetStatusCache, type StatusEnv } from './status';
 import { dispatch } from './dispatch';
 import { CHECKS, CLASSES, RUN_ROWS, SITE_ORIGIN, buildPayload } from '../../scripts/status-lib.js';
 
@@ -26,6 +26,22 @@ const NO_D1 = new Proxy({} as D1Database, {
     throw new Error('the status path must not read D1');
   }
 });
+
+/** A KV handle that counts its reads, to prove one read serves a burst. */
+function countingKv(target: KVNamespace, counter: { gets: number }): KVNamespace {
+  return new Proxy(target, {
+    get(source, property) {
+      if (property === 'get') {
+        return async (...args: unknown[]) => {
+          counter.gets += 1;
+          return (source.get as unknown as (...a: unknown[]) => Promise<unknown>)(...args);
+        };
+      }
+      const value = Reflect.get(source, property, source);
+      return typeof value === 'function' ? value.bind(source) : value;
+    }
+  }) as KVNamespace;
+}
 
 const env = (): StatusEnv => ({ RATINGS_DB: NO_D1, STATUS_KV: kv }) as unknown as StatusEnv;
 
@@ -164,6 +180,9 @@ afterAll(async () => {
 });
 
 describe('GET /status.json', () => {
+  // The answer is kept in memory for half a minute; each test starts without it.
+  beforeEach(() => resetStatusCache());
+
   test('answers from KV alone, with open CORS and no caching', async () => {
     const stored = { lastCheckAt: '2026-12-09T14:20Z', open: null, rows: [] };
     await kv.put(STATUS_KEY, JSON.stringify(stored));
@@ -203,6 +222,37 @@ describe('GET /status.json', () => {
     );
     expect(response.status).toBe(405);
     expect(await response.json()).toMatchObject({ error: 'Only GET is allowed.' });
+  });
+
+  // The free plan allows 100,000 KV reads a day, and the alert on 10 December
+  // was half of that spent. A visit must therefore cost no read of its own.
+  test('a burst of page views shares one KV read', async () => {
+    await kv.put(STATUS_KEY, JSON.stringify({ lastCheckAt: '2026-12-09T14:25Z', open: null, rows: [] }));
+    resetStatusCache();
+
+    const counter = { gets: 0 };
+    const watched = { RATINGS_DB: NO_D1, STATUS_KV: countingKv(kv, counter) } as unknown as StatusEnv;
+    for (let visit = 0; visit < 5; visit++) {
+      const response = await worker.fetch(new Request('https://example.org/status.json'), watched);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      expect(await response.json()).toMatchObject({ lastCheckAt: '2026-12-09T14:25Z' });
+    }
+    expect(counter.gets).toBe(1);
+  });
+
+  test('the tick serves its new answer without a KV read of its own', async () => {
+    await kv.delete(STATUS_KEY);
+    resetStatusCache();
+    await refreshStatus(env(), Date.now(), { fetch: siteOk(), dispatch: routesOk(), gapMs: 0, confirmGapMs: 0 });
+
+    const counter = { gets: 0 };
+    const watched = { RATINGS_DB: NO_D1, STATUS_KV: countingKv(kv, counter) } as unknown as StatusEnv;
+    const response = await worker.fetch(new Request('https://example.org/status.json'), watched);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as any;
+    expect(body.lastCheckAt).toBeTruthy();
+    expect(counter.gets).toBe(0);
   });
 });
 

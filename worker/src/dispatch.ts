@@ -23,12 +23,26 @@ import {
   readEarlier,
   rowsFor,
   spend,
+  type Budget,
   type BudgetEnv
 } from './budget';
 
 export type Env = RatingsEnv & MenuEnv & VotesEnv & BudgetEnv;
 
-export async function dispatch(request: Request, env: Env): Promise<Response> {
+export interface DispatchOptions {
+  /**
+   * The tick's own budget answer. It reads the counter once for the whole round
+   * of checks, and each check then pays no KV read of its own. The rows a check
+   * reads are still charged, by `spend` below.
+   */
+  budget?: Budget;
+}
+
+export async function dispatch(
+  request: Request,
+  env: Env,
+  options: DispatchOptions = {}
+): Promise<Response> {
   const { pathname } = new URL(request.url);
   const method = request.method;
 
@@ -36,7 +50,7 @@ export async function dispatch(request: Request, env: Env): Promise<Response> {
 
   // One KV read, and only a read route can be answered from the bundle: a vote
   // or a rating must reach the database even on the day the allowance is spent.
-  const budget = await readBudget(env);
+  const budget = options.budget ?? (await readBudget(env));
   if (method === 'GET' && budget.tripped) {
     const earlier = await readEarlier(env);
     const answer = earlier ? earlierAnswer(request, earlier, budget) : null;

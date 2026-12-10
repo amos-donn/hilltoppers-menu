@@ -29,7 +29,8 @@ import {
   sortChecks,
 } from '../../scripts/status-lib.js';
 import { dispatch, type Env } from './dispatch';
-import { json, preflight } from './http';
+import { readBudget, type BudgetEnv } from './budget';
+import { corsHeaders, json, preflight } from './http';
 
 /** The tick needs the store. A request may reach a Worker whose deploy predates it. */
 export interface StatusEnv extends Env {
@@ -40,6 +41,24 @@ export type WorkerEnv = Env & { STATUS_KV?: KVNamespace };
 
 /** The one key the tick writes and the route reads. */
 export const STATUS_KEY = 'status';
+
+/**
+ * How long the answer is kept in memory.
+ *
+ * A page view used to cost one KV read here, and the banner asks with
+ * `cache: 'no-store'`, so a browser cache could not help. The file changes
+ * every five minutes and the banner is happy with an answer five minutes old,
+ * so half a minute in memory is safe and a burst of visitors shares one read.
+ * The response still says `no-store`: a browser always asks, and the Worker
+ * answers from memory without touching KV.
+ */
+const STATUS_MEMO_MS = 30 * 1000;
+let served: { body: string; at: number } | null = null;
+
+/** Tests only: forget the answer kept in memory. */
+export function resetStatusCache(): void {
+  served = null;
+}
 
 const BODY_KEEP = 200;
 const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
@@ -135,10 +154,16 @@ export async function refreshStatus(
   const route = deps.dispatch ?? dispatch;
   const log = deps.log ?? ((line: string) => console.log('[status]', line));
   log(`starting at ${minute(nowMs)}`);
+
+  // One read of the day's counter for the whole round: the checks are the
+  // Worker's own monitoring, and each would otherwise read the same key again.
+  // The rows they read are charged by `spend` as usual.
+  const budget = await readBudget(env as BudgetEnv, nowMs);
+
   const { checks } = await runChecks({
     log,
     fetch: call,
-    route: (request: Request) => route(request, env as Env),
+    route: (request: Request) => route(request, env as Env, { budget }),
     now: nowMs,
     timeoutMs: 8000,
     userAgent: USER_AGENT,
@@ -150,7 +175,11 @@ export async function refreshStatus(
   const sorted = sortChecks(checks as Check[]);
   const at = sorted.length ? sorted[sorted.length - 1].at : minute(nowMs);
   const state = advanceStatus(base, { at, checks: sorted }, new Date(nowMs)) as unknown as StatusState;
-  await env.STATUS_KV.put(STATUS_KEY, JSON.stringify(state));
+  const written = JSON.stringify(state);
+  await env.STATUS_KV.put(STATUS_KEY, written);
+  // The tick just wrote the answer, so `GET /status.json` serves it from memory
+  // at once: a page view right after a tick costs no KV read either.
+  served = { body: written, at: nowMs };
 
   const open = (state as { open?: { id?: string } | null }).open;
   return {
@@ -176,10 +205,28 @@ export async function handleStatus(request: Request, env: WorkerEnv): Promise<Re
   if (!env.STATUS_KV) {
     return json({ error: 'No status store is set up.' }, 503, NO_STORE);
   }
+
+  const now = Date.now();
+  if (served && now - served.at < STATUS_MEMO_MS) {
+    return new Response(served.body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...corsHeaders(), ...NO_STORE }
+    });
+  }
+
   try {
     const stored = await env.STATUS_KV.get(STATUS_KEY, 'json');
-    if (!stored) return json({ error: 'No status check has run yet.' }, 404, NO_STORE);
-    return json(stored, 200, NO_STORE);
+    if (!stored) {
+      // A missing key is not remembered, so the page answers the moment the
+      // first tick writes one.
+      return json({ error: 'No status check has run yet.' }, 404, NO_STORE);
+    }
+    const body = JSON.stringify(stored);
+    served = { body, at: now };
+    return new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...corsHeaders(), ...NO_STORE }
+    });
   } catch (error) {
     console.error('[status] the status file could not be read', error);
     return json({ error: 'The status file could not be read.' }, 503, NO_STORE);
