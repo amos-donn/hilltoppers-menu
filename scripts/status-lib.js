@@ -40,7 +40,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 8;
+export const ASSET_VERSION = 9;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -1166,6 +1166,107 @@ export function formatDuration(ms) {
   return `${rest}m`;
 }
 
+// --- the hour card --------------------------------------------------------
+// The card behind one bar of the history grid. It repeats the recorded hour and
+// the recorded incidents, and nothing else: an hour it cannot read says no
+// state at all.
+
+/** The five words an hour can say. Nothing is claimed about an hour beyond these. */
+export const HOUR_WORDS = {
+  green: 'All checks passed',
+  amber: 'Slow answers',
+  red: 'Failed checks',
+  missed: 'No checks yet',
+  later: 'Not reached yet',
+};
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** "Fri 11 Dec, 14:00–15:00 UTC": the page names UTC everywhere, so this does too. */
+export function hourRange(day, hour) {
+  const from = Date.parse(`${day}T${pad2(hour)}:00:00Z`);
+  if (!Number.isFinite(from)) return '';
+  const ends = hour === 23 ? '24:00' : `${pad2(hour + 1)}:00`;
+  return `${WEEKDAYS[new Date(from).getUTCDay()]} ${formatDay(from)}, ${pad2(hour)}:00–${ends} UTC`;
+}
+
+/** "07:05", the UTC clock time of an instant. */
+function clockUtc(ms) {
+  const d = new Date(ms);
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+/** One span, with the day said once when both ends are on the same day. */
+export function formatSpan(fromMs, toMs) {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return '';
+  if (dayKey(fromMs) === dayKey(toMs)) {
+    return `${formatDay(fromMs)} ${clockUtc(fromMs)}–${clockUtc(toMs)} UTC`;
+  }
+  return `${formatUtc(fromMs)} – ${formatUtc(toMs)}`;
+}
+
+/**
+ * The incidents whose span touches one UTC hour. An incident that ended as the
+ * hour began, or starts as it ends, is not in it: nothing is widened to make a
+ * bar look busier than the record says.
+ */
+export function incidentsInHour(incidents, day, hour, nowMs = Date.now()) {
+  const from = Date.parse(`${day}T${pad2(hour)}:00:00Z`);
+  if (!Number.isFinite(from)) return [];
+  const to = from + HOUR_MS;
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  return (incidents || []).filter((incident) => {
+    const start = Date.parse(incident && incident.start);
+    if (!Number.isFinite(start)) return false;
+    const end = incident.end ? Date.parse(incident.end) : now;
+    if (!Number.isFinite(end)) return false;
+    return start < to && end > from;
+  });
+}
+
+/** One incident's line: its short name, its own span, and how long it lasted. */
+export function incidentSpan(incident, nowMs = Date.now()) {
+  const start = Date.parse(incident && incident.start);
+  if (!Number.isFinite(start)) return '';
+  const name = String(incident.short || incident.title || 'Incident');
+  const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  if (!incident.end) {
+    return `${name} · from ${formatUtc(start)} · ${formatDuration(now - start)} so far`;
+  }
+  const end = Date.parse(incident.end);
+  if (!Number.isFinite(end)) return name;
+  return `${name} · ${formatSpan(start, end)} · lasted ${formatDuration(end - start)}`;
+}
+
+/**
+ * What one bar's card says, in the order the page prints it: the hour, its
+ * state in words, then up to two incidents that touched it and the count of the
+ * rest. A quiet hour says "No incidents reported".
+ */
+export function hourCard(entry = {}) {
+  const nowMs = Number.isFinite(Number(entry.now)) ? Number(entry.now) : Date.now();
+  const found = incidentsInHour(entry.incidents, entry.day, Number(entry.hour), nowMs);
+  const shown = found.slice(0, 2).map((incident) => incidentSpan(incident, nowMs));
+  return {
+    time: hourRange(entry.day, Number(entry.hour)),
+    state: HOUR_WORDS[entry.state] || '',
+    incidents: shown,
+    more: found.length - shown.length,
+    quiet: found.length === 0,
+  };
+}
+
+/** The bar's own label: the card in one sentence, for a screen reader. */
+export function hourLabel(entry = {}) {
+  const card = hourCard(entry);
+  const parts = [card.time, card.state].filter(Boolean);
+  for (const incident of card.incidents) parts.push(incident.split(' · ')[0]);
+  if (card.more) parts.push(`and ${card.more} more`);
+  if (card.quiet) parts.push('No incidents reported');
+  return parts.filter(Boolean).join('. ');
+}
+
 /** One percentage, shown only when checks are behind it. */
 export function formatPercent(failed, made) {
   if (!made) return null;
@@ -1402,13 +1503,6 @@ function incidentCovers(incident, from, to, nowMs) {
 }
 
 /** The hour states. `later` has not happened yet; `missed` has no checks. */
-const CELL_TEXT = {
-  green: 'no incident recorded',
-  amber: 'some checks were slow or failed',
-  red: 'site or ratings were down',
-  missed: 'the checks did not run in this hour',
-  later: 'later today',
-};
 
 function stateFromChecks(checksInHour) {
   const classes = checksInHour.map(classifyCheck).filter(Boolean);
@@ -1938,18 +2032,23 @@ function stateCard(payload, open, nowMs) {
   );
 }
 
-function historyHtml(payload) {
+function historyHtml(payload, nowMs) {
   const rows = payload.rows || [];
+  const incidents = Array.isArray(payload.incidents) ? payload.incidents : [];
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   const body = rows
     .map((row) => {
+      const day = escapeHtml(formatDay(Date.parse(`${row.day}T00:00:00Z`)));
       const bars = row.cells
         .map((cell, hour) => {
-          const time = `${row.day} ${String(hour).padStart(2, '0')}:00 UTC`;
-          const note =
-            cell.note ||
-            (cell.checked && cell.state === 'green' ? 'every check passed' : CELL_TEXT[cell.state]) ||
-            'no report';
-          return `<span class="bar bar--${cell.state}" title="${escapeHtml(`${time} — ${note}`)}"></span>`;
+          // One bar is one button, so Tab reaches it and the card can follow it.
+          // Its label is the card in one sentence, for a reader with no pointer.
+          const label = hourLabel({ day: row.day, hour, state: cell.state, incidents, now });
+          return (
+            `<button type="button" class="bar bar--${cell.state}" data-at="${row.day}T${String(
+              hour
+            ).padStart(2, '0')}" aria-label="${escapeHtml(label)}"></button>`
+          );
         })
         .join('');
       const uptime = uptimeText(row.uptime);
@@ -1959,7 +2058,7 @@ function historyHtml(payload) {
         `<span class="row-day">${escapeHtml(formatDay(Date.parse(`${row.day}T00:00:00Z`)))}</span>` +
         (uptime ? `<span class="row-uptime">${escapeHtml(uptime)}</span>` : '') +
         `</div>` +
-        `<div class="row-bars" aria-hidden="true">${bars}</div>` +
+        `<div class="row-bars" role="group" aria-label="Hours of ${day}">${bars}</div>` +
         `</li>`
       );
     })
@@ -1989,6 +2088,7 @@ function historyHtml(payload) {
           payload.notes.trend
         )}. Amber, not an incident.</p>`
       : '') +
+    `<div class="bar-card" id="bar-card" role="tooltip" hidden></div>` +
     `</section>`
   );
 }
@@ -2033,7 +2133,7 @@ export function renderStatusHtml(payload, now = new Date()) {
     stateCard(source, open, nowMs) +
     `<p class="honesty">Before 9 December 2026 we did not check every hour. A green day means no incident was recorded.</p>` +
     `<section class="figures" aria-label="Downtime">${(source.windows || []).map(figureHtml).join('')}</section>` +
-    historyHtml(source) +
+    historyHtml(source, nowMs) +
     `<section class="incidents" aria-label="Incidents"><h2 class="section-title">Incidents</h2>${list}</section>`
   );
 }

@@ -312,12 +312,55 @@
         height: 32px;
       }
 
+      /* One bar is one button: it takes focus, and it answers a pointer. It
+         grows upward on a transform, so no row and no card ever moves. */
       .bar {
+        position: relative;
         flex: 1 1 0;
         max-width: 14px;
         min-width: 2px;
+        padding: 0;
+        border: 0;
         border-radius: 2px;
         background: var(--track);
+        appearance: none;
+        -webkit-appearance: none;
+        font: inherit;
+        cursor: pointer;
+        transform-origin: bottom center;
+        transition: transform 120ms ease-out;
+      }
+
+      /* Two bars out on each side, each a step smaller than the one before.
+         These come first, so the bar under the pointer always keeps the tallest
+         step when it is also a neighbour of another bar. */
+      .bar:hover + .bar,
+      .bar:focus-visible + .bar,
+      .bar:has(+ .bar:hover),
+      .bar:has(+ .bar:focus-visible) {
+        transform: scaleY(1.09);
+      }
+
+      .bar:hover + .bar + .bar,
+      .bar:focus-visible + .bar + .bar,
+      .bar:has(+ .bar + .bar:hover),
+      .bar:has(+ .bar + .bar:focus-visible) {
+        transform: scaleY(1.04);
+      }
+
+      .bar:hover,
+      .bar:focus-visible {
+        z-index: 2;
+        transform: scaleY(1.18);
+      }
+
+      .bar:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+
+      .bar:focus:not(:focus-visible) {
+        outline: none;
       }
 
       .bar--green {
@@ -344,6 +387,46 @@
           var(--muted) 2px 3px
         );
         opacity: 0.55;
+      }
+
+      /* The card behind one bar. Fixed, so no card edge is ever cut off by the
+         history box; the script keeps it inside the window and flips it. */
+      .bar-card {
+        position: fixed;
+        z-index: 40;
+        width: max-content;
+        max-width: min(260px, calc(100vw - 16px));
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #ffffff;
+        box-shadow: 0 2px 8px rgba(17, 17, 17, 0.07);
+        font-size: 12px;
+        line-height: 1.45;
+        text-align: left;
+        pointer-events: none;
+      }
+
+      .bar-card[hidden] {
+        display: none;
+      }
+
+      .bar-card-time {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bar-card-state {
+        margin: 2px 0 0;
+        color: var(--text);
+      }
+
+      .bar-card-line {
+        margin: 4px 0 0;
+        color: var(--muted);
+        overflow-wrap: anywhere;
       }
 
       .legend {
@@ -475,6 +558,12 @@
         margin: 0 0 4px;
       }
 
+      @media (prefers-reduced-motion: reduce) {
+        .bar {
+          transition: none;
+        }
+      }
+
       @media (max-width: 560px) {
         .figures {
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -564,12 +653,125 @@
     <script type="module">
       // The version on the module URL keeps a cached script from pairing with a
       // newer page. Bump it whenever status-lib.js changes.
-      import { WORKER_ORIGIN, renderStatusHtml } from './scripts/status-lib.js?v=8';
+      import {
+        WORKER_ORIGIN,
+        hourCard,
+        renderStatusHtml,
+      } from './scripts/status-lib.js?v=9';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {
         target.innerHTML = `<p class="failed">${text}</p>`;
       };
+
+      // One shared card serves every bar. A bar answers a pointer, the keyboard
+      // and one tap; the card takes no clicks, so it never blocks a bar.
+      function wireBars(status) {
+        const card = document.getElementById('bar-card');
+        if (!card) return;
+        const gap = 8;
+        let shownFor = null;
+
+        const hourOf = (bar) => {
+          const at = String(bar.dataset.at || '');
+          return {
+            day: at.slice(0, 10),
+            hour: Number(at.slice(11, 13)),
+            state: (String(bar.className).match(/bar--([a-z]+)/) || [])[1] || '',
+          };
+        };
+
+        // Keep the card inside the window: shift it at the edges, and put it
+        // below the bar when there is no room above, lowest rows included.
+        const place = (bar) => {
+          const rect = bar.getBoundingClientRect();
+          card.style.left = '0px';
+          card.style.top = '0px';
+          const box = card.getBoundingClientRect();
+          let left = rect.left + rect.width / 2 - box.width / 2;
+          left = Math.max(gap, Math.min(left, window.innerWidth - box.width - gap));
+          let top = rect.top - box.height - gap;
+          if (top < gap) top = rect.bottom + gap;
+          if (top + box.height > window.innerHeight - gap) {
+            top = window.innerHeight - box.height - gap;
+          }
+          card.style.left = `${Math.round(left)}px`;
+          card.style.top = `${Math.round(Math.max(gap, top))}px`;
+        };
+
+        const line = (className, text) => {
+          const p = document.createElement('p');
+          p.className = className;
+          p.textContent = text;
+          return p;
+        };
+
+        const show = (bar) => {
+          const info = hourCard({
+            ...hourOf(bar),
+            incidents: status.incidents || [],
+            now: Date.now(),
+          });
+          card.textContent = '';
+          if (info.time) card.append(line('bar-card-time', info.time));
+          if (info.state) card.append(line('bar-card-state', info.state));
+          for (const text of info.incidents) card.append(line('bar-card-line', text));
+          if (info.more) card.append(line('bar-card-line', `and ${info.more} more`));
+          if (info.quiet) card.append(line('bar-card-line', 'No incidents reported'));
+          card.hidden = false;
+          shownFor = bar;
+          place(bar);
+        };
+
+        const hide = () => {
+          card.hidden = true;
+          shownFor = null;
+        };
+
+        // Hover, for a mouse only: a tap must not show the card and then hide it
+        // again through the mouse events a touch also sends.
+        target.addEventListener('pointerover', (event) => {
+          if (event.pointerType !== 'mouse') return;
+          const bar = event.target.closest('.bar');
+          if (bar) show(bar);
+        });
+        target.addEventListener('pointerout', (event) => {
+          if (event.pointerType !== 'mouse') return;
+          const bar = event.target.closest('.bar');
+          if (bar && !bar.contains(event.relatedTarget)) hide();
+        });
+
+        // One tap shows the card; a tap anywhere else hides it.
+        document.addEventListener('click', (event) => {
+          const onBar = event.target instanceof Element ? event.target.closest('.bar') : null;
+          const touch =
+            event.pointerType === 'touch' ||
+            event.pointerType === 'pen' ||
+            (event.pointerType === undefined &&
+              event.detail > 0 &&
+              window.matchMedia('(hover: none)').matches);
+          if (!touch) return;
+          if (onBar) show(onBar);
+          else hide();
+        });
+
+        // Tab reaches every bar, and the same card follows the focus.
+        target.addEventListener('focusin', (event) => {
+          const bar = event.target.closest('.bar');
+          if (bar) show(bar);
+        });
+        target.addEventListener('focusout', (event) => {
+          const bar = event.target.closest('.bar');
+          if (bar && bar !== event.relatedTarget) hide();
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') hide();
+        });
+
+        // A card fixed to the window cannot follow a scroll, so it goes.
+        window.addEventListener('scroll', hide, { passive: true });
+        window.addEventListener('resize', hide);
+      }
 
       // The Worker's tick writes this every five minutes and answers from its own
       // store, so it is the first choice. The copy on this site is the fallback:
@@ -597,6 +799,7 @@
 
       if (data) {
         target.innerHTML = renderStatusHtml(data, new Date());
+        wireBars(data);
       } else {
         failed('The status data could not be read. Try again in a minute.');
         console.error('[status]', lastError);

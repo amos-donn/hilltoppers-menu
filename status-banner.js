@@ -7,7 +7,7 @@
 (function () {
   var STYLE_ID = 'incident-banner-style';
   // Versioned so a cached script never pairs with a newer banner loader.
-  var LIB = './scripts/status-lib.js?v=8';
+  var LIB = './scripts/status-lib.js?v=9';
   var WORKER = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev/status.json';
   var SITE = './status-now.json';
 

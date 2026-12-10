@@ -24,7 +24,11 @@ import {
   classifyCheck,
   formatPercent,
   formatUptime,
+  hourCard,
+  hourLabel,
+  incidentSpan,
   incidentsFor,
+  incidentsInHour,
   renderStatusHtml,
   staleInfo,
 } from './status-lib.js';
@@ -135,7 +139,7 @@ test('(a) a past day with no checks is green and shows no percentage', async () 
   assert.equal(row.length, 1);
   assert.equal(row.find('.row-uptime').length, 0, 'no uptime text on a day with no checks');
   assert.match(row.find('.row-icon').attr('class'), /row-icon--ok/);
-  assert.match(row.find('.bar').first().attr('title'), /no incident recorded/);
+  assert.match(row.find('.bar').first().attr('aria-label'), /All checks passed/);
 });
 
 test('(a) a day with checks shows its real uptime and the failure', () => {
@@ -152,6 +156,7 @@ test('(a) a day with checks shows its real uptime and the failure', () => {
   assert.match(row.text(), /94\.4% uptime/);
   assert.match(row.find('.row-icon').attr('class'), /row-icon--bad/);
   assert.match(row.find('.bar').eq(10).attr('class'), /bar--red/, 'the hour of the failure is red');
+  assert.match(row.find('.bar').eq(10).attr('aria-label'), /Failed checks/, 'and it says so');
   assert.match(row.find('.bar').eq(9).attr('class'), /bar--green/);
   assert.match(row.find('.bar').eq(23).attr('class'), /bar--red/, 'the open incident still covers the day');
 });
@@ -182,7 +187,7 @@ test('(a) an open incident shows red at the top and in the grid', () => {
   }
 });
 
-test('(a) the tooltip and the one honesty line are there', async () => {
+test('(a) every bar carries the card as its own label, and the grid is not hidden', async () => {
   const data = await readJson('status-data.json');
   const page = buildPayload(data, NOW);
   const $ = cheerio.load(renderStatusHtml(page, NOW));
@@ -193,10 +198,17 @@ test('(a) the tooltip and the one honesty line are there', async () => {
     'Before 9 December 2026 we did not check every hour. A green day means no incident was recorded.'
   );
 
-  const titles = $('.bar').map((i, el) => $(el).attr('title')).get();
-  assert.ok(titles.some((title) => /no incident recorded/.test(title)));
-  assert.ok(titles.some((title) => /covered by an incident/.test(title)));
-  assert.ok(titles.some((title) => /^2026-12-09 13:00 UTC — /.test(title)));
+  const labels = $('.bar').map((i, el) => $(el).attr('aria-label')).get();
+  assert.equal(labels.length, $('.bar').length, 'every bar has a label');
+  assert.ok(
+    labels.every((label) => /^\w{3} \d{1,2} \w{3}, \d{2}:00–\d{2}:00 UTC\. /.test(label)),
+    'each label starts with the day and the hour it stands for'
+  );
+  assert.ok(labels.some((label) => /All checks passed/.test(label)));
+  assert.ok(labels.some((label) => /No incidents reported/.test(label)));
+  assert.ok(labels.some((label) => /Wed 09 Dec, 13:00–14:00 UTC/.test(label)), 'the label names its hour');
+  assert.equal($('.bar[title]').length, 0, 'no native tooltip sits over the card');
+  assert.equal($('.row-bars[aria-hidden]').length, 0, 'a reader can reach every bar');
 });
 
 test('(a) a future hour stays empty, never green', () => {
@@ -748,7 +760,7 @@ test('(h) an hour whose checks did not run has its own state and reason', () => 
 
   const $ = cheerio.load(renderStatusHtml(next, new Date('2026-12-09T12:00:00Z')));
   assert.equal($('.bar--missed').length, 3, 'no grey hours: they are drawn as missed');
-  assert.match($('.bar--missed').first().attr('title'), /the checks did not run in this hour/);
+  assert.match($('.bar--missed').first().attr('aria-label'), /No checks yet/);
   assert.match($('.legend').text(), /Checks did not run/);
 });
 
@@ -785,4 +797,130 @@ test('(h) the run covers every page, route, the file, the build and the assets',
   ]) {
     assert.ok(NAMES.includes(name), `${name} is checked every five minutes`);
   }
+});
+
+test('(i) one card serves the grid, and it starts hidden', () => {
+  const $ = cheerio.load(renderStatusHtml(payloadOf(fixtures.healthy), NOW));
+  assert.equal($('.bar-card').length, 1, 'one card, not one per bar');
+  assert.equal($('#bar-card').attr('role'), 'tooltip');
+  assert.notEqual($('#bar-card').attr('hidden'), undefined, 'hidden until a bar is picked');
+  assert.equal(
+    $('.bar').filter((i, el) => $(el).attr('data-at') === '2026-12-09T13').length,
+    1,
+    'a bar knows the hour it stands for'
+  );
+});
+
+test('(i) the card names the hour, its state, and the incident that touched it', () => {
+  const page = payloadOf(fixtures.readLimit);
+  const card = hourCard({
+    day: TODAY,
+    hour: 14,
+    state: 'red',
+    incidents: page.incidents,
+    now: NOW,
+  });
+
+  assert.equal(card.time, 'Wed 09 Dec, 14:00–15:00 UTC');
+  assert.equal(card.state, 'Failed checks');
+  assert.equal(card.incidents.length, 1);
+  assert.equal(
+    card.incidents[0],
+    'Ratings paused for today · from 09 Dec 14:20 UTC · 10m so far',
+    'the short title, the span and how long it has lasted'
+  );
+  assert.equal(card.more, 0);
+  assert.equal(card.quiet, false);
+
+  // A closed incident says its own span once, and how long it lasted.
+  const closed = { ...page.incidents[0], start: '2026-12-09T07:05Z', end: '2026-12-09T09:35Z' };
+  assert.equal(
+    incidentSpan(closed, NOW),
+    'Ratings paused for today · 09 Dec 07:05–09:35 UTC · lasted 2h 30m'
+  );
+  assert.equal(
+    incidentSpan({ ...closed, start: '2026-12-09T23:10Z', end: '2026-12-10T00:05Z' }, NOW),
+    'Ratings paused for today · 09 Dec 23:10 UTC – 10 Dec 00:05 UTC · lasted 55m',
+    'a span across midnight keeps both days'
+  );
+});
+
+test('(i) the card says nothing it cannot read, and a quiet hour says so', () => {
+  const page = payloadOf(fixtures.healthy);
+  const quiet = hourCard({
+    day: TODAY,
+    hour: 13,
+    state: 'green',
+    incidents: page.incidents,
+    now: NOW,
+  });
+  assert.equal(quiet.state, 'All checks passed');
+  assert.deepEqual(quiet.incidents, []);
+  assert.equal(quiet.quiet, true, 'the card says no incident was reported');
+  assert.equal(quiet.more, 0);
+
+  assert.equal(hourCard({ day: TODAY, hour: 20, state: 'later' }).state, 'Not reached yet');
+  assert.equal(hourCard({ day: TODAY, hour: 9, state: 'missed' }).state, 'No checks yet');
+  assert.equal(hourCard({ day: TODAY, hour: 9, state: 'amber' }).state, 'Slow answers');
+  assert.equal(hourCard({ day: TODAY, hour: 9, state: 'odd' }).state, '', 'no word for an unknown state');
+  assert.equal(hourCard({ day: TODAY, hour: 9 }).state, '');
+});
+
+test('(i) the card lists two incidents at most, and only the hours they touched', () => {
+  const incidents = [
+    { short: 'A', start: '2026-12-09T10:05Z', end: '2026-12-09T10:20Z' },
+    { short: 'B', start: '2026-12-09T10:30Z', end: '2026-12-09T10:45Z' },
+    { short: 'C', start: '2026-12-09T10:50Z', end: '2026-12-09T11:10Z' },
+  ];
+  const card = hourCard({ day: TODAY, hour: 10, state: 'red', incidents, now: NOW });
+  assert.equal(card.incidents.length, 2, 'two lines, no more');
+  assert.equal(card.more, 1);
+  assert.match(card.incidents[0], /^A · /);
+  assert.match(card.incidents[1], /^B · /);
+  assert.match(hourLabel({ day: TODAY, hour: 10, state: 'red', incidents, now: NOW }), /and 1 more$/);
+
+  assert.equal(incidentsInHour(incidents, TODAY, 11).length, 1, 'C runs from 10:50 into 11');
+  assert.equal(incidentsInHour(incidents, TODAY, 9).length, 0);
+
+  // An incident that ends as an hour starts is not in that hour.
+  const edge = [{ short: 'D', start: '2026-12-09T08:00Z', end: '2026-12-09T09:00Z' }];
+  assert.equal(incidentsInHour(edge, TODAY, 9).length, 0);
+  assert.equal(incidentsInHour(edge, TODAY, 8).length, 1);
+});
+
+test('(i) a bar grows on a transform, and the card follows the pointer, Tab and a tap', async () => {
+  const { html } = await backLinks();
+
+  // Growth is a transform with a fixed origin: nothing below or beside moves.
+  assert.match(html, /transform-origin: bottom center/);
+  assert.match(html, /transform: scaleY\(1\.18\)/, 'the bar under the pointer is tallest');
+  assert.match(html, /transform: scaleY\(1\.09\)/, 'its neighbour is taller');
+  assert.match(html, /transform: scaleY\(1\.04\)/, 'and the one past that, less');
+  assert.match(html, /\.bar:hover \+ \.bar,\s*\n\s*\.bar:focus-visible \+ \.bar,/, 'both sides grow');
+  assert.doesNotMatch(
+    html,
+    /\.bar:hover[^{]*\{[^}]*height:/,
+    'a hovered bar never changes its own height in the layout'
+  );
+
+  // A visible ring for the keyboard, and a way out.
+  assert.match(html, /outline: 2px solid var\(--green\)/);
+  assert.match(html, /event\.key === 'Escape'/);
+  assert.match(html, /focusin/, 'Tab shows the same card');
+
+  // A tap shows it; nothing is left to hover alone.
+  assert.match(html, /event\.pointerType === 'touch'/);
+  assert.match(html, /window\.matchMedia\('\(hover: none\)'\)/);
+
+  // It never leaves the window, and it flips when the space above is gone.
+  assert.match(html, /position: fixed/);
+  assert.match(html, /max-width: min\(260px, calc\(100vw - 16px\)\)/);
+  assert.match(html, /window\.innerWidth - box\.width - gap/);
+  assert.match(html, /if \(top < gap\) top = rect\.bottom \+ gap;/);
+  assert.match(html, /window\.innerHeight - box\.height - gap/);
+
+  // Reduced motion drops the growth animation and still shows the card.
+  const reduced = html.slice(html.indexOf('prefers-reduced-motion'));
+  assert.match(reduced, /\.bar \{\s*transition: none;/);
+  assert.doesNotMatch(reduced.slice(0, 200), /display: none|hidden/, 'the card is not hidden');
 });
