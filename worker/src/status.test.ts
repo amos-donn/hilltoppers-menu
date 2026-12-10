@@ -76,7 +76,7 @@ function siteOk(extra: Record<string, () => Response> = {}): typeof fetch {
     '/': () => page(['<title>Hilltoppers Menu</title>', 'id="menuDisplay"', 'id="scopeAll"'], 50000),
     '/polls': () => page(['Which did you get today?', 'id="lineups"'], 40000),
     '/status': () =>
-      page(['Downtime today (UTC)', 'Incidents'], 6000, `<script type="module" src="./scripts/status-lib.js?v=${VERSION}"></script>`),
+      page(['<h1>Status</h1>', 'id="status-body"'], 6000, `<script type="module" src="./scripts/status-lib.js?v=${VERSION}"></script>`),
     '/dashboard.html': () => page(['ratings dashboard has moved'], 600),
     '/status-banner.js': () => new Response(`var LIB = './scripts/status-lib.js?v=${VERSION}';`),
     [`/scripts/status-lib.js?v=${VERSION}`]: () => new Response(`const ASSET_VERSION = ${VERSION};`),

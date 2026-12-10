@@ -76,6 +76,7 @@ export interface StatusDeps {
   /** Overridable so a test does not wait the confirmation out. */
   gapMs?: number;
   confirmGapMs?: number;
+  log?: (line: string) => void;
 }
 
 const minute = (at: number = Date.now()) => new Date(at).toISOString().slice(0, 16) + 'Z';
@@ -132,7 +133,10 @@ export async function refreshStatus(
 ): Promise<{ checks: number; failed: number; pending: number; open: string | null }> {
   const call = deps.fetch ?? fetch;
   const route = deps.dispatch ?? dispatch;
+  const log = deps.log ?? ((line: string) => console.log('[status]', line));
+  log(`starting at ${minute(nowMs)}`);
   const { checks } = await runChecks({
+    log,
     fetch: call,
     route: (request: Request) => route(request, env as Env),
     now: nowMs,

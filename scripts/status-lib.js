@@ -29,8 +29,8 @@ export const TREND_MIN_MS = 200;
  * use a file older than this: the card and the banner say the checks stopped.
  */
 export const STALE_MS = 45 * MIN_MS;
-/** How long a first failure waits for its second look. */
-export const CONFIRM_MS = 60 * MIN_MS;
+/** How long a first failure waits for its second look: one minute, not one hour. */
+export const CONFIRM_MS = 60 * 1000;
 /** The gap between the two samples that catch a rising time. */
 export const TREND_GAP_MS = 3000;
 /** How much history status-data.json keeps. */
@@ -96,7 +96,7 @@ export const CHECKS = [
     origin: 'site',
     path: '/status',
     page: 'status',
-    markers: ['Downtime today (UTC)', 'Incidents'],
+    markers: ['<h1>Status</h1>', 'id="status-body"'],
     minBytes: 5000,
   },
   {
@@ -1029,18 +1029,26 @@ export async function runChecks(options = {}) {
   const firstPass = CHECKS.filter((def) => !def.second && (!names || names.has(def.name)));
   const secondPass = CHECKS.filter((def) => def.second && (!names || names.has(def.name)));
 
+  const log = options.log || (() => {});
   let checks = [];
-  for (const def of firstPass) checks.push(...(await probeOnce(def, ctx, at, day)));
+  for (const def of firstPass) {
+    log(`probing ${def.name}`);
+    checks.push(...(await probeOnce(def, ctx, at, day)));
+  }
 
   if (secondPass.length) {
     if (checkGap) await sleep(checkGap);
-    for (const def of secondPass) checks.push(...(await probeOnce(def, ctx, at, day)));
+    for (const def of secondPass) {
+      log(`probing ${def.name}`);
+      checks.push(...(await probeOnce(def, ctx, at, day)));
+    }
   }
 
   // The second look: only what failed, one minute later. A gap of 0 means look
   // again at once (a test); null means no second look at all (never in a run).
   const failed = checks.filter((check) => checkFailed(check));
   if (failed.length && confirmGap !== null) {
+    log(`confirming ${failed.map((check) => check.name).join(', ')}`);
     if (confirmGap) await sleep(confirmGap);
     const byName = new Map(checks.map((check) => [check.name, check]));
     for (const check of failed) {
