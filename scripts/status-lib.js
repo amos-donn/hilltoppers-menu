@@ -19,8 +19,13 @@ const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-/** A check slower than this is amber, not an incident. */
-export const SLOW_MS = 3000;
+/** A check slower than this is slow. One slow answer is not enough to colour an hour. */
+export const SLOW_MS = 5000;
+/**
+ * How many slow checks in one hour make the hour amber. One slow answer is a
+ * cold start or a busy moment, not a fault: two in the same hour is a pattern.
+ */
+export const SLOW_REPEATS = 2;
 /** A second sample this much slower than the first is an amber trend. */
 export const TREND_RATIO = 1.5;
 export const TREND_MIN_MS = 200;
@@ -40,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 9;
+export const ASSET_VERSION = 10;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -478,7 +483,7 @@ export const CLASSES = {
     pages: [],
     stops: 'Nothing',
     works: 'Everything',
-    what: 'At least one request took over 3 seconds.',
+    what: 'At least one request took over 5 seconds.',
     means: 'Slow is not an outage. The page may take a moment longer.',
     next: 'Nothing to do. It is a warning, not an incident.',
   },
@@ -1171,7 +1176,7 @@ export function formatDuration(ms) {
 // the recorded incidents, and nothing else: an hour it cannot read says no
 // state at all.
 
-/** The five words an hour can say. Nothing is claimed about an hour beyond these. */
+/** The words an hour can say. Nothing is claimed about an hour beyond these. */
 export const HOUR_WORDS = {
   green: 'All checks passed',
   amber: 'Slow answers',
@@ -1179,6 +1184,16 @@ export const HOUR_WORDS = {
   missed: 'No checks yet',
   later: 'Not reached yet',
 };
+
+/**
+ * An amber hour is either slow or one that answered with nothing. The cell's
+ * `reason` says which; a file written before that field existed has none, and
+ * then the hour keeps the older wording rather than claim what it cannot tell.
+ */
+export function hourStateWords(state, reason) {
+  if (state === 'amber' && reason === 'content') return CLASSES.no_ratings.title;
+  return HOUR_WORDS[state] || '';
+}
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -1250,7 +1265,7 @@ export function hourCard(entry = {}) {
   const shown = found.slice(0, 2).map((incident) => incidentSpan(incident, nowMs));
   return {
     time: hourRange(entry.day, Number(entry.hour)),
-    state: HOUR_WORDS[entry.state] || '',
+    state: hourStateWords(entry.state, entry.reason),
     incidents: shown,
     more: found.length - shown.length,
     quiet: found.length === 0,
@@ -1504,13 +1519,23 @@ function incidentCovers(incident, from, to, nowMs) {
 
 /** The hour states. `later` has not happened yet; `missed` has no checks. */
 
+/**
+ * One hour's state and, when it is not green, the reason the card reads.
+ *
+ * A failure is red. "No dish scores came back" is a content verdict on a route
+ * that answered: amber, because nothing was down. Slow is amber only when it is
+ * real and repeated: two slow checks, or the rising second sample the trend
+ * catches. One slow answer in an hour of good ones is not a fault.
+ */
 function stateFromChecks(checksInHour) {
   const classes = checksInHour.map(classifyCheck).filter(Boolean);
-  // "No dish scores came back" is a content verdict on a route that answered:
-  // an amber hour, not a red one, because nothing was down.
-  if (classes.some((key) => key !== 'slow' && key !== 'no_ratings')) return 'red';
-  if (classes.length || slowTrend(checksInHour)) return 'amber';
-  return 'green';
+  if (classes.some((key) => key !== 'slow' && key !== 'no_ratings')) {
+    return { state: 'red', reason: 'failed' };
+  }
+  if (classes.includes('no_ratings')) return { state: 'amber', reason: 'content' };
+  const slow = classes.filter((key) => key === 'slow').length;
+  if (slow >= SLOW_REPEATS || slowTrend(checksInHour)) return { state: 'amber', reason: 'slow' };
+  return { state: 'green' };
 }
 
 export function incidentView(incident) {
@@ -1627,7 +1652,7 @@ export function buildPayload(data, now = new Date()) {
         return t >= from && t < to;
       });
       if (inHour.length) {
-        cells.push({ state: stateFromChecks(inHour), checked: true });
+        cells.push({ ...stateFromChecks(inHour), checked: true });
         continue;
       }
 
@@ -1635,6 +1660,7 @@ export function buildPayload(data, now = new Date()) {
       if (covering) {
         cells.push({
           state: 'red',
+          reason: 'failed',
           note: `covered by an incident that started ${formatUtc(Date.parse(covering.start))}`,
         });
         continue;
@@ -1654,6 +1680,9 @@ export function buildPayload(data, now = new Date()) {
     const content = dayChecks.filter(
       (check) => checkFailed(check) && classifyCheck(check) === 'no_ratings'
     ).length;
+    // Slowness colours the day only when it is repeated, the same rule the hour
+    // uses: one slow answer does not make today amber.
+    const daySlow = slow >= SLOW_REPEATS || Boolean(slowTrend(dayChecks));
 
     rows.push({
       day: dayKey(dayStart),
@@ -1664,7 +1693,14 @@ export function buildPayload(data, now = new Date()) {
       missed,
       hard: failed - content,
       uptime: made ? ((made - failed) / made) * 100 : null,
-      state: failed - content > 0 ? 'bad' : failed > 0 || slow > 0 ? 'amber' : missed && !made ? 'unknown' : 'ok',
+      state:
+        failed - content > 0
+          ? 'bad'
+          : failed > 0 || daySlow
+            ? 'amber'
+            : missed && !made
+              ? 'unknown'
+              : 'ok',
     });
   }
 
@@ -1840,13 +1876,31 @@ export function advanceStatus(state, run, now = new Date()) {
   hours[hourKey] = bucket;
 
   const bucketFailed = (Number(bucket.failed) || 0) - (Number(bucket.content) || 0);
+  // One slow answer is a cold start, not an amber hour. Two slow answers in the
+  // hour, or the rising second sample, make it amber. The count is the hour's
+  // own, kept in the bucket, so two slow answers in two ticks add up.
+  const slowReal = (Number(bucket.slow) || 0) >= SLOW_REPEATS || Boolean(trend);
   const cellState =
     bucket.inherited === 'red' || bucketFailed > 0
       ? 'red'
-      : bucket.inherited === 'amber' || bucket.content > 0 || bucket.slow > 0 || trend
+      : bucket.inherited === 'amber' || bucket.content > 0 || slowReal
       ? 'amber'
       : 'green';
-  today.cells[hour] = { state: cellState, checked: true };
+  const cellReason =
+    cellState === 'red'
+      ? 'failed'
+      : cellState === 'amber'
+        ? bucket.content > 0
+          ? 'content'
+          : slowReal
+            ? 'slow'
+            : existing && existing.reason
+        : null;
+  today.cells[hour] = {
+    state: cellState,
+    checked: true,
+    ...(cellReason ? { reason: cellReason } : {}),
+  };
 
   // An hour that ended with no checks is not green: it says the checks did not
   // run. This is the only place the grid can learn that, because the tick is
@@ -1871,7 +1925,10 @@ export function advanceStatus(state, run, now = new Date()) {
   today.uptime = today.made ? ((today.made - today.failed) / today.made) * 100 : null;
   today.state = today.hard
     ? 'bad'
-    : today.failed > 0 || today.slow > 0 || today.cells.some((cell) => cell.state === 'amber')
+    : today.failed > 0 ||
+        Number(today.slow) >= SLOW_REPEATS ||
+        Boolean(trend) ||
+        today.cells.some((cell) => cell.state === 'amber')
     ? 'amber'
     : today.cells.some((cell) => cell.state === 'missed')
     ? 'unknown'
@@ -2043,11 +2100,18 @@ function historyHtml(payload, nowMs) {
         .map((cell, hour) => {
           // One bar is one button, so Tab reaches it and the card can follow it.
           // Its label is the card in one sentence, for a reader with no pointer.
-          const label = hourLabel({ day: row.day, hour, state: cell.state, incidents, now });
+          const label = hourLabel({
+            day: row.day,
+            hour,
+            state: cell.state,
+            reason: cell.reason,
+            incidents,
+            now,
+          });
           return (
             `<button type="button" class="bar bar--${cell.state}" data-at="${row.day}T${String(
               hour
-            ).padStart(2, '0')}" aria-label="${escapeHtml(label)}"></button>`
+            ).padStart(2, '0')}"${cell.reason ? ` data-reason="${escapeHtml(cell.reason)}"` : ''} aria-label="${escapeHtml(label)}"></button>`
           );
         })
         .join('');

@@ -92,7 +92,7 @@ const fixtures = {
       detail: '9 dishes came back, none carried a score',
     },
   }),
-  slow: run(Object.fromEntries(CHECKS.map((c) => [c.name, { ms: 4200 }]))),
+  slow: run(Object.fromEntries(CHECKS.map((c) => [c.name, { ms: 6200 }]))),
   trend: run({ stats: { ms: 120 }, 'stats-again': { ms: 900 } }),
 };
 
@@ -797,6 +797,117 @@ test('(h) the run covers every page, route, the file, the build and the assets',
   ]) {
     assert.ok(NAMES.includes(name), `${name} is checked every five minutes`);
   }
+});
+
+test('(j) one slow answer does not colour an hour; two do', () => {
+  // A warm run answers in well under a second. One answer over the slow line is
+  // a cold start, not a fault: the hour stays green and the day stays ok.
+  const one = payloadOf(run({ stats: { ms: 6100 } }));
+  assert.equal(one.rows[0].cells[14].state, 'green', 'one slow answer is not an amber hour');
+  assert.equal(one.rows[0].slow, 1, 'it is still counted as slow');
+  assert.equal(one.rows[0].state, 'ok', 'and the day does not go amber for it');
+  assert.equal(one.incidents.length, 0, 'nothing is an incident');
+
+  const two = payloadOf(run({ stats: { ms: 6100 }, dishes: { ms: 6100 } }));
+  const cell = two.rows[0].cells[14];
+  assert.equal(cell.state, 'amber', 'two slow answers in the hour are amber');
+  assert.equal(cell.reason, 'slow', 'and the cell says why');
+  assert.equal(two.rows[0].state, 'amber', 'the day follows the hour');
+  assert.equal(
+    hourCard({ day: TODAY, hour: 14, state: cell.state, reason: cell.reason, now: NOW }).state,
+    'Slow answers'
+  );
+});
+
+test('(j) a rising second sample still makes the hour amber', () => {
+  const page = payloadOf(fixtures.trend);
+  const cell = page.rows[0].cells[14];
+  assert.equal(cell.state, 'amber', '120 ms then 900 ms is a trend, not one slow answer');
+  assert.equal(cell.reason, 'slow');
+  assert.equal(
+    hourCard({ day: TODAY, hour: 14, state: cell.state, reason: cell.reason, now: NOW }).state,
+    'Slow answers'
+  );
+});
+
+test('(j) a content failure keeps its amber hour and its own words in the card', () => {
+  const page = payloadOf(fixtures.noScores);
+  const cell = page.rows[0].cells[14];
+  assert.equal(cell.state, 'amber', 'a route that answered with nothing is not red');
+  assert.equal(cell.reason, 'content', 'the cell says it was not slowness');
+
+  const $ = cheerio.load(renderStatusHtml(page, NOW));
+  const bar = $(`.bar[data-at="${TODAY}T14"]`);
+  assert.match(bar.attr('class'), /bar--amber/);
+  assert.equal(bar.attr('data-reason'), 'content');
+  assert.match(bar.attr('aria-label'), /No dish carries a score/);
+  assert.doesNotMatch(bar.attr('aria-label'), /Slow answers/, 'not called slow when it was not slow');
+
+  const card = hourCard({ day: TODAY, hour: 14, state: 'amber', reason: 'content', now: NOW });
+  assert.equal(card.state, 'No dish carries a score');
+
+  // A red hour keeps its own words, whatever the reason says.
+  assert.equal(hourCard({ day: TODAY, hour: 14, state: 'red', reason: 'failed', now: NOW }).state, 'Failed checks');
+});
+
+test('(j) a cell written before `reason` existed still shows a full card', () => {
+  const old = hourCard({ day: TODAY, hour: 14, state: 'amber', now: NOW });
+  assert.equal(old.state, 'Slow answers', 'the older wording, not an empty line');
+  assert.equal(old.quiet, true);
+  assert.deepEqual(old.incidents, []);
+  assert.match(hourLabel({ day: TODAY, hour: 14, state: 'amber', now: NOW }), /Slow answers/);
+
+  // The page and the tick both accept a file whose cells carry no reason.
+  const page = payloadOf(fixtures.healthy);
+  page.rows[0].cells[14] = { state: 'amber' };
+  const $ = cheerio.load(renderStatusHtml(page, NOW));
+  const bar = $(`.bar[data-at="${TODAY}T14"]`);
+  assert.match(bar.attr('class'), /bar--amber/);
+  assert.equal(bar.attr('data-reason'), undefined);
+  assert.match(bar.attr('aria-label'), /Slow answers/);
+});
+
+test('(j) the five-minute tick uses the same slow rule and keeps the reason', () => {
+  const baseAt = '2026-12-09T14:00Z';
+  const base = buildPayload({ schema: 3, checks: run({}, baseAt), incidents: [] }, new Date('2026-12-09T14:00:00Z'));
+
+  const one = advanceStatus(
+    base,
+    { at: '2026-12-09T14:05Z', checks: run({ stats: { ms: 6100 } }, '2026-12-09T14:05Z') },
+    new Date('2026-12-09T14:05:00Z')
+  );
+  assert.equal(one.rows[0].cells[14].state, 'green', 'one slow answer in the hour stays green');
+  assert.equal(one.rows[0].cells[14].reason, undefined);
+
+  const two = advanceStatus(
+    one,
+    {
+      at: '2026-12-09T14:10Z',
+      checks: run({ stats: { ms: 6100 }, dishes: { ms: 6100 } }, '2026-12-09T14:10Z'),
+    },
+    new Date('2026-12-09T14:10:00Z')
+  );
+  assert.equal(two.rows[0].cells[14].state, 'amber', 'two slow answers are amber');
+  assert.equal(two.rows[0].cells[14].reason, 'slow');
+
+  const later = advanceStatus(
+    two,
+    { at: '2026-12-09T14:15Z', checks: run({}, '2026-12-09T14:15Z') },
+    new Date('2026-12-09T14:15:00Z')
+  );
+  assert.equal(later.rows[0].cells[14].state, 'amber', 'one good run does not undo it');
+  assert.equal(later.rows[0].cells[14].reason, 'slow', 'and it still says why');
+
+  // An old amber cell with no reason keeps its colour and gains none.
+  const oldFile = buildPayload({ schema: 3, checks: run({}, baseAt), incidents: [] }, new Date('2026-12-09T14:00:00Z'));
+  oldFile.rows[0].cells[14] = { state: 'amber' };
+  const oldNext = advanceStatus(
+    oldFile,
+    { at: '2026-12-09T14:20Z', checks: run({}, '2026-12-09T14:20Z') },
+    new Date('2026-12-09T14:20:00Z')
+  );
+  assert.equal(oldNext.rows[0].cells[14].state, 'amber');
+  assert.equal(oldNext.rows[0].cells[14].reason, undefined, 'no reason is invented for it');
 });
 
 test('(i) one card serves the grid, and it starts hidden', () => {

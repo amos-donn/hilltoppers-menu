@@ -657,7 +657,7 @@
         WORKER_ORIGIN,
         hourCard,
         renderStatusHtml,
-      } from './scripts/status-lib.js?v=9';
+      } from './scripts/status-lib.js?v=10';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {
@@ -678,6 +678,7 @@
             day: at.slice(0, 10),
             hour: Number(at.slice(11, 13)),
             state: (String(bar.className).match(/bar--([a-z]+)/) || [])[1] || '',
+            reason: String(bar.dataset.reason || ''),
           };
         };
 
