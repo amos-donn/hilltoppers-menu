@@ -1,4 +1,10 @@
 {
-  "lastCheckAt": "2026-12-10T00:23Z",
-  "open": null
+  "lastCheckAt": "2026-12-10T01:24Z",
+  "open": null,
+  "openPages": {
+    "menu": null,
+    "polls": null,
+    "status": null,
+    "dashboard": null
+  }
 }
