@@ -103,25 +103,11 @@
       }
 
       /* The section bar is site chrome, so a framed copy of this page draws no
-         bar. A framed copy then keeps one quiet way out, because the bar it
-         would use is gone. Not framed, the page offers no way back of its own:
-         the bar is the way back. */
+         bar. A framed copy also draws no way back of its own: in a frame this
+         page is only its status content. Not framed, the bar's Menu link is
+         the way back. */
       html.framed .topbar-tabs {
         display: none;
-      }
-
-      .back-note {
-        display: none;
-        margin: 0 0 18px;
-        font-size: 13px;
-      }
-
-      html.framed .back-note {
-        display: block;
-      }
-
-      .back-note a {
-        color: var(--text);
       }
 
       h1 {
@@ -668,8 +654,8 @@
       }
     </style>
     <script>
-      // In a frame this page is someone else's content: no section bar, and one
-      // quiet way out where the bar would have been. Comparing the two windows
+      // In a frame this page is someone else's content: no section bar and no
+      // way back of its own, only the status content. Comparing the two windows
       // is allowed across origins; a blocked read counts as framed, the same
       // rule the incident banner follows.
       (function () {
@@ -693,11 +679,6 @@
       </nav>
       <h1>Status</h1>
       <p class="lede">Eighteen checks, every five minutes.</p>
-
-      <p class="back-note">
-        Back to <a href="./" target="_blank" rel="noopener">Hilltoppers Menu</a>. A frame cannot
-        leave this page, so this opens the menu in its own tab.
-      </p>
 
       <div id="status-body">
         <p class="loading">Loading the checks…</p>

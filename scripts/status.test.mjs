@@ -364,24 +364,24 @@ async function backLinks() {
   return { html, $ };
 }
 
-test('(c) the status page keeps one quiet way back, for a frame only', async () => {
+test('(c) the status page has no way back of its own, framed or not', async () => {
   const { html, $ } = await backLinks();
 
-  // Not framed, the bar's Menu link is the way back and the page adds none.
-  assert.equal($('a.back').length, 0, 'no small duplicate link above the title');
+  assert.equal($('a.back').length, 0, 'no small link above the title');
+  assert.equal($('.back-note').length, 0, 'no line under the title either');
+  assert.doesNotMatch($('body').text(), /Back to Hilltoppers Menu/, 'no sentence about a way back');
 
-  // A frame hides the bar, so a framed copy keeps one line, and that line
-  // opens a new tab: a frame must not be navigated to another page.
-  const note = $('.back-note');
-  assert.equal(note.length, 1);
-  assert.equal(note.find('a').attr('href'), './', 'back to the menu page');
-  assert.equal(note.find('a').text().trim(), 'Hilltoppers Menu', 'named as the menu page names itself');
-  assert.equal(note.find('a').attr('target'), '_blank');
-  assert.equal(note.find('a').attr('rel'), 'noopener');
-
-  const css = $('style').map((i, el) => $(el).text()).get().join('\n');
-  assert.match(css, /\.back-note \{\s*display: none;/, 'not drawn when the page is not framed');
-  assert.match(css, /html\.framed \.back-note \{\s*display: block;/, 'drawn in a frame');
+  // The bar is the only way back, and only when the page is not framed: the
+  // one link to the menu page sits inside it.
+  const bar = $('.topbar-tabs');
+  assert.equal(bar.length, 1);
+  assert.equal(bar.find('a[href="./"]').length, 1, 'Menu, inside the bar');
+  assert.equal(
+    $('a').filter((i, el) => $(el).attr('href') === './' && $(el).closest('.topbar-tabs').length === 0)
+      .length,
+    0,
+    'no other link to the menu page'
+  );
 
   // One version, asked for by the page and by the script that loads the bar.
   assert.match(html, new RegExp(`status-lib\\.js\\?v=${ASSET_VERSION}`));
@@ -994,6 +994,11 @@ test('(l) no section bar is drawn inside a frame, on every page', async () => {
     assert.match(css, rule, `${page}: the bar is hidden in a frame`);
   }
 
+  // In a frame the status page draws nothing of the site's own but that bar.
+  const status = await readText('status.html');
+  assert.doesNotMatch(status, /class="back-note"/, 'no frame-only way back');
+  assert.doesNotMatch(status, /Back to Hilltoppers Menu/, 'and no sentence about one');
+
   // The embed flag keeps its own rule beside the new one.
   const index = await readText('index.html');
   assert.match(index, /body\.embed \.topbar \{\s*display: none;/);
@@ -1007,9 +1012,12 @@ test('(l) the status page drops the long lede and its spare way back', async () 
   assert.equal(lede.text().trim(), 'Eighteen checks, every five minutes.');
   assert.ok(lede.text().trim().length < 45, 'short');
 
-  // Nothing else came along: the grid, the incidents and the footer stay.
+  // Nothing else came along: the grid, the incidents and the footer stay, with
+  // the footer's own file links untouched.
   assert.equal($('#status-body').length, 1);
   assert.match($('.foot').text(), /status\.json/);
+  assert.equal($('.foot a[href="./status-page.json"]').length, 1);
+  assert.equal($('.foot a[href="./status-data.json"]').length, 1);
 });
 
 test('(k) the bar holds four labels on a phone, one row, no pills', async () => {
