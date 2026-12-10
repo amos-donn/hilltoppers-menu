@@ -7,11 +7,12 @@
  * stubbed site and a stubbed route table so no test leaves the machine.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { Miniflare } from 'miniflare';
 import worker from './index';
 import { STATUS_KEY, refreshStatus, type StatusEnv } from './status';
 import { dispatch } from './dispatch';
-import { SITE_ORIGIN, buildPayload } from '../../scripts/status-lib.js';
+import { CHECKS, CLASSES, RUN_ROWS, SITE_ORIGIN, buildPayload } from '../../scripts/status-lib.js';
 
 let mf: Miniflare;
 let kv: KVNamespace;
@@ -54,32 +55,96 @@ function siteFetch(routes: Record<string, () => Response> = {}): typeof fetch {
   }) as unknown as typeof fetch;
 }
 
-/** The three pages and the saved menu, all answering. */
+// The version the shipped pages ask for, so a bump does not break the stubs.
+const VERSION =
+  /status-lib\.js\?v=(\d+)/.exec(
+    readFileSync(new URL('../../status-banner.js', import.meta.url).pathname, 'utf8')
+  )?.[1] || '7';
+
+/** A page that is the real page: its markers are in it and it is not an empty shell. */
+const page = (markers: string[], bytes: number, extra = '') =>
+  new Response(
+    `<html><head><title>Hilltoppers</title></head><body>${markers.join('\n')}${extra}${'x'.repeat(
+      bytes
+    )}</body></html>`,
+    { status: 200, headers: { 'Content-Type': 'text/html' } }
+  );
+
+/** Every page, file and script the checks ask for, all answering. */
 function siteOk(extra: Record<string, () => Response> = {}): typeof fetch {
   return siteFetch({
-    '/': () => new Response('<html>menu</html>'),
-    '/polls': () => new Response('<html>polls</html>'),
-    '/status': () => new Response('<html>status</html>'),
-    '/menu-all.json': () => new Response(null, { status: 200 }),
-    [`/menu.json`]: () => jsonResponse({ days: { [schoolDay(Date.now())]: TODAY_LUNCH } }),
+    '/': () => page(['<title>Hilltoppers Menu</title>', 'id="menuDisplay"', 'id="scopeAll"'], 50000),
+    '/polls': () => page(['Which did you get today?', 'id="lineups"'], 40000),
+    '/status': () =>
+      page(['Downtime today (UTC)', 'Incidents'], 6000, `<script type="module" src="./scripts/status-lib.js?v=${VERSION}"></script>`),
+    '/dashboard.html': () => page(['ratings dashboard has moved'], 600),
+    '/status-banner.js': () => new Response(`var LIB = './scripts/status-lib.js?v=${VERSION}';`),
+    [`/scripts/status-lib.js?v=${VERSION}`]: () => new Response(`const ASSET_VERSION = ${VERSION};`),
+    '/resize.js': () => new Response('function resize(){ topping-content(); }'),
+    '/menu-all.json': () =>
+      jsonResponse({
+        updatedAt: new Date().toISOString(),
+        days: { [schoolDay(Date.now())]: TODAY_LUNCH }
+      }),
     ...extra
   });
 }
 
-/** The route table, answering. */
+/** The route table, answering with the shape each page reads. */
 function routesOk(): typeof dispatch {
   return (async (request: Request) => {
-    const { pathname } = new URL(request.url);
-    if (pathname === '/api/dishes') {
-      return jsonResponse({ dishes: [{ name: 'Soup', count: 2, average: 4 }] });
+    const url = new URL(request.url);
+    const date = url.searchParams.get('date') || schoolDay(Date.now());
+    switch (url.pathname) {
+      case '/api/health':
+        return jsonResponse({ ok: true });
+      case '/api/stats':
+        return jsonResponse({
+          totalRatings: 12,
+          raters: 3,
+          catalogue: 40,
+          date,
+          stations: [{ id: 'classicKitchen' }],
+          today: { totalRatings: 2 }
+        });
+      case '/api/dishes':
+        return jsonResponse({ dishes: [{ id: 'sandwich', name: 'Sandwich', count: 3 }] });
+      case '/api/ratings':
+        return jsonResponse({ ratings: { sandwich: { count: 3, average: 4.1 } } });
+      case '/api/votes/day':
+        return jsonResponse({ date, open: true, split: { classicKitchen: 4, globalFare: 2 } });
+      case '/api/side-scores/day':
+        return jsonResponse({
+          date,
+          scores: { classicKitchen: { n: 2, average: 3 }, globalFare: { n: 1, average: 4 } }
+        });
+      case '/api/menu/day':
+        return jsonResponse({ date, dishes: [{ id: 'soup', name: 'Soup' }] });
+      case '/api/leaderboard':
+        return jsonResponse({ dishes: [{ name: 'Soup', count: 2, average: 4 }], totals: { ratings: 4 } });
+      default:
+        return jsonResponse({ error: 'not found' }, 404);
     }
-    return jsonResponse({ ok: true });
   }) as unknown as typeof dispatch;
 }
 
 /** The route table, refusing every read the way a spent quota does. */
 function routesDown(): typeof dispatch {
   return (async () => jsonResponse({ error: LIMIT_SAID }, 503)) as unknown as typeof dispatch;
+}
+
+/** Every route fails once, then answers: the blip a second look is meant to catch. */
+function routesBlip(): typeof dispatch {
+  const seen = new Set<string>();
+  const ok = routesOk();
+  return (async (request: Request) => {
+    const { pathname } = new URL(request.url);
+    if (!seen.has(pathname)) {
+      seen.add(pathname);
+      return jsonResponse({ error: LIMIT_SAID }, 503);
+    }
+    return (ok as any)(request);
+  }) as unknown as typeof dispatch;
 }
 
 beforeAll(async () => {
@@ -139,16 +204,20 @@ describe('GET /status.json', () => {
 });
 
 describe('the five-minute tick', () => {
-  test('records the thirteen checks and leaves the page fresh', async () => {
+  // No waiting in tests: the two gaps are what the tick sleeps for.
+  const quick = { gapMs: 0, confirmGapMs: 0 };
+
+  test('records every check and leaves the page fresh', async () => {
     await kv.delete(STATUS_KEY);
     const before = Date.now();
     const result = await refreshStatus(env(), Date.now(), {
       fetch: siteOk(),
       dispatch: routesOk(),
-      gapMs: 0
+      ...quick
     });
+    const expected = CHECKS.flatMap((def: any) => def.names || [def.name]).length;
 
-    expect(result.checks).toBe(13);
+    expect(result.checks).toBe(expected);
     expect(result.failed).toBe(0);
     expect(result.open).toBeNull();
 
@@ -156,9 +225,9 @@ describe('the five-minute tick', () => {
     expect(Date.parse(stored.lastCheckAt)).toBeGreaterThanOrEqual(before - 60_000);
     expect(stored.lastCheckAt.endsWith('Z')).toBe(true);
     expect(stored.rows.length).toBeGreaterThan(40);
-    expect(stored.rows[0].made).toBe(13);
+    expect(stored.rows[0].made).toBe(expected);
     expect(stored.rows[0].failed).toBe(0);
-    expect(stored.windows[0].made).toBe(13);
+    expect(stored.windows[0].made).toBe(expected);
     expect(stored.incidents).toEqual([]);
     expect(stored.open).toBeNull();
 
@@ -171,7 +240,7 @@ describe('the five-minute tick', () => {
     const result = await refreshStatus(env(), Date.now(), {
       fetch: siteOk(),
       dispatch: routesDown(),
-      gapMs: 0
+      ...quick
     });
 
     expect(result.failed).toBeGreaterThan(0);
@@ -182,12 +251,42 @@ describe('the five-minute tick', () => {
     expect(stored.incidents[0].class).toBe('d1_read_limit');
     expect(stored.incidents[0].end).toBeNull();
     expect(stored.open.part).toBe('Account');
-    expect(stored.open.short).toBe('Over the daily read limit');
+    expect(stored.open.short).toBe(CLASSES.d1_read_limit.short);
+    // The four plain lines are in the stored incident, not only in the page code.
+    expect(stored.incidents[0].what).toBeTruthy();
+    expect(stored.incidents[0].means).toBeTruthy();
+    expect(stored.incidents[0].works).toBeTruthy();
+    expect(stored.incidents[0].next).toBeTruthy();
 
     // The page draws the incident from this file, and the bar from `open`.
     const served = await worker.fetch(new Request('https://example.org/status.json'), env());
     expect(served.status).toBe(200);
-    expect(await served.json()).toMatchObject({ open: { short: 'Over the daily read limit' } });
+    expect(await served.json()).toMatchObject({ open: { short: CLASSES.d1_read_limit.short } });
+  });
+
+  test('one failing look is not enough to raise a banner', async () => {
+    await kv.delete(STATUS_KEY);
+    const result = await refreshStatus(env(), Date.now(), {
+      fetch: siteOk(),
+      dispatch: routesBlip(),
+      ...quick
+    });
+
+    expect(result.open).toBeNull();
+    const stored = (await kv.get(STATUS_KEY, 'json')) as any;
+    expect(stored.incidents).toEqual([]);
+    expect(stored.open).toBeNull();
+  });
+
+  test('the run reads a counted number of rows, and the count has a ceiling', () => {
+    // The number is the sum of what each route says it reads. A check that is
+    // added without counting its reads fails here instead of on the bill.
+    const summed = CHECKS.filter((def: any) => def.kind === 'route').reduce(
+      (total: number, def: any) => total + (Number(def.rows) || 0),
+      0
+    );
+    expect(summed).toBe(RUN_ROWS);
+    expect(RUN_ROWS * 288).toBeLessThan(5_000_000 * 0.02);
   });
 
   test('the first tick keeps the hourly bars the Action already wrote', async () => {
@@ -202,7 +301,7 @@ describe('the five-minute tick', () => {
     );
     const seeded = siteOk({ '/status-page.json': () => jsonResponse(seed) });
 
-    await refreshStatus(env(), Date.now(), { fetch: seeded, dispatch: routesOk(), gapMs: 0 });
+    await refreshStatus(env(), Date.now(), { fetch: seeded, dispatch: routesOk(), ...quick });
     const stored = (await kv.get(STATUS_KEY, 'json')) as any;
 
     expect(stored.rows.length).toBe(seed.rows.length);
@@ -215,11 +314,11 @@ describe('the five-minute tick', () => {
 
   test('a later good run closes the incident it opened', async () => {
     await kv.delete(STATUS_KEY);
-    await refreshStatus(env(), Date.now(), { fetch: siteOk(), dispatch: routesDown(), gapMs: 0 });
+    await refreshStatus(env(), Date.now(), { fetch: siteOk(), dispatch: routesDown(), ...quick });
     const opened = (await kv.get(STATUS_KEY, 'json')) as any;
     expect(opened.open).not.toBeNull();
 
-    await refreshStatus(env(), Date.now(), { fetch: siteOk(), dispatch: routesOk(), gapMs: 0 });
+    await refreshStatus(env(), Date.now(), { fetch: siteOk(), dispatch: routesOk(), ...quick });
     const closed = (await kv.get(STATUS_KEY, 'json')) as any;
     expect(closed.open).toBeNull();
     expect(closed.incidents[0].end).toBeTruthy();

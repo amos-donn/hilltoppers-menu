@@ -60,6 +60,8 @@ export function utcDay(now: number = Date.now()): string {
  * nobody audited, never under-count it.
  */
 export const ROUTE_ROWS: Record<string, number> = {
+  // SELECT 1: the monitor's cheap read, no table and no row.
+  'GET /api/health': 0,
   'GET /api/stats': 1,
   'GET /api/dishes': 1,
   'GET /api/ratings': 13,

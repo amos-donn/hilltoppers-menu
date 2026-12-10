@@ -14,6 +14,7 @@
 import { handleRatings, type RatingsEnv } from './ratings';
 import { getMenuDay, listMenuDays, menuStats, type MenuEnv } from './menu';
 import { getLeaderboard } from './leaderboard';
+import { health } from './health';
 import { handleVotes, type VotesEnv } from './votes';
 import { preflight } from './http';
 import {
@@ -43,6 +44,10 @@ export async function dispatch(request: Request, env: Env): Promise<Response> {
   }
 
   try {
+    // One cheap read of the database, for the monitor: no table, no row. It is
+    // answered like any other route, so a spent quota shows up here too.
+    if (pathname === '/api/health' && method === 'GET') return await health(env);
+
     // Read-only, and cached in D1: it never touches a rating. The menu is written
     // by the cron below, so there is no write route to guard.
     if (pathname === '/api/leaderboard' && method === 'GET') return await getLeaderboard(request, env);

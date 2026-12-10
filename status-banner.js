@@ -7,7 +7,7 @@
 (function () {
   var STYLE_ID = 'incident-banner-style';
   // Versioned so a cached script never pairs with a newer banner loader.
-  var LIB = './scripts/status-lib.js?v=6';
+  var LIB = './scripts/status-lib.js?v=7';
   var WORKER = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev/status.json';
   var SITE = './status-now.json';
 
@@ -17,8 +17,17 @@
     });
   }
 
+  // Which page is this bar on? An incident that is not felt here shows nothing:
+  // a dead poll must not banner the menu.
+  function pageName() {
+    var path = String(location.pathname || '');
+    if (/\/polls/.test(path)) return 'polls';
+    if (/dashboard/.test(path)) return 'dashboard';
+    return 'menu';
+  }
+
   function paint(lib, data) {
-    var html = lib.bannerHtml(data, new Date());
+    var html = lib.bannerHtml(data, new Date(), pageName());
     if (!html || !document.body) return;
 
     if (!document.getElementById(STYLE_ID) && document.head) {
