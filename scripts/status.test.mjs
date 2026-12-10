@@ -618,6 +618,30 @@ test('(h) every class opens its own incident, says four plain lines, and closes 
   }
 });
 
+test('(h) an incident recorded before the four lines existed gains them', () => {
+  const base = buildPayload({ schema: 3, checks: [], incidents: [] }, NOW);
+  base.incidents = [
+    {
+      id: '2026-12-09T07:05Z-database',
+      start: '2026-12-09T07:05Z',
+      end: '2026-12-10T00:00Z',
+      class: 'd1_read_limit',
+      part: 'Account',
+      title: 'Ratings database refused reads',
+      meaning: 'old words',
+    },
+  ];
+
+  const next = advanceStatus(base, { at: AT, checks: run({}, AT) }, NOW);
+  const old = next.incidents.find((incident) => incident.id === '2026-12-09T07:05Z-database');
+  assert.equal(old.class, 'd1_read_limit');
+  for (const line of ['what', 'means', 'works', 'next']) {
+    assert.ok(String(old[line]).length > 10, `${line} is filled in, not blank`);
+  }
+  const $ = cheerio.load(renderStatusHtml(next, NOW));
+  assert.doesNotMatch($('.incident').text(), /What broke:\s*What it means:/, 'no blank labels');
+});
+
 test('(h) a page banners only the incident it feels', () => {
   const page = payloadOf(run({ 'votes-day': { ok: false, status: 503, body: DB_SAID } }));
   assert.equal(page.incidents[0].class, 'd1_error');

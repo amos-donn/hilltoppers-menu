@@ -1633,7 +1633,11 @@ function incidentGroup(incident) {
  * passes. Only a confirmed failure opens one, so a single blip raises nothing.
  */
 export function advanceIncidents(incidents, runChecks, at) {
-  const list = (incidents || []).filter((incident) => incident && incident.start).map((incident) => ({ ...incident }));
+  // Every incident goes through `incidentView` again, so one recorded before a
+  // class had its four plain lines gains them instead of showing blank labels.
+  const list = (incidents || [])
+    .filter((incident) => incident && incident.start)
+    .map((incident) => incidentView(incident));
   const checks = sortChecks(runChecks);
 
   const failing = new Map();
