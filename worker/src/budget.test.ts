@@ -17,6 +17,9 @@ import { readFileSync } from 'node:fs';
 import worker from './index';
 import { refreshSnapshots } from './snapshots';
 import {
+  BATCH_MS,
+  BATCH_ROWS,
+  DAILY_LIMIT,
   GUARD_ROWS,
   budgetKey,
   readBudget,
@@ -121,7 +124,7 @@ describe("the day's counter", () => {
 
   test('adds what a route read, and writes it to KV', async () => {
     // The first spend in an isolate flushes at once, so the test does not wait
-    // for the five-minute batch window.
+    // for the half-hour batch window.
     await spend({ STATUS_KV: kv } as BudgetEnv, 305);
     const stored = Number(await kv.get(budgetKey(DAY)));
     expect(stored).toBe(305);
@@ -158,6 +161,39 @@ describe("the day's counter", () => {
     const later = await readBudget({ STATUS_KV: watched } as BudgetEnv, at + 61_000);
     expect(later.rows).toBe(2000);
     expect(counter.gets).toBe(2);
+  });
+
+  test('the counter is written about twice an hour, not twelve times', () => {
+    // The free plan allows 1,000 KV writes a day and the account was at 509 by
+    // 15:48 UTC on 10 December: a flush every five minutes was about 288 of them.
+    expect(BATCH_MS).toBe(30 * 60 * 1000);
+    expect(BATCH_ROWS).toBe(50_000);
+    expect((24 * 60) / (BATCH_MS / 60_000)).toBe(48);
+
+    // What the lag can cost: the guard trips at 4,000,000 counted rows and D1
+    // allows 5,000,000, so a batch of rows not yet written still cannot put the
+    // day past the limit.
+    expect(DAILY_LIMIT - GUARD_ROWS).toBeGreaterThanOrEqual(19 * BATCH_ROWS);
+  });
+
+  test('rows inside the half-hour window wait, and an explicit flush writes them', async () => {
+    resetBudgetCache();
+    await spend({ STATUS_KV: kv } as BudgetEnv, 400);
+    expect(Number(await kv.get(budgetKey(DAY)))).toBe(400);
+
+    // Inside the window, and well under 50,000 rows: no second write.
+    await spend({ STATUS_KV: kv } as BudgetEnv, 1000);
+    expect(Number(await kv.get(budgetKey(DAY)))).toBe(400);
+
+    // The queued rows are still in the answer, so the guard is never behind
+    // what this isolate has charged.
+    expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).rows).toBe(1400);
+
+    // A caller that needs the number now still gets it written: the queued rows
+    // go with the new ones, and none is counted twice.
+    await spend({ STATUS_KV: kv } as BudgetEnv, 1000, { flush: true });
+    expect(Number(await kv.get(budgetKey(DAY)))).toBe(2400);
+    expect((await readBudget({ STATUS_KV: kv } as BudgetEnv)).rows).toBe(2400);
   });
 
   test('a spend moves the remembered count forward, never back', async () => {

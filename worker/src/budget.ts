@@ -93,13 +93,25 @@ export function rowsFor(method: string, pathname: string): number {
  * Rows counted but not yet written to KV. A write per request would spend the
  * free plan's 1,000 KV writes a day on this one counter, so the total is
  * batched: it is flushed when it reaches BATCH_ROWS or when BATCH_MS have
- * passed since the last flush. The guard sits 1,000,000 rows below the limit,
- * which is far more than a batch can lose.
+ * passed since the last flush.
+ *
+ * The free plan allows only 1,000 KV writes a day, and on 10 December 2026 the
+ * account was at 509 by 15:48 UTC — about half. A flush every five minutes was
+ * one of the two things spending them, at about 288 writes a day. Half an hour
+ * is 48 writes a day, and 50,000 rows is still well below a tick's worth of
+ * traffic in that time, so a busy half hour flushes on the row count instead.
+ *
+ * What the lag can cost: the counter can be at most 50,000 rows behind the
+ * truth, because the row count flushes it earlier. The guard trips at
+ * 4,000,000 counted rows and D1's limit is 5,000,000, so the guard is at most
+ * 4,050,000 rows in when it trips: 950,000 rows, nineteen batches, short of the
+ * limit. The row counts are worst-case estimates per page load, so the real
+ * figure is lower still.
  */
 let pending = 0;
 let lastFlush = 0;
-const BATCH_ROWS = 10_000;
-const BATCH_MS = 5 * 60 * 1000;
+export const BATCH_ROWS = 50_000;
+export const BATCH_MS = 30 * 60 * 1000;
 
 /**
  * The answer `readBudget` keeps for a minute.
@@ -110,7 +122,7 @@ const BATCH_MS = 5 * 60 * 1000;
  * 100,000 KV reads a day, and on 10 December 2026 the account was halfway
  * through that; the alert was about these reads.
  *
- * The counter moves in steps of a few thousand rows and the guard sits a
+ * The counter moves in steps of at most 50,000 rows and the guard sits a
  * million rows below the limit, so a minute-old answer cannot let a read slip
  * past it. A burst of requests, and a whole tick, now share one read.
  */
