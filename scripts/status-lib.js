@@ -653,11 +653,18 @@ export function checkShape(shape, data, day) {
       if (!Array.isArray(d.dishes)) return 'no dishes array';
       if (!d.dishes.some((dish) => Number(dish && dish.count) > 0)) return 'no dish carries a score';
       return '';
-    case 'menuDay':
-      if (!Array.isArray(d.dishes)) return 'no dishes array';
-      if (!d.dishes.length) return `the menu for ${day} is empty`;
+    case 'menuDay': {
       if (day && String(d.date) !== day) return `the menu answered ${d.date}, not ${day}`;
+      const today = d.days && d.days[day];
+      if (!today || typeof today !== 'object') return `the menu has no day for ${day}`;
+      // The meals are objects of lines (classicKitchen, globalFare), each a list.
+      const dishes = Object.values(today)
+        .filter((meal) => meal && typeof meal === 'object')
+        .flatMap((meal) => Object.values(meal))
+        .flatMap((line) => (Array.isArray(line) ? line : []));
+      if (!dishes.length) return `the menu for ${day} has no dishes`;
       return '';
+    }
     case 'votesDay':
       if (typeof d.open !== 'boolean') return 'no open flag';
       if (!d.split || typeof d.split.classicKitchen !== 'number' || typeof d.split.globalFare !== 'number') {

@@ -119,7 +119,10 @@ function routesOk(): typeof dispatch {
           scores: { classicKitchen: { n: 2, average: 3 }, globalFare: { n: 1, average: 4 } }
         });
       case '/api/menu/day':
-        return jsonResponse({ date, dishes: [{ id: 'soup', name: 'Soup' }] });
+        return jsonResponse({
+          date,
+          days: { [date]: { lunch: { classicKitchen: ['Soup'], globalFare: ['Rice'] } } }
+        });
       case '/api/leaderboard':
         return jsonResponse({ dishes: [{ name: 'Soup', count: 2, average: 4 }], totals: { ratings: 4 } });
       default:
