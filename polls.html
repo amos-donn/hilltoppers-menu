@@ -55,7 +55,12 @@
         text-decoration: underline;
       }
 
-      /* The site's section bar: four plain links, this page's own marked. */
+      /* The site's section bar: four plain links, this page's own marked. A
+         framed copy draws no bar: it is someone else's content there. */
+      html.framed .topbar-tabs {
+        display: none;
+      }
+
       .topbar-tabs {
         display: flex;
         align-items: stretch;
@@ -1481,6 +1486,20 @@
         }
       }
     </style>
+    <script>
+      // In a frame this page is someone else's content: no section bar.
+      // Comparing the two windows is allowed across origins; a blocked read
+      // counts as framed, the same rule status-banner.js follows.
+      (function () {
+        var framed = true;
+        try {
+          framed = window.self !== window.top;
+        } catch (error) {
+          framed = true;
+        }
+        if (framed) document.documentElement.classList.add('framed');
+      })();
+    </script>
   </head>
   <body>
     <main class="poll">

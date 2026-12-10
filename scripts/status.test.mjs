@@ -364,16 +364,24 @@ async function backLinks() {
   return { html, $ };
 }
 
-test('(c) the status page always offers a plain way back to the menu page', async () => {
+test('(c) the status page keeps one quiet way back, for a frame only', async () => {
   const { html, $ } = await backLinks();
 
-  const note = $('.back-note a');
-  assert.equal(note.attr('href'), './', 'back to the menu page');
-  assert.equal(note.text().trim(), 'Hilltoppers Menu', 'named as the menu page names itself');
-  assert.ok(
-    $('a').filter((i, el) => $(el).attr('href') === './' && /Hilltoppers Menu/.test($(el).text())).length >= 1
-  );
-  assert.match($('body').text(), /Back to Hilltoppers Menu/, 'a plain sentence, not only the site title');
+  // Not framed, the bar's Menu link is the way back and the page adds none.
+  assert.equal($('a.back').length, 0, 'no small duplicate link above the title');
+
+  // A frame hides the bar, so a framed copy keeps one line, and that line
+  // opens a new tab: a frame must not be navigated to another page.
+  const note = $('.back-note');
+  assert.equal(note.length, 1);
+  assert.equal(note.find('a').attr('href'), './', 'back to the menu page');
+  assert.equal(note.find('a').text().trim(), 'Hilltoppers Menu', 'named as the menu page names itself');
+  assert.equal(note.find('a').attr('target'), '_blank');
+  assert.equal(note.find('a').attr('rel'), 'noopener');
+
+  const css = $('style').map((i, el) => $(el).text()).get().join('\n');
+  assert.match(css, /\.back-note \{\s*display: none;/, 'not drawn when the page is not framed');
+  assert.match(css, /html\.framed \.back-note \{\s*display: block;/, 'drawn in a frame');
 
   // One version, asked for by the page and by the script that loads the bar.
   assert.match(html, new RegExp(`status-lib\\.js\\?v=${ASSET_VERSION}`));
@@ -959,11 +967,49 @@ test('(k) the two pane links keep the pane switch, and the embed keeps no bar', 
 test('(k) the bar sits above each page\'s own heading', async () => {
   const status = (await readText('status.html'));
   assert.ok(status.indexOf('class="topbar-tabs"') < status.indexOf('<h1>Status</h1>'), 'bar first');
-  assert.ok(status.indexOf('class="topbar-tabs"') < status.indexOf('Back to <a'), 'above the way back');
-  assert.match(status, /Back to <a href="\.\/">Hilltoppers Menu<\/a>/, 'the plain way back stays');
 
   const polls = await readText('polls.html');
   assert.ok(polls.indexOf('class="topbar-tabs"') < polls.indexOf('id="question"'), 'bar above the question');
+});
+
+test('(l) no section bar is drawn inside a frame, on every page', async () => {
+  const hides = {
+    'index.html': /html\.framed \.topbar \{\s*display: none;/,
+    'polls.html': /html\.framed \.topbar-tabs \{\s*display: none;/,
+    'status.html': /html\.framed \.topbar-tabs \{\s*display: none;/,
+  };
+
+  for (const [page, rule] of Object.entries(hides)) {
+    const html = await readText(page);
+    const $ = cheerio.load(html);
+    const css = $('style').map((i, el) => $(el).text()).get().join('\n');
+
+    assert.match(html, /window\.self !== window\.top/, `${page}: compares the two windows`);
+    assert.match(html, /classList\.add\('framed'\)/, `${page}: marks the page`);
+    assert.match(
+      html,
+      /try \{\s*framed = window\.self !== window\.top;\s*\} catch \(error\) \{\s*framed = true;/,
+      `${page}: a blocked cross-origin read counts as framed`
+    );
+    assert.match(css, rule, `${page}: the bar is hidden in a frame`);
+  }
+
+  // The embed flag keeps its own rule beside the new one.
+  const index = await readText('index.html');
+  assert.match(index, /body\.embed \.topbar \{\s*display: none;/);
+});
+
+test('(l) the status page drops the long lede and its spare way back', async () => {
+  const $ = cheerio.load(await readText('status.html'));
+
+  const lede = $('p.lede');
+  assert.equal(lede.length, 1, 'one short line, not a paragraph');
+  assert.equal(lede.text().trim(), 'Eighteen checks, every five minutes.');
+  assert.ok(lede.text().trim().length < 45, 'short');
+
+  // Nothing else came along: the grid, the incidents and the footer stay.
+  assert.equal($('#status-body').length, 1);
+  assert.match($('.foot').text(), /status\.json/);
 });
 
 test('(k) the bar holds four labels on a phone, one row, no pills', async () => {

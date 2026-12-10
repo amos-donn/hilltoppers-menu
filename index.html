@@ -1161,6 +1161,12 @@
         display: none;
       }
 
+      /* A framed copy of the site is someone else's content: the section bar and
+         the project mark are site chrome, so neither is drawn there. */
+      html.framed .topbar {
+        display: none;
+      }
+
       /* The site shows one pane at a time and the tab bar picks which. The
          embed never sees the tab bar, so it always keeps the widget alone. */
       .page {
@@ -2345,6 +2351,21 @@
       }
     
     </style>
+    <script>
+      // In a frame this page is someone else's content, so the section bar is
+      // not drawn. Comparing the two windows is allowed across origins; a
+      // blocked read counts as framed, the same rule status-banner.js follows.
+      // This is extra: the embed flag still hides the same bar by itself.
+      (function () {
+        var framed = true;
+        try {
+          framed = window.self !== window.top;
+        } catch (error) {
+          framed = true;
+        }
+        if (framed) document.documentElement.classList.add('framed');
+      })();
+    </script>
   </head>
   <body class="combined">
     <script>

@@ -102,20 +102,26 @@
         }
       }
 
+      /* The section bar is site chrome, so a framed copy of this page draws no
+         bar. A framed copy then keeps one quiet way out, because the bar it
+         would use is gone. Not framed, the page offers no way back of its own:
+         the bar is the way back. */
+      html.framed .topbar-tabs {
+        display: none;
+      }
+
       .back-note {
+        display: none;
         margin: 0 0 18px;
         font-size: 13px;
       }
 
-      .back-note a {
-        color: var(--text);
+      html.framed .back-note {
+        display: block;
       }
 
-      .back {
-        display: inline-block;
-        font-size: 11.5px;
-        color: var(--muted);
-        margin-bottom: 16px;
+      .back-note a {
+        color: var(--text);
       }
 
       h1 {
@@ -661,6 +667,21 @@
         }
       }
     </style>
+    <script>
+      // In a frame this page is someone else's content: no section bar, and one
+      // quiet way out where the bar would have been. Comparing the two windows
+      // is allowed across origins; a blocked read counts as framed, the same
+      // rule the incident banner follows.
+      (function () {
+        var framed = true;
+        try {
+          framed = window.self !== window.top;
+        } catch (error) {
+          framed = true;
+        }
+        if (framed) document.documentElement.classList.add('framed');
+      })();
+    </script>
   </head>
   <body>
     <main class="page">
@@ -670,17 +691,12 @@
         <a class="topbar-tab" href="./polls">Polls</a>
         <a class="topbar-tab active" href="./status" aria-current="page">Status</a>
       </nav>
-      <a class="back" href="./">Hilltoppers Menu</a>
       <h1>Status</h1>
-      <p class="lede">
-        Eighteen checks, every five minutes: the four pages, the eleven Worker routes, the saved menu
-        file, the page scripts and the nightly build. The ratings Worker runs them on its own timer and
-        answers for them from its own store. When the newest check is over 45 minutes old, this page
-        says so instead of guessing.
-      </p>
+      <p class="lede">Eighteen checks, every five minutes.</p>
 
       <p class="back-note">
-        Back to <a href="./">Hilltoppers Menu</a>.
+        Back to <a href="./" target="_blank" rel="noopener">Hilltoppers Menu</a>. A frame cannot
+        leave this page, so this opens the menu in its own tab.
       </p>
 
       <div id="status-body">
