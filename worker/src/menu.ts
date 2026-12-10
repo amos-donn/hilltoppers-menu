@@ -12,6 +12,7 @@
  */
 
 import { json } from './http';
+import { schoolOffset, schoolToday } from './shared';
 
 export interface MenuEnv {
   RATINGS_DB: D1Database;
@@ -96,8 +97,14 @@ function clampDate(value: unknown): string | null {
 function resolveDate(url: URL): string {
   const explicit = clampDate(url.searchParams.get('date'));
   if (explicit) return explicit;
-  const rawOffset = Number(url.searchParams.get('offset'));
-  const offset = Number.isFinite(rawOffset) ? Math.max(-840, Math.min(840, rawOffset)) : 0;
+  const rawOffset = url.searchParams.get('offset');
+  const parsed = Number(rawOffset);
+  // A caller that names no zone is read on the hall's clock, so the menu does
+  // not jump to tomorrow at 7pm local while the rest of the site is still on
+  // today.
+  const offset = rawOffset !== null && Number.isFinite(parsed)
+    ? Math.max(-840, Math.min(840, parsed))
+    : schoolOffset();
   const now = new Date(Date.now() - offset * 60_000);
   return now.toISOString().slice(0, 10);
 }
@@ -220,7 +227,7 @@ export async function storeMenu(
     }
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = schoolToday();
   const rows: Array<Array<string | null>> = [];
   for (const dish of dishes) {
     const seen = span.get(dish.id);

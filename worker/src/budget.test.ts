@@ -28,12 +28,16 @@ import {
   type BudgetEnv
 } from './budget';
 import type { Env } from './dispatch';
+import { schoolToday } from './shared';
 
 let mf: Miniflare;
 let db: D1Database;
 let kv: KVNamespace;
 
+/** The counter's day: Cloudflare resets the allowance at 00:00 UTC. */
 const DAY = utcDay();
+/** The day the pages read: the school's day, which is not the UTC day. */
+const SCHOOL = schoolToday();
 
 /** A database that fails the test if anything reads it. */
 const NO_D1 = new Proxy({} as D1Database, {
@@ -65,15 +69,15 @@ beforeAll(async () => {
   // same path a real day takes, and it leaves the KV bundle the guard serves.
   await db
     .prepare('INSERT OR REPLACE INTO menu_days (date, payload, updated_at) VALUES (?, ?, ?)')
-    .bind(DAY, '{}', Date.now())
+    .bind(SCHOOL, '{}', Date.now())
     .run();
   await db
     .prepare('INSERT OR REPLACE INTO votes (day, person, side, created_at, updated_at, changes) VALUES (?, ?, ?, ?, ?, 0)')
-    .bind(DAY, 'rater-a', 'classicKitchen', Date.now(), Date.now())
+    .bind(SCHOOL, 'rater-a', 'classicKitchen', Date.now(), Date.now())
     .run();
   await db
     .prepare('INSERT OR REPLACE INTO votes (day, person, side, created_at, updated_at, changes) VALUES (?, ?, ?, ?, ?, 0)')
-    .bind(DAY, 'rater-b', 'globalFare', Date.now(), Date.now())
+    .bind(SCHOOL, 'rater-b', 'globalFare', Date.now(), Date.now())
     .run();
   await db
     .prepare('INSERT OR REPLACE INTO dish_ratings (dish_id, person, rating, updated_at) VALUES (?, ?, ?, ?)')
@@ -138,7 +142,7 @@ describe("the day's counter", () => {
 
 describe('a normal day reads the database', () => {
   test('a page number comes from D1 under the guard', async () => {
-    const response = await worker.fetch(get(`/api/stats?date=${DAY}&offset=240`), withDb());
+    const response = await worker.fetch(get(`/api/stats?date=${SCHOOL}&offset=240`), withDb());
     expect(response.status).toBe(200);
     const body = (await response.json()) as any;
     expect(body.showingEarlier).toBeUndefined();
@@ -146,7 +150,7 @@ describe('a normal day reads the database', () => {
   });
 
   test('the request is charged to the day', async () => {
-    await worker.fetch(get(`/api/stats?date=${DAY}&offset=240`), withDb());
+    await worker.fetch(get(`/api/stats?date=${SCHOOL}&offset=240`), withDb());
     // The spend writes on the first call of a fresh isolate.
     expect(Number(await kv.get(budgetKey(DAY)))).toBeGreaterThan(0);
   });
@@ -158,7 +162,7 @@ describe('at the guard the reads come from KV', () => {
   });
 
   test('a page number answers with the earlier data and reads no D1 row', async () => {
-    const response = await worker.fetch(get(`/api/stats?date=${DAY}&offset=240`), withoutDb());
+    const response = await worker.fetch(get(`/api/stats?date=${SCHOOL}&offset=240`), withoutDb());
     expect(response.status).toBe(200);
     const body = (await response.json()) as any;
     expect(body.showingEarlier).toBe(true);
@@ -169,9 +173,9 @@ describe('at the guard the reads come from KV', () => {
 
   test('the dish list, the per-dish counts and the volume graph answer too', async () => {
     for (const path of [
-      `/api/dishes?scope=today&date=${DAY}&offset=240`,
-      `/api/ratings?dishes=salmon&date=${DAY}&offset=240`,
-      `/api/ratings/daily?date=${DAY}&offset=240`
+      `/api/dishes?scope=today&date=${SCHOOL}&offset=240`,
+      `/api/ratings?dishes=salmon&scope=all`,
+      `/api/ratings/daily?date=${SCHOOL}&offset=240`
     ]) {
       const response = await worker.fetch(get(path), withoutDb());
       expect(response.status, path).toBe(200);
@@ -181,10 +185,7 @@ describe('at the guard the reads come from KV', () => {
   });
 
   test('the poll split comes from KV, and the poll stays open', async () => {
-    const response = await worker.fetch(
-      get(`/api/votes/day?date=${DAY.replace(/-/g, '-')}`),
-      withoutDb()
-    );
+    const response = await worker.fetch(get(`/api/votes/day?date=${SCHOOL}`), withoutDb());
     expect(response.status).toBe(200);
     const body = (await response.json()) as any;
     expect(body.showingEarlier).toBe(true);
@@ -239,7 +240,7 @@ describe('at the guard the reads come from KV', () => {
   test('a menu route is not answered with page data it does not have', async () => {
     // The guard never invents an answer for a route outside the bundle: the
     // menu routes keep their own path.
-    const response = await worker.fetch(get(`/api/menu/day?date=${DAY}`), withoutDb());
+    const response = await worker.fetch(get(`/api/menu/day?date=${SCHOOL}`), withoutDb());
     expect(response.status).toBe(503);
   });
 

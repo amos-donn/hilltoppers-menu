@@ -82,8 +82,46 @@ export function dishId(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
+/**
+ * The hall's time zone. Every day this Worker decides on its own is the school's
+ * day, not the UTC day: at 7pm in Vermont the UTC date has already rolled over,
+ * and a Worker on the UTC day would jump to tomorrow's menu and lose the day's
+ * ratings and poll.
+ */
+export const SCHOOL_TIME_ZONE = 'America/New_York';
+
+/** The school's calendar day, as YYYY-MM-DD. */
+export function schoolToday(now: number = Date.now()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: SCHOOL_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date(now));
+}
+
+/**
+ * How many minutes the hall's clock is behind UTC at `now`: 240 in summer and
+ * 300 in winter. It is the same number `getTimezoneOffset()` gives a browser in
+ * Vermont, so a request that names no offset is read on the hall's clock.
+ */
+export function schoolOffset(now: number = Date.now()): number {
+  try {
+    const name = new Intl.DateTimeFormat('en-US', {
+      timeZone: SCHOOL_TIME_ZONE,
+      timeZoneName: 'longOffset'
+    })
+      .formatToParts(new Date(now))
+      .find((part) => part.type === 'timeZoneName')?.value;
+    // "GMT-5" for a whole hour and "GMT-5:30" where the minutes are not zero.
+    const match = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(name ?? '');
+    if (match) {
+      return (match[1] === '-' ? 1 : -1) * (Number(match[2]) * 60 + Number(match[3] ?? 0));
+    }
+  } catch {
+    // Fall through to the winter offset: the hall is never east of UTC.
+  }
+  return 300;
 }
 
 /**
@@ -264,13 +302,19 @@ export function resolveScope(request: Request): Scope {
   return scopeOf(new URL(request.url));
 }
 
-export function scopeOf(url: URL): Scope {
+export function scopeOf(url: URL, now: number = Date.now()): Scope {
   const raw = url.searchParams.get('date');
-  const date = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayUtc();
-  const rawOffset = Number(url.searchParams.get('offset'));
+  // The day the Worker picks itself is the school's day. A caller that sends
+  // its own date and offset still gets exactly the window it asked for.
+  const date = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : schoolToday(now);
+  const rawOffset = url.searchParams.get('offset');
+  const parsedOffset = Number(rawOffset);
   // Anything beyond a day either way is nonsense; clamp rather than reject so a
-  // bad widget cannot blank the dashboard.
-  const offset = Number.isFinite(rawOffset) ? Math.max(-840, Math.min(840, rawOffset)) : 0;
+  // bad widget cannot blank the dashboard. A missing offset is the hall's own,
+  // so a bare `date=` still means that day in Vermont rather than in UTC.
+  const offset = rawOffset !== null && Number.isFinite(parsedOffset)
+    ? Math.max(-840, Math.min(840, parsedOffset))
+    : schoolOffset(Date.parse(`${date}T12:00:00Z`));
   const midnightUtc = Date.parse(`${date}T00:00:00Z`);
   const startMs = midnightUtc + offset * 60_000;
   return { date, offset, startMs, endMs: startMs + 86_400_000 };

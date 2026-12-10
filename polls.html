@@ -1920,13 +1920,11 @@
           const timer = controller ? setTimeout(() => controller.abort(), RATING_PROBE_MS) : 0;
           let readings = null;
           try {
-            // The day on screen, not the lifetime figure: a first load must not
-            // read across all days.
-            const day = (state && state.date) || nyToday();
-            const offset = new Date().getTimezoneOffset();
+            // The dish's own record, not one day of it: a dish keeps its
+            // ratings across every day it is served, so a dish nobody rated
+            // today still shows its count and average.
             const response = await fetch(
-              API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')) +
-                '&date=' + encodeURIComponent(day) + '&offset=' + offset,
+              API + '/api/ratings?dishes=' + encodeURIComponent(ids.join(',')) + '&scope=all',
               {
                 cache: 'no-store',
                 headers: { 'X-Person-ID': person },

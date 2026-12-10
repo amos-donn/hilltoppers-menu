@@ -25,8 +25,8 @@ import {
   ensureRatingsSchema,
   periodMatcher,
   resolveScope,
+  schoolToday,
   stationMatcher,
-  todayUtc,
   type Period,
   type RatingsEnv
 } from './shared';
@@ -201,7 +201,9 @@ export async function postRating(request: Request, env: RatingsEnv): Promise<Res
     return json({ error: 'Rating must be a whole number from 1 to 5.' }, 400);
   }
 
-  const day = todayUtc();
+  // The write cap rolls over with the school's day, so it clears at the hall's
+  // midnight rather than at 7pm local.
+  const day = schoolToday();
   const usage = await env.RATINGS_DB
     .prepare('SELECT count FROM rater_writes WHERE person = ? AND day = ?')
     .bind(personId, day)

@@ -495,11 +495,50 @@ function overlaps(a, b) {
   return String(a.start) <= bEnd && String(b.start) <= aEnd;
 }
 
-function firstWellRun(checks, group, after) {
+/** The classes that mean a part of the site did not answer at all. */
+const DATABASE_CLASSES = new Set(['d1_read_limit', 'd1_error', 'worker_down']);
+
+/** A check that came back 2xx: the route answered, whatever it found. */
+function answered(check) {
+  const status = Number(check && check.status);
+  return Number.isFinite(status) && status >= 200 && status < 300;
+}
+
+/**
+ * When an incident ends, in UTC minutes.
+ *
+ * A read-limit incident cannot end before the allowance resets at 00:00 UTC,
+ * because nothing can read again until then. So when the database is seen
+ * answering after that reset, the incident ends at the reset, not at the tick
+ * that noticed. Any other incident ends at the run that saw it recover.
+ */
+function closedAt(incident, at) {
+  if (!DATABASE_CLASSES.has(incident && incident.class)) return at;
+  if (incident.class !== 'd1_read_limit') return at;
+  const start = Date.parse(incident.start);
+  if (!Number.isFinite(start)) return at;
+  const startDate = new Date(start);
+  const reset = Date.UTC(
+    startDate.getUTCFullYear(),
+    startDate.getUTCMonth(),
+    startDate.getUTCDate() + 1
+  );
+  const resetAt = new Date(reset).toISOString().slice(0, 16) + 'Z';
+  return String(at) < String(resetAt) ? at : resetAt;
+}
+
+/**
+ * The first run after `after` where the group passed again. A database
+ * incident is over as soon as the routes answer (2xx) again: a content check
+ * that came back 200 and found no dish scores is a quiet day, not a database
+ * that refused to read.
+ */
+function firstWellRun(checks, group, after, options = {}) {
+  const passed = options.answered ? answered : checkOk;
   for (const run of groupRuns(checks)) {
     if (String(run.at) <= String(after)) continue;
     const members = run.checks.filter((check) => groupOf(check.name) === group);
-    if (members.length && members.every(checkOk)) return run.at;
+    if (members.length && members.every(passed)) return run.at;
   }
   return null;
 }
@@ -517,8 +556,9 @@ export function incidentsFor(data) {
     const copy = { ...incident, end: incident.end || null };
     const group = copy.group || groupOfOfPart(copy.part);
     if (!copy.end) {
-      const closed = firstWellRun(checks, group, copy.start);
-      if (closed) copy.end = closed;
+      const byAnswer = DATABASE_CLASSES.has(copy.class);
+      const closed = firstWellRun(checks, group, copy.start, { answered: byAnswer });
+      if (closed) copy.end = closedAt(copy, closed);
     }
     return copy;
   });
@@ -561,8 +601,10 @@ const CELL_TEXT = {
 
 function stateFromChecks(checksInHour) {
   const classes = checksInHour.map(classifyCheck).filter(Boolean);
-  if (classes.some((key) => key !== 'slow')) return 'red';
-  if (classes.includes('slow') || slowTrend(checksInHour)) return 'amber';
+  // "No dish scores came back" is a content verdict on a route that answered:
+  // an amber hour, not a red one, because nothing was down.
+  if (classes.some((key) => key !== 'slow' && key !== 'no_ratings')) return 'red';
+  if (classes.length || slowTrend(checksInHour)) return 'amber';
   return 'green';
 }
 
@@ -660,14 +702,21 @@ export function buildPayload(data, now = new Date()) {
       cells.push({ state: 'green' });
     }
 
+    // A content failure counts, but it does not paint the day red: the routes
+    // answered, so the day is amber with the real made/failed numbers.
+    const content = dayChecks.filter(
+      (check) => checkFailed(check) && classifyCheck(check) === 'no_ratings'
+    ).length;
+
     rows.push({
       day: dayKey(dayStart),
       cells,
       made,
       failed,
       slow,
+      hard: failed - content,
       uptime: made ? ((made - failed) / made) * 100 : null,
-      state: failed ? 'bad' : slow ? 'amber' : 'ok',
+      state: failed - content > 0 ? 'bad' : failed > 0 || slow > 0 ? 'amber' : 'ok',
     });
   }
 
@@ -733,11 +782,18 @@ export function advanceIncidents(incidents, runChecks, at) {
     if (!already) list.push(incidentView(makeIncident(group, entry, { at, checks })));
   }
 
+  // A database incident is over when the routes answer again, even if a content
+  // check on the way back found nothing to score: this is the rule that lets a
+  // read-limit incident close once the allowance resets.
   for (const incident of list) {
     if (incident.end) continue;
     const group = incidentGroup(incident);
     const members = checks.filter((check) => groupOf(check.name) === group);
-    if (members.length && members.every(checkOk)) incident.end = at;
+    if (!members.length) continue;
+    const passed = DATABASE_CLASSES.has(incident.class)
+      ? members.every(answered)
+      : members.every(checkOk);
+    if (passed) incident.end = closedAt(incident, at);
   }
 
   return list.sort((a, b) => String(b.start).localeCompare(String(a.start)));
@@ -796,6 +852,12 @@ export function advanceStatus(state, run, now = new Date()) {
   const failed = checks.filter(checkFailed).length;
   const slow = checks.filter(checkSlow).length;
   const trend = slowTrend(checks);
+  // A failed content check is a real failure in the counts, but it is not the
+  // site being down: it gets an amber hour, not a red one.
+  const content = checks.filter(
+    (check) => checkFailed(check) && classifyCheck(check) === 'no_ratings'
+  ).length;
+  const hard = failed - content;
 
   const hours = { ...(base.hours || {}) };
   const bucket = { ...(hours[hourKey] || {}) };
@@ -807,12 +869,14 @@ export function advanceStatus(state, run, now = new Date()) {
   bucket.made = (Number(bucket.made) || 0) + made;
   bucket.failed = (Number(bucket.failed) || 0) + failed;
   bucket.slow = (Number(bucket.slow) || 0) + slow;
+  bucket.content = (Number(bucket.content) || 0) + content;
   hours[hourKey] = bucket;
 
+  const bucketFailed = (Number(bucket.failed) || 0) - (Number(bucket.content) || 0);
   const cellState =
-    bucket.inherited === 'red' || bucket.failed > 0
+    bucket.inherited === 'red' || bucketFailed > 0
       ? 'red'
-      : bucket.inherited === 'amber' || bucket.slow > 0 || trend
+      : bucket.inherited === 'amber' || bucket.content > 0 || bucket.slow > 0 || trend
       ? 'amber'
       : 'green';
   today.cells[hour] = { state: cellState, checked: true };
@@ -820,10 +884,11 @@ export function advanceStatus(state, run, now = new Date()) {
   today.made = (Number(today.made) || 0) + made;
   today.failed = (Number(today.failed) || 0) + failed;
   today.slow = (Number(today.slow) || 0) + slow;
+  today.hard = (Number(today.hard) || 0) + hard;
   today.uptime = today.made ? ((today.made - today.failed) / today.made) * 100 : null;
-  today.state = today.failed
+  today.state = today.hard
     ? 'bad'
-    : today.slow > 0 || today.cells.some((cell) => cell.state === 'amber')
+    : today.failed > 0 || today.slow > 0 || today.cells.some((cell) => cell.state === 'amber')
     ? 'amber'
     : 'ok';
 

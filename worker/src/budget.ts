@@ -200,6 +200,8 @@ export interface EarlierBundle {
   dishesToday?: Record<string, Record<string, Record<string, unknown>>>;
   dishesAll?: Record<string, Record<string, unknown>>;
   agg?: Record<string, Record<string, unknown>>;
+  /** The all-time per-dish averages, for `scope=all` on `/api/ratings`. */
+  aggAll?: Record<string, unknown>;
   daily?: Record<string, Record<string, Record<string, unknown>>>;
   leaderboard?: Record<string, Record<string, unknown>>;
   votes?: EarlierVotes;
@@ -293,7 +295,12 @@ export function earlierAnswer(
   }
 
   if (path === '/api/ratings') {
-    const counts = (bundle.agg?.[offset]?.ratings ?? {}) as Record<string, { count: number; average: number }>;
+    // A dish's own record, or one day of it when the caller names the day: the
+    // widget reads the first, the dashboard the second.
+    const wanted = (url.searchParams.get('scope') === 'all'
+      ? bundle.aggAll?.ratings
+      : bundle.agg?.[offset]?.ratings) as Record<string, { count: number; average: number }> | undefined;
+    const counts = wanted ?? {};
     const raw = url.searchParams.get('dishes') ?? '';
     const ratings: Record<string, { count: number; average: number; myRating: number | null }> = {};
     for (const name of raw.split(',')) {

@@ -2779,12 +2779,13 @@
           : null;
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
         try {
-          // The reader's own day, not the lifetime figure: a first load must not
-          // read across all days. The Worker keeps the day window.
-          const day = new Date().toLocaleDateString('en-CA');
-          const offset = new Date().getTimezoneOffset();
+          // The dish's own record, not one day of it. A dish is rated once and
+          // keeps that history across every day it is served, so a dish nobody
+          // rated today still shows its count and average; asking for one day
+          // made every dish read "No ratings yet" on a quiet day. `scope=all`
+          // is one cached row in the Worker, the same cost as the day figure.
           const url = `${RATINGS_API}/api/ratings?dishes=${encodeURIComponent(ids.join(','))}` +
-            `&date=${day}&offset=${offset}`;
+            '&scope=all';
           const response = await fetch(url, {
             cache: 'no-store',
             headers: { 'X-Person-ID': RATER_ID },

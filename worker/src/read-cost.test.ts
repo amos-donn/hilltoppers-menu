@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import worker from './index';
 import type { RatingsEnv } from './ratings';
 import { refreshSnapshots } from './snapshots';
+import { schoolToday } from './shared';
 
 let mf: Miniflare;
 let db: D1Database;
@@ -145,6 +146,8 @@ function narrow(sql: string): boolean {
 
 const LIMITS: Record<string, number> = {
   '/api/ratings?dishes=salmon,poutine': 3,
+  // The menu page's stars: the same one cached row, all-time instead of one day.
+  '/api/ratings?dishes=salmon,poutine&scope=all': 3,
   '/api/stats': 1,
   '/api/dishes?scope=all': 1,
   '/api/dishes?scope=today': 1,
@@ -206,8 +209,9 @@ beforeAll(async () => {
     await db.prepare(statement).run();
   }
 
-  // A small, realistic day: two sides, three meals, a few raters.
-  const day = new Date().toISOString().slice(0, 10);
+  // A small, realistic day: two sides, three meals, a few raters. It is the
+  // school's day, because that is the day the poll opens on.
+  const day = schoolToday();
   // The poll only opens once the day's menu is in D1, the same signal the
   // widget uses, so the vote measurement below needs it.
   await db

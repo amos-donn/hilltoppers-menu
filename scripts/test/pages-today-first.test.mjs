@@ -163,7 +163,7 @@ test("the menu page's first load reads today only, and asks the Worker for no me
       "the menu made no request to the Worker"
     );
     assert.equal(
-      asked.filter((url) => url.includes("scope=all")).length,
+      asked.filter((url) => url.includes("/api/dishes?scope=all")).length,
       0,
       "a first load asked for the all-time ranking"
     );
@@ -184,8 +184,10 @@ test("the menu page's first load reads today only, and asks the Worker for no me
     );
 
     const rating = asked.find((url) => url.includes("/api/ratings?"));
-    assert.match(rating, new RegExp(`date=${TODAY}`), "the rating read names the reader's day");
-    assert.match(rating, /offset=-?\d+/, "the rating read names the reader's offset");
+    // A dish keeps its ratings across every day it is served, so the stars read
+    // the dish's own record: one cached row, the same cost as one day of it.
+    assert.match(rating, /scope=all/, "the rating read asks for the dish's own record");
+    assert.doesNotMatch(rating, /date=/, "the stars are not narrowed to one day");
   } finally {
     dom.window.close();
   }
@@ -260,9 +262,8 @@ test("the poll page's first load reads today's vote, not the history", async () 
     );
 
     const rating = asked.find((url) => url.includes("/api/ratings?"));
-    assert.ok(rating, "the lineup asks for the day's ratings");
-    assert.match(rating, new RegExp(`date=${TODAY}`), "the rating read names the day on screen");
-    assert.match(rating, /offset=-?\d+/, "the rating read names the reader's offset");
+    assert.ok(rating, "the lineup asks for dish ratings");
+    assert.match(rating, /scope=all/, "the lineup reads the dish's own record");
   } finally {
     dom.window.close();
   }

@@ -3,6 +3,7 @@ import { Miniflare } from 'miniflare';
 import { readFileSync } from 'node:fs';
 import worker from './index';
 import { dishId, resetRatingsSchemaCache, type RatingsEnv } from './ratings';
+import { schoolToday } from './shared';
 import { refreshSnapshots } from './snapshots';
 
 let mf: Miniflare;
@@ -150,7 +151,7 @@ describe('writing ratings', () => {
   });
 
   test('a rater is capped per day', async () => {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = schoolToday();
     await env.RATINGS_DB
       .prepare('INSERT INTO rater_writes (person, day, count) VALUES (?, ?, 300)')
       .bind(RATER, day)
@@ -198,7 +199,7 @@ describe('removing ratings', () => {
     await remove('Scrambled Eggs');
     await rate('Scrambled Eggs', 4);
 
-    const day = new Date().toISOString().slice(0, 10);
+    const day = schoolToday();
     const usage = await env.RATINGS_DB
       .prepare('SELECT count FROM rater_writes WHERE person = ? AND day = ?')
       .bind(RATER, day)
@@ -523,7 +524,9 @@ describe('dashboard stats', () => {
   });
 
   test('today scope includes dishes served today, with their today ratings', async () => {
-    const localDate = new Date().toLocaleDateString('en-CA');
+    // The school's day, because that is the day the Worker picks when nobody
+    // names one, and it is the day a rating cast now belongs to.
+    const localDate = schoolToday();
     await catalog(localDate, undefined, { 'Global Fare': ['Fresh Dish', 'Quiet Dish'] });
     await rate('Fresh Dish', 5, 'rater-a');
 
@@ -546,8 +549,10 @@ describe('dashboard stats', () => {
 });
 
 describe('rating history', () => {
+  // These tests pin the zone at UTC, so a minute bucket is the same minute
+  // wherever the test runs. The zone itself has its own test below.
   const history = (query: string) =>
-    served(req(`/api/ratings/history?${query}`), env);
+    served(req(`/api/ratings/history?${query}${query.includes('offset=') ? '' : '&offset=0'}`), env);
 
   test('needs a dish or a station', async () => {
     expect((await history('')).status).toBe(400);
@@ -570,7 +575,7 @@ describe('rating history', () => {
     // mid-test), so assert on the final point rather than the point count.
     expect(body.timeline.length).toBeGreaterThan(0);
     expect(body.timeline.at(-1)).toMatchObject({ count: 3, average: 3, running: 3, runningCount: 3 });
-    expect(body.timeline.at(-1).day).toBe(new Date().toLocaleDateString('en-CA'));
+    expect(body.timeline.at(-1).day).toBe(new Date().toISOString().slice(0, 10));
     // Newest first, and the raw rater id is truncated to a prefix.
     expect(body.ratings).toHaveLength(3);
     expect(body.ratings.map((r: { rating: number }) => r.rating).sort()).toEqual([1, 3, 5]);

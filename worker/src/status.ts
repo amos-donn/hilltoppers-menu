@@ -180,11 +180,18 @@ async function probeMenu(call: typeof fetch, day: string): Promise<Check> {
   }
 }
 
-/** Do the dish scores come back, or does the page have to say "not available"? */
-async function probeScores(env: Env, route: typeof dispatch, day: string): Promise<Check> {
+/**
+ * Do the dish scores come back, or does the page have to say "not available"?
+ *
+ * It asks for the whole catalogue, not today's dishes: a dish keeps its ratings
+ * across every day it is served, so "nobody has rated anything today" is a
+ * quiet day, not a broken ratings database. Asking for today's scores made this
+ * check fail every night and weekend and kept a recovered incident open.
+ */
+async function probeScores(env: Env, route: typeof dispatch): Promise<Check> {
   const at = minute();
   const started = Date.now();
-  const path = `/api/dishes?scope=today&date=${day}`;
+  const path = '/api/dishes?scope=all';
   try {
     const response = await route(
       new Request(`${WORKER_ORIGIN}${path}`, { headers: { accept: 'application/json' } }),
@@ -282,7 +289,7 @@ export async function refreshStatus(
   }
 
   checks.push(await probeMenu(call, day));
-  checks.push(await probeScores(env, route, day));
+  checks.push(await probeScores(env, route));
 
   const base = await readBase(env, call, nowMs);
   const at = sortChecks(checks).slice(-1)[0]?.at ?? minute(nowMs);

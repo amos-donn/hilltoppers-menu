@@ -19,6 +19,7 @@
 
 import {
   ensureRatingsSchema,
+  schoolToday,
   stationLabel,
   PERIODS,
   type Period,
@@ -523,7 +524,7 @@ export function dishListPayload(
   return {
     scope: scope ? 'today' : 'all',
     period,
-    date: scope ? scope.date : new Date().toISOString().slice(0, 10),
+    date: scope ? scope.date : schoolToday(),
     dishes: rows
   };
 }
@@ -852,7 +853,9 @@ export async function refreshSnapshots(
     return { rebuilt: false, keys: 0, computedAt: state.builtAt };
   }
 
-  const today = new Date(now).toISOString().slice(0, 10);
+  // The day the school is in, not the UTC day: after 7pm in Vermont those are
+  // two different days, and every key the pages read is keyed by the school's.
+  const today = schoolToday(now);
   const yesterday = shiftDate(today, -1);
 
   // The two offsets the hall uses are always rebuilt. Any other day/offset a
@@ -937,6 +940,7 @@ async function writeEarlierBundle(
   const agg: Record<string, Record<string, unknown>> = {};
   const daily: Record<string, Record<string, Record<string, unknown>>> = {};
   let dishesAll: Record<string, Record<string, unknown>> | undefined;
+  let aggAll: Record<string, unknown> | undefined;
 
   for (const row of rows) {
     const statsMatch = /^stats:v1:(\d{4}-\d{2}-\d{2}):(-?\d+)$/.exec(row.key);
@@ -955,26 +959,20 @@ async function writeEarlierBundle(
       dishesAll = row.payload as Record<string, Record<string, unknown>>;
       continue;
     }
+    if (row.key === AGG_KEY) {
+      aggAll = row.payload as Record<string, unknown>;
+      continue;
+    }
     const dailyMatch = /^daily:v1:(\d{4}-\d{2}-\d{2}):(-?\d+)$/.exec(row.key);
     if (dailyMatch && dailyMatch[1] === today) {
       daily[dailyMatch[2]] = row.payload as Record<string, Record<string, unknown>>;
     }
   }
 
-  await writeEarlier(env, { stats, dishesToday, agg, daily, dishesAll }, computedAt);
+  await writeEarlier(env, { stats, dishesToday, agg, aggAll, daily, dishesAll }, computedAt);
 }
 
-/** The poll's day: New York, not UTC, the same day a vote lands on. */
-const POLL_TIME_ZONE = 'America/New_York';
-
-function schoolDay(now: number): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: POLL_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date(now));
-}
+/** The poll's day is the school's day, and so is every other day here. */
 
 /** One day's two vote counts, from that day's rows only. */
 async function dayCounts(env: CacheEnv, day: string): Promise<{ ck: number; gf: number }> {
@@ -1059,7 +1057,7 @@ export async function refreshEarlierVotes(
   options: { force?: boolean } = {}
 ): Promise<boolean> {
   const now = Date.now();
-  const today = schoolDay(now);
+  const today = schoolToday(now);
   const previous: EarlierBundle | null = await readEarlier(env);
   if (!options.force && previous?.votes?.date === today) return false;
 

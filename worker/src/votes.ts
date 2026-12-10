@@ -15,12 +15,11 @@ import { json, preflight } from './http';
 import { ensureMenuSchema, type MenuEnv } from './menu';
 import { ensurePersonSchema, readPersonId } from './person';
 import { markRatingsDirty } from './cache';
-import { ensureRatingsSchema } from './shared';
+import { ensureRatingsSchema, schoolToday } from './shared';
 import { readEarlier, type BudgetEnv } from './budget';
 
 export interface VotesEnv extends MenuEnv, BudgetEnv {}
 
-const TIME_ZONE = 'America/New_York';
 const SIDES = ['classicKitchen', 'globalFare'] as const;
 type Side = (typeof SIDES)[number];
 
@@ -105,16 +104,10 @@ export function votesSchemaStatements(): string[] {
 /**
  * The school's calendar day. The hall is in Vermont, so "today" is a New York
  * day: at 9pm Eastern the UTC date has already rolled over, and a vote cast
- * over dinner would land on tomorrow. `en-CA` formats as YYYY-MM-DD.
+ * over dinner would land on tomorrow. Shared with the ratings routes, so the
+ * poll, the menu and the stats all agree on which day it is.
  */
-export function schoolToday(now: number = Date.now()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date(now));
-}
+export { schoolToday };
 
 function isDate(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
