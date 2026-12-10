@@ -14,6 +14,8 @@ import { parse as parseYaml } from 'yaml';
 import {
   ARCHIVE_START,
   CHECKS,
+  CLASSES,
+  RUN_ROWS,
   STALE_MS,
   bannerHtml,
   buildPayload,
@@ -40,16 +42,25 @@ const readJson = async (path) => JSON.parse(await readText(path));
 const daysBetween = (from, to) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
 
-const ROUTES = CHECKS.filter((c) => c.kind === 'http' && c.group === 'ratings').map((c) => c.name);
+// Every check one run makes, by name. The menu-file probe answers two checks,
+// so the list is longer than the definition table.
+const NAMES = CHECKS.flatMap((def) => def.names || [def.name]);
+const RUN_LENGTH = NAMES.length;
+
+const ROUTES = CHECKS.filter((c) => c.kind === 'route').map((c) => c.name);
+
+const DEF_OF = new Map(CHECKS.flatMap((def) => (def.names || [def.name]).map((name) => [name, def])));
 
 function run(overrides = {}, at = AT) {
-  return CHECKS.map((def) => ({
-    name: def.name,
+  return NAMES.map((name) => ({
+    name,
     at,
     ok: true,
     status: 200,
     ms: 120,
-    ...(overrides[def.name] || {}),
+    confirmed: true,
+    ...((DEF_OF.get(name) || {}).pages ? { pages: DEF_OF.get(name).pages } : {}),
+    ...(overrides[name] || {}),
   }));
 }
 
@@ -130,14 +141,14 @@ test('(a) a day with checks shows its real uptime and the failure', () => {
   const page = payloadOf(runOn('2026-12-08', { stats: { ok: false, status: 503, body: DB_SAID } }));
   const day = page.rows.find((row) => row.day === '2026-12-08');
 
-  assert.equal(day.made, 13);
+  assert.equal(day.made, RUN_LENGTH);
   assert.equal(day.failed, 1);
   assert.equal(day.state, 'bad');
-  assert.equal(formatUptime(day.made, day.failed), '92.3% uptime');
+  assert.equal(formatUptime(day.made, day.failed), '94.4% uptime');
 
   const $ = cheerio.load(renderStatusHtml(page, NOW));
   const row = $('.row').filter((i, el) => $(el).find('.row-day').text() === '08 Dec');
-  assert.match(row.text(), /92\.3% uptime/);
+  assert.match(row.text(), /94\.4% uptime/);
   assert.match(row.find('.row-icon').attr('class'), /row-icon--bad/);
   assert.match(row.find('.bar').eq(10).attr('class'), /bar--red/, 'the hour of the failure is red');
   assert.match(row.find('.bar').eq(9).attr('class'), /bar--green/);
@@ -154,7 +165,7 @@ test('(a) an open incident shows red at the top and in the grid', () => {
   const $ = cheerio.load(renderStatusHtml(page, now));
 
   assert.match($('.banner').attr('class'), /banner--bad/);
-  assert.match($('.banner-title').text(), /over the free daily read limit/);
+  assert.match($('.banner-title').text(), /free daily read limit/);
   assert.match($('.banner-sub').text(), /Account · started 09 Dec 09:00 UTC · ongoing 20m/);
   assert.equal($('.banner-note').length, 0, 'fresh data adds no note');
 
@@ -209,7 +220,7 @@ test('(b) never shows a percentage without checks behind it', () => {
 
   const ok = cheerio.load(renderStatusHtml(payloadOf(fixtures.healthy), NOW));
   assert.match(ok('.figure').eq(0).text(), /0%/);
-  assert.match(ok('.figure').eq(0).text(), /0 failed of 13 checks/);
+  assert.match(ok('.figure').eq(0).text(), new RegExp(`0 failed of ${RUN_LENGTH} checks`));
 });
 
 test('(e) every class is read from the recorded facts, never assumed', () => {
@@ -231,8 +242,8 @@ test('(e) one incident per outage across several failed routes', () => {
   assert.equal(incidents.length, 1, 'eight failed routes are one incident');
   assert.equal(incidents[0].class, 'd1_error');
   assert.equal(incidents[0].part, 'Ratings database');
-  assert.match(incidents[0].evidence, /GET \/api\/stats returned 503/);
-  assert.match(incidents[0].meaning, /Ratings are unavailable/, 'says what the route said');
+  assert.match(incidents[0].evidence, /GET \/api\/\w+ returned 503/);
+  assert.match(incidents[0].evidence, /Ratings are unavailable/, 'says what the route said');
 });
 
 test('(e) the free-tier text raises one account incident, not one per route', () => {
@@ -240,8 +251,10 @@ test('(e) the free-tier text raises one account incident, not one per route', ()
   assert.equal(incidents.length, 1);
   assert.equal(incidents[0].class, 'd1_read_limit');
   assert.equal(incidents[0].part, 'Account');
-  assert.match(incidents[0].title, /over the free daily read limit/i);
-  assert.match(incidents[0].meaning, /07:00 pm local time/);
+  assert.match(incidents[0].title, /free daily read limit/i);
+  // The clear time is on the page the visitor reads, in their own clock.
+  const shown = payloadOf(fixtures.readLimit).incidents[0];
+  assert.match(shown.next, /7:00 pm local time \(00:00 UTC\)/);
 });
 
 test('(e) a page, a missing menu day and missing scores are their own classes', () => {
@@ -306,16 +319,25 @@ test('(c) a stale file with an open incident keeps the bar and says the checks s
   assert.equal($('.incident-banner-text').text(), 'Ratings database refused reads');
 });
 
-test('(c) a stale file with nothing open paints nothing', () => {
+test('(c) a stale timer never paints nothing green, and a fresh one paints nothing', () => {
   const fresh = { lastCheckAt: '2026-12-09T14:00Z', open: { title: 'x', short: 'x' } };
   assert.notEqual(bannerHtml(fresh, NOW), '');
 
-  assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T13:44Z', open: null }, NOW), '', '46 minutes is stale');
-  assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T13:44Z', open: null }, NOW), '');
+  // 45 minutes without a check is the line: past it the bar says so instead of
+  // going quiet, because silence would read as "all well".
+  const late = bannerHtml({ lastCheckAt: '2026-12-09T13:44Z', open: null }, NOW);
+  assert.match(late, /incident-banner--stale/);
+  assert.match(late, /Checks stopped/);
+  assert.match(late, /cannot say the site works/);
+
+  assert.match(bannerHtml({}, NOW), /Checks stopped/, 'no check time is not health');
   assert.equal(bannerHtml(null, NOW), '');
-  assert.equal(bannerHtml({}, NOW), '');
   assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T14:00Z', open: null }, NOW), '');
-  assert.equal(bannerHtml({ lastCheckAt: '2026-12-09T15:00Z', open: { title: 'x' } }, NOW), '');
+  assert.equal(
+    bannerHtml({ lastCheckAt: '2026-12-09T15:00Z', open: { title: 'x' } }, NOW),
+    '',
+    'a time from the future is not a check we can trust'
+  );
 });
 
 test('(c) the thin banner stays on the other pages, and /status uses the wide card', async () => {
@@ -423,7 +445,7 @@ test('(f) a stale card keeps the open incident and notes the last check', () => 
 
   assert.ok(NOW.getTime() - Date.parse(page.lastCheckAt) > STALE_MS, 'the fixture is stale');
   assert.match($('.banner').attr('class'), /banner--bad/);
-  assert.match($('.banner-title').text(), /over the free daily read limit/);
+  assert.match($('.banner-title').text(), /free daily read limit/);
   assert.equal($('.banner-note').length, 1, 'the card says the checks stopped');
   assert.match($('.banner-note').text(), /Checks stopped: last check \d{1,2}:\d{2}\s?(am|pm)/i);
 
@@ -462,12 +484,12 @@ test('(g) one tick folds into the page file without losing the days before it', 
   assert.equal(next.rows.length, base.rows.length, 'every day is still there');
   const today = next.rows[0];
   assert.equal(today.day, TODAY);
-  assert.equal(today.made, 26, 'both runs count');
+  assert.equal(today.made, RUN_LENGTH * 2, 'both runs count');
   assert.equal(today.failed, 0);
   assert.equal(today.cells[14].state, 'green');
   assert.equal(today.cells[14].checked, true);
   assert.equal(today.cells[9].state, 'green', 'the earlier hour is carried forward');
-  assert.equal(next.windows[0].made, 26, 'today adds up from the rows');
+  assert.equal(next.windows[0].made, RUN_LENGTH * 2, 'today adds up from the rows');
   assert.equal(next.lastCheckAt, AT);
   assert.equal(next.firstCheckAt, '2026-12-09T09:00Z');
   assert.equal(next.open, null);
@@ -486,8 +508,8 @@ test('(g) a failed tick opens one incident, and the next good tick closes it', (
   assert.equal(down.incidents[0].class, 'd1_read_limit');
   assert.equal(down.incidents[0].source, undefined, 'served as the page reads it');
   assert.equal(down.open.part, 'Account', 'the banner gets its short title');
-  assert.equal(down.open.short, 'Over the daily read limit');
-  assert.match(bannerHtml(down, NOW), /Over the daily read limit/);
+  assert.equal(down.open.short, CLASSES.d1_read_limit.short);
+  assert.match(bannerHtml(down, NOW), new RegExp(CLASSES.d1_read_limit.short));
   assert.equal(bannerHtml(down, NOW).includes('Checks stopped'), false, 'the tick is fresh');
 
   const back = advanceStatus(
@@ -513,4 +535,181 @@ test('(g) a green tick does not paint over a red hour the file already had', () 
     new Date('2026-12-09T14:25:00Z')
   );
   assert.equal(next.rows[0].cells[14].state, 'red', 'the hour keeps what it saw');
+});
+
+// --- (h) every class opens, explains itself, and closes ----------------------
+
+const WRITE_SAID =
+  '{"error":"D1_ERROR: Requests to this database have exceeded the daily write limit of the free tier"}';
+const SCHEMA_SAID = '{"error":"D1_ERROR: no such table: votes"}';
+const UNREACHABLE_SAID = '{"error":"D1_ERROR: could not open the database"}';
+const SHAPE_SAID = '{"error":"no dishes in the stats answer"}';
+
+// One fixture per class: each is built only from what a failure actually says,
+// so the table below is also the proof that nothing is guessed.
+const CLASS_FIXTURES = {
+  d1_read_limit: run(failAll(ROUTES, { status: 503, body: LIMIT_SAID })),
+  d1_write_limit: run(failAll(ROUTES, { status: 503, body: WRITE_SAID })),
+  d1_schema: run(failAll(ROUTES, { status: 500, body: SCHEMA_SAID })),
+  d1_unreachable: run(failAll(ROUTES, { status: 503, body: UNREACHABLE_SAID })),
+  d1_error: run(failAll(ROUTES, { status: 503, body: DB_SAID })),
+  worker_down: run(failAll(ROUTES, { status: 0, body: 'fetch failed' })),
+  bad_shape: run({ stats: { ok: false, status: 200, body: SHAPE_SAID } }),
+  menu_stale: run({
+    'menu-fresh': { ok: false, status: 0, detail: 'menu-all.json has no day for 2026-12-09' },
+  }),
+  build_stale: run({
+    'build-fresh': { ok: false, status: 200, detail: 'menu-all.json was written 2 days ago' },
+  }),
+  page_script: run({ 'page-assets': { ok: false, status: 0, detail: 'status-banner.js did not load' } }),
+  asset_mismatch: run({
+    'page-assets': { ok: false, status: 200, detail: 'status.html asks for v6, status-banner.js asks for v7' },
+  }),
+  site_down: run({ site: { ok: false, status: 0, body: 'fetch failed' } }),
+  page_down: run({ 'polls-page': { ok: false, status: 500, body: 'Internal error' } }),
+};
+
+const escapeRe = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+test('(h) every class opens its own incident, says four plain lines, and closes by itself', () => {
+  for (const [key, checks] of Object.entries(CLASS_FIXTURES)) {
+    const page = payloadOf(checks);
+    assert.equal(page.incidents.length, 1, `${key}: one incident for the part`);
+    const incident = page.incidents[0];
+    assert.equal(incident.class, key, `${key}: class read from the failure`);
+    assert.ok(incident.title && incident.short && incident.part, `${key}: says what it is`);
+    assert.ok(CLASSES[key], `${key}: has its own words`);
+
+    for (const line of ['what', 'means', 'works', 'next']) {
+      assert.ok(String(incident[line]).length > 10, `${key}: ${line} is a real line, not a stub`);
+    }
+    assert.notEqual(incident.what, incident.means, `${key}: the four lines differ`);
+
+    // The status page prints all four lines.
+    const $ = cheerio.load(renderStatusHtml(page, NOW));
+    const text = $('.incident').text();
+    assert.ok(text.includes(incident.what), `${key}: the page says what broke`);
+    assert.ok(text.includes(incident.means), `${key}: the page says what it means`);
+    assert.ok(text.includes(incident.works), `${key}: the page says what still works`);
+    assert.ok(text.includes(incident.next), `${key}: the page says what happens next`);
+
+    // The banner, on the page that feels it, names it and points at /status.
+    const felt = incident.pages[0];
+    const bar = bannerHtml(page, NOW, felt);
+    assert.match(bar, /href="\.\/status"/, `${key}: the bar links to the status page`);
+    assert.match(bar, new RegExp(escapeRe(incident.short)), `${key}: the bar names it`);
+    assert.match(bar, /Stopped:/, `${key}: the bar says what stopped`);
+    assert.match(bar, /Still works:/, `${key}: the bar says what still works`);
+
+    // The first run where the part passes again closes it, with no other step.
+    const backAt = '2026-12-09T14:40Z';
+    const later = advanceStatus(
+      page,
+      { at: backAt, checks: run({}, backAt) },
+      new Date('2026-12-09T14:40:00Z')
+    );
+    assert.equal(later.incidents[0].end, backAt, `${key}: closes at the good run`);
+    assert.equal(later.open, null, `${key}: nothing stays open`);
+    assert.equal(
+      bannerHtml(later, new Date('2026-12-09T14:40:00Z'), felt),
+      '',
+      `${key}: the bar goes on its own`
+    );
+  }
+});
+
+test('(h) a page banners only the incident it feels', () => {
+  const page = payloadOf(run({ 'votes-day': { ok: false, status: 503, body: DB_SAID } }));
+  assert.equal(page.incidents[0].class, 'd1_error');
+  assert.deepEqual(page.incidents[0].pages, ['polls'], 'today\'s votes are read on the poll page');
+  assert.match(bannerHtml(page, NOW, 'polls'), /incident-banner/);
+  assert.equal(bannerHtml(page, NOW, 'menu'), '', 'a dead votes route must not banner the menu');
+
+  const menuDay = payloadOf(run({ 'menu-day': { ok: false, status: 503, body: DB_SAID } }));
+  assert.match(bannerHtml(menuDay, NOW, 'menu'), /incident-banner/);
+  assert.equal(bannerHtml(menuDay, NOW, 'polls'), '', 'nor the poll for a menu-only failure');
+
+  const all = payloadOf(fixtures.ratingsDown);
+  for (const page_ of ['menu', 'polls', 'dashboard']) {
+    assert.match(bannerHtml(all, NOW, page_), /incident-banner/, `a dead ratings database is felt on ${page_}`);
+  }
+});
+
+test('(h) one failing run opens nothing; the second look confirms it', () => {
+  const once = run(
+    Object.fromEntries(
+      ROUTES.map((name) => [name, { ok: false, status: 503, body: DB_SAID, confirmed: false }])
+    )
+  );
+  const page = payloadOf(once);
+  assert.equal(page.incidents.length, 0, 'a single blip raises no incident');
+  assert.equal(page.open, null);
+  assert.equal(bannerHtml(page, NOW), '', 'and no banner');
+  assert.match(page.notes.pending, /GET \/api\/stats/, 'the page says a check is waiting');
+
+  const twice = run(failAll(ROUTES, { status: 503, body: DB_SAID }));
+  assert.equal(payloadOf(twice).incidents.length, 1, 'the confirmed failure opens it');
+});
+
+test('(h) an hour whose checks did not run has its own state and reason', () => {
+  const baseAt = '2026-12-09T08:00Z';
+  const base = buildPayload(
+    { schema: 2, checks: run({}, baseAt), incidents: [] },
+    new Date('2026-12-09T08:10:00Z')
+  );
+  const tickAt = '2026-12-09T12:00Z';
+  const next = advanceStatus(
+    base,
+    { at: tickAt, checks: run({}, tickAt) },
+    new Date('2026-12-09T12:00:00Z')
+  );
+  const today = next.rows[0];
+
+  for (const hour of [9, 10, 11]) {
+    assert.equal(today.cells[hour].state, 'missed', `hour ${hour} says the checks did not run`);
+  }
+  assert.equal(today.cells[8].state, 'green', 'the checked hour stays checked');
+  assert.equal(today.cells[12].state, 'green');
+  assert.equal(today.missed, 3);
+  assert.equal(today.state, 'unknown', 'a day with missed hours is not called green');
+
+  const $ = cheerio.load(renderStatusHtml(next, new Date('2026-12-09T12:00:00Z')));
+  assert.equal($('.bar--missed').length, 3, 'no grey hours: they are drawn as missed');
+  assert.match($('.bar--missed').first().attr('title'), /the checks did not run in this hour/);
+  assert.match($('.legend').text(), /Checks did not run/);
+});
+
+test('(h) one run costs a counted number of rows and stays far inside the free day', () => {
+  assert.ok(RUN_ROWS > 0, 'every read is counted');
+  const perDay = RUN_ROWS * 288;
+  assert.ok(RUN_ROWS <= 300, `a five-minute run reads ${RUN_ROWS} rows`);
+  assert.ok(
+    perDay < 5_000_000 * 0.02,
+    `288 runs read ${perDay} rows, which must stay under 2% of the free day`
+  );
+  // The page carries the number, so the cost is visible without a deploy.
+  assert.equal(payloadOf(fixtures.healthy).notes.runRows, RUN_ROWS);
+});
+
+test('(h) the run covers every page, route, the file, the build and the assets', () => {
+  for (const name of [
+    'site',
+    'polls-page',
+    'status-page',
+    'dashboard-page',
+    'page-assets',
+    'menu-fresh',
+    'build-fresh',
+    'db-read',
+    'stats',
+    'dishes',
+    'ratings',
+    'votes-day',
+    'side-scores-day',
+    'menu-day',
+    'leaderboard',
+    'ratings-present',
+  ]) {
+    assert.ok(NAMES.includes(name), `${name} is checked every five minutes`);
+  }
 });

@@ -327,6 +327,16 @@
         background: var(--track);
       }
 
+      /* An hour whose checks did not run: its own state, with a reason. */
+      .bar--missed {
+        background: repeating-linear-gradient(
+          135deg,
+          var(--track) 0 2px,
+          var(--muted) 2px 3px
+        );
+        opacity: 0.55;
+      }
+
       .legend {
         display: flex;
         flex-wrap: wrap;
@@ -366,6 +376,22 @@
 
       .legend-key--later {
         background: var(--track);
+      }
+
+      .legend-key--missed {
+        background: var(--muted);
+        opacity: 0.55;
+      }
+
+      .incident-line {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--ink);
+      }
+
+      .incident-key {
+        color: var(--muted);
       }
 
       .history-note {
@@ -524,7 +550,7 @@
     <script type="module">
       // The version on the module URL keeps a cached script from pairing with a
       // newer page. Bump it whenever status-lib.js changes.
-      import { WORKER_ORIGIN, renderStatusHtml } from './scripts/status-lib.js?v=6';
+      import { WORKER_ORIGIN, renderStatusHtml } from './scripts/status-lib.js?v=7';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {

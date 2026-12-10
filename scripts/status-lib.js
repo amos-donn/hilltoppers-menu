@@ -1,17 +1,19 @@
-// Shared status logic. It runs in the browser (status.html and the incident
-// banner) and in Node (scripts/check-status.mjs and the tests), so it uses no
-// imports and builds plain strings instead of touching the DOM.
+// Shared downtime logic. It runs in the browser (status.html and the banner
+// script), in Node (scripts/check-status.mjs and the tests) and inside the
+// ratings Worker (worker/src/status.ts), so it uses no imports and no Node API:
+// one list of checks, one set of failure classes, one way to build the page.
 //
 // A check is one look at one thing:
-//   { name, at, ok, status?, ms, body?, detail?, content? }
-// `at` is the UTC minute. `ok` is the verdict the probe reached. An HTTP check
-// also carries `status` and, when it failed, the first 200 characters of the
-// body. A content check (the saved menu file, the scores in a route's reply)
-// carries `detail` instead.
+//   { name, at, ok, status?, ms, body?, detail?, content?, reason?, pages?, confirmed? }
+// `at` is the UTC minute. `ok` is the verdict the probe reached. `reason` is the
+// class the probe proved from what it saw (a missing marker, a wrong shape, a
+// version that disagrees). `pages` says which pages a failure is felt on.
+// `confirmed` is false when a check failed once and has not failed twice yet.
 //
-// Nothing here invents a fact. A class is read from the recorded check. A day
-// is green when no incident was recorded on it, and a percentage appears only
-// when checks are behind it.
+// Nothing here invents a fact. A class is read from the recorded check. A day is
+// green when no incident was recorded on it, and a percentage appears only when
+// checks are behind it. An hour whose checks could not run says so instead of
+// staying quietly green.
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -27,12 +29,18 @@ export const TREND_MIN_MS = 200;
  * use a file older than this: the card and the banner say the checks stopped.
  */
 export const STALE_MS = 45 * MIN_MS;
+/** How long a first failure waits for its second look. */
+export const CONFIRM_MS = 60 * MIN_MS;
+/** The gap between the two samples that catch a rising time. */
+export const TREND_GAP_MS = 3000;
 /** How much history status-data.json keeps. */
 export const HISTORY_DAYS = 40;
 /** The first day of the menu archive. The grid starts here. */
 export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
-export const SCHEMA = 2;
+export const SCHEMA = 3;
+/** The version status.html and the banner script ask for. Bump with any change. */
+export const ASSET_VERSION = 7;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -44,163 +52,462 @@ export const WINDOW_LABELS = [
   'Downtime, last 30 days',
 ];
 
-/** Everything the monitor looks at, every run. */
+/** The pages the banner can appear on. */
+export const PAGES = ['menu', 'polls', 'status', 'dashboard'];
+
+// --- what the monitor looks at -------------------------------------------
+
+/**
+ * Everything the monitor looks at, every five minutes.
+ *
+ * Each entry is cheap and says what it proves: `kind` is how it is probed, and
+ * a route carries `rows`, the rows D1 reads for it, so the run's read cost can
+ * be added up (and a test can fail when it grows). `pages` is where a failure
+ * is felt, when the probe cannot say better than the class default.
+ */
 export const CHECKS = [
-  { name: 'site', kind: 'http', group: 'site', label: 'menu page', origin: 'site', path: '/' },
-  { name: 'polls-page', kind: 'http', group: 'pages', label: '/polls', origin: 'site', path: '/polls' },
-  { name: 'status-page', kind: 'http', group: 'pages', label: '/status', origin: 'site', path: '/status' },
-  { name: 'stats', kind: 'http', group: 'ratings', label: 'GET /api/stats', origin: 'worker', path: '/api/stats' },
+  {
+    name: 'site',
+    kind: 'page',
+    group: 'pages',
+    label: 'menu page',
+    origin: 'site',
+    path: '/',
+    page: 'menu',
+    markers: ['<title>Hilltoppers Menu</title>', 'id="menuDisplay"', 'id="scopeAll"'],
+    minBytes: 50000,
+  },
+  {
+    name: 'polls-page',
+    kind: 'page',
+    group: 'pages',
+    label: '/polls',
+    origin: 'site',
+    path: '/polls',
+    page: 'polls',
+    markers: ['Which did you get today?', 'id="lineups"'],
+    minBytes: 40000,
+  },
+  {
+    name: 'status-page',
+    kind: 'page',
+    group: 'pages',
+    label: '/status',
+    origin: 'site',
+    path: '/status',
+    page: 'status',
+    markers: ['Downtime today (UTC)', 'Incidents'],
+    minBytes: 5000,
+  },
+  {
+    name: 'dashboard-page',
+    kind: 'page',
+    group: 'pages',
+    label: '/dashboard.html',
+    origin: 'site',
+    path: '/dashboard.html',
+    page: 'dashboard',
+    markers: ['ratings dashboard has moved'],
+    minBytes: 500,
+  },
+  {
+    name: 'page-assets',
+    kind: 'assets',
+    group: 'assets',
+    label: 'page scripts',
+    origin: 'site',
+    path: '/status',
+    pages: PAGES,
+  },
+  {
+    name: 'menu-fresh',
+    names: ['menu-fresh', 'build-fresh'],
+    kind: 'file',
+    group: 'menu',
+    label: 'menu-all.json',
+    origin: 'site',
+    path: '/menu-all.json',
+  },
+  {
+    name: 'db-read',
+    kind: 'route',
+    group: 'ratings',
+    label: 'GET /api/health',
+    origin: 'worker',
+    path: '/api/health',
+    shape: 'health',
+    rows: 0,
+  },
+  {
+    name: 'stats',
+    kind: 'route',
+    group: 'ratings',
+    label: 'GET /api/stats',
+    origin: 'worker',
+    path: '/api/stats',
+    shape: 'stats',
+    rows: 1,
+  },
   {
     name: 'stats-again',
-    kind: 'http',
+    kind: 'route',
     group: 'ratings',
     second: true,
     label: 'GET /api/stats (second sample)',
     origin: 'worker',
     path: '/api/stats',
+    shape: 'stats',
+    rows: 1,
+  },
+  {
+    name: 'dishes',
+    kind: 'route',
+    group: 'ratings',
+    label: 'GET /api/dishes?scope=all',
+    origin: 'worker',
+    path: '/api/dishes?scope=all',
+    shape: 'dishes',
+    rows: 1,
+  },
+  {
+    name: 'ratings',
+    kind: 'route',
+    group: 'ratings',
+    label: 'GET /api/ratings?scope=all',
+    origin: 'worker',
+    path: '/api/ratings?scope=all&dishes=cheese%20pizza,sandwich',
+    shape: 'ratings',
+    rows: 1,
+  },
+  {
+    name: 'votes-day',
+    kind: 'route',
+    group: 'ratings',
+    // Today's votes are read on the poll page. If only this fails, the menu is
+    // still right, and the menu must not banner for it.
+    pages: ['polls'],
+    label: 'GET /api/votes/day',
+    origin: 'worker',
+    path: '/api/votes/day',
+    dated: true,
+    shape: 'votesDay',
+    rows: 107,
+  },
+  {
+    name: 'side-scores-day',
+    kind: 'route',
+    group: 'ratings',
+    pages: ['polls'],
+    label: 'GET /api/side-scores/day',
+    origin: 'worker',
+    path: '/api/side-scores/day',
+    dated: true,
+    shape: 'sideScores',
+    rows: 4,
+  },
+  {
+    name: 'menu-day',
+    kind: 'route',
+    group: 'ratings',
+    pages: ['menu'],
+    label: 'GET /api/menu/day',
+    origin: 'worker',
+    path: '/api/menu/day',
+    dated: true,
+    shape: 'menuDay',
+    rows: 31,
   },
   {
     name: 'leaderboard',
-    kind: 'http',
+    kind: 'route',
     group: 'ratings',
     label: 'GET /api/leaderboard',
     origin: 'worker',
     path: '/api/leaderboard',
+    shape: 'leaderboard',
+    rows: 1,
   },
   {
     name: 'leaderboard-again',
-    kind: 'http',
+    kind: 'route',
     group: 'ratings',
     second: true,
     label: 'GET /api/leaderboard (second sample)',
     origin: 'worker',
     path: '/api/leaderboard',
+    shape: 'leaderboard',
+    rows: 1,
   },
   {
-    name: 'votes-day',
-    kind: 'http',
+    name: 'ratings-present',
+    kind: 'route',
     group: 'ratings',
-    label: 'GET /api/votes/day',
+    label: 'scores in /api/dishes',
     origin: 'worker',
-    path: '/api/votes/day',
-    dated: true,
+    path: '/api/dishes?scope=all',
+    shape: 'scored',
+    rows: 1,
   },
-  {
-    name: 'side-scores-day',
-    kind: 'http',
-    group: 'ratings',
-    label: 'GET /api/side-scores/day',
-    origin: 'worker',
-    path: '/api/side-scores/day',
-    dated: true,
-  },
-  {
-    name: 'menu-day',
-    kind: 'http',
-    group: 'ratings',
-    label: 'GET /api/menu/day',
-    origin: 'worker',
-    path: '/api/menu/day',
-    dated: true,
-  },
-  {
-    name: 'menu-stats',
-    kind: 'http',
-    group: 'ratings',
-    label: 'GET /api/menu/stats',
-    origin: 'worker',
-    path: '/api/menu/stats',
-  },
-  { name: 'menu-fresh', kind: 'menu', group: 'menu', label: 'menu-all.json' },
-  { name: 'ratings-present', kind: 'scores', group: 'ratings', label: 'scores in /api/dishes' },
 ];
 
-/** A failed check raises one of these. One class, one title, one sentence. */
+/** The rows one five-minute run reads. A test fails when this grows. */
+export const RUN_ROWS = CHECKS.filter((def) => def.kind === 'route').reduce(
+  (sum, def) => sum + (Number(def.rows) || 0),
+  0
+);
+
+/** Failing in the same part is one incident, not one each. */
+export const GROUPS = {
+  site: ['site'],
+  pages: ['polls-page', 'status-page', 'dashboard-page'],
+  assets: ['page-assets'],
+  ratings: [
+    'db-read',
+    'stats',
+    'stats-again',
+    'dishes',
+    'ratings',
+    'votes-day',
+    'side-scores-day',
+    'menu-day',
+    'leaderboard',
+    'leaderboard-again',
+    'ratings-present',
+  ],
+  menu: ['menu-fresh', 'build-fresh'],
+};
+
+// --- what a failure means -------------------------------------------------
+
+/** The free reads reset at 00:00 UTC, and the writes do too. */
+export function quotaEndsAt(startMs) {
+  const start = new Date(startMs);
+  if (!Number.isFinite(start.getTime())) return null;
+  return Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + 1);
+}
+
+/** "7:00 pm local time" for a UTC instant, in the hall's own clock. */
+export function localClock(ms) {
+  if (!Number.isFinite(ms)) return '';
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+      .format(new Date(ms))
+      .replace(/([AP])M$/i, (_, letter) => `${letter.toLowerCase()}m`);
+  } catch {
+    return '';
+  }
+}
+
+const CLEARS = (startMs) => {
+  const end = quotaEndsAt(startMs);
+  if (!end) return 'It clears by itself at the next 00:00 UTC.';
+  return `It clears by itself at ${localClock(end)} local time (00:00 UTC).`;
+};
+
+/**
+ * One class per failure that really happens. Each carries the four plain lines
+ * the page shows, in this order: what broke, what it means on the page you are
+ * on, what still works, and what happens next. `stops` is the one thing that
+ * stopped, for the banner; `pages` is where the banner belongs.
+ */
 export const CLASSES = {
+  d1_read_limit: {
+    title: 'The ratings database is over its free daily read limit',
+    short: 'Ratings paused for today',
+    part: 'Account',
+    quota: true,
+    pages: ['menu', 'polls', 'status', 'dashboard'],
+    stops: 'Dish ratings and the lunch poll',
+    works: 'The menu, with every dish and its nutrition',
+    what: 'The ratings database has used all of the free reads it is allowed in one day.',
+    means: 'Stars and the poll cannot answer until the free reads reset. The menu still loads from its saved file.',
+    next: 'Nothing needs a click. Everything comes back by itself at the reset.',
+  },
+  d1_write_limit: {
+    title: 'The ratings database is over its free daily write limit',
+    short: 'Ratings cannot be saved today',
+    part: 'Account',
+    quota: true,
+    pages: ['menu', 'polls', 'dashboard'],
+    stops: 'Saving a rating, a vote or a side score',
+    works: 'Showing the ratings and the poll results already saved',
+    what: 'The database has taken all of the free writes it allows in one day.',
+    means: 'A new rating or vote cannot be saved right now. What is already saved still shows.',
+    next: 'Nothing needs a click. Saving works again at the reset.',
+  },
+  d1_unreachable: {
+    title: 'The ratings database could not be reached',
+    short: 'Ratings cannot reach the database',
+    part: 'Ratings database',
+    pages: ['menu', 'polls', 'dashboard'],
+    stops: 'Dish ratings and the lunch poll',
+    works: 'The menu, with every dish and its nutrition',
+    what: 'The Worker that serves ratings could not open the ratings database.',
+    means: 'Stars and the poll show they are unavailable. The menu does not wait for them.',
+    next: 'It is tried again every five minutes. Nothing is changed by hand.',
+  },
+  d1_schema: {
+    title: 'The ratings database is missing a table or a column',
+    short: 'Ratings database is out of date',
+    part: 'Ratings database',
+    pages: ['menu', 'polls', 'dashboard'],
+    stops: 'Dish ratings and the lunch poll',
+    works: 'The menu, with every dish and its nutrition',
+    what: 'A table or a column that the site expects is not in the database.',
+    means: 'This is not a busy day or a quota. The routes cannot read or write until the database matches the code.',
+    next: 'It stays broken until the database is updated, and the banner clears by itself as soon as the routes answer.',
+  },
+  d1_error: {
+    title: 'The ratings database returned an error',
+    short: 'Ratings database error',
+    part: 'Ratings database',
+    pages: ['menu', 'polls', 'dashboard'],
+    stops: 'Dish ratings and the lunch poll',
+    works: 'The menu, with every dish and its nutrition',
+    what: 'The ratings database answered with an error the monitor does not recognise.',
+    means: 'The page says ratings are not available right now, and borrows no number from anywhere.',
+    next: 'Every five minutes the same checks run again, and the banner clears on the first answer that works.',
+  },
+  worker_down: {
+    title: 'The ratings Worker did not answer',
+    short: 'Ratings service is down',
+    part: 'Worker',
+    pages: ['menu', 'polls', 'dashboard'],
+    stops: 'Dish ratings and the lunch poll',
+    works: 'The menu, with every dish and its nutrition',
+    what: 'The small service that answers ratings and the poll did not answer at all.',
+    means: 'Stars are grey and the poll says it is unavailable. The menu is a saved file, so it still loads.',
+    next: 'It is checked every five minutes. A Worker that stays down needs a new deploy; nothing is clicked here.',
+  },
+  bad_shape: {
+    title: 'A ratings route answered with the wrong shape',
+    short: 'A ratings answer was not what the page expects',
+    part: 'Ratings',
+    pages: ['dashboard'],
+    stops: 'The part of the page that reads that answer',
+    works: 'The rest of the page',
+    what: 'A route answered 200, but the answer did not have the fields the page reads.',
+    means: 'The page shows its own empty state instead of a wrong number.',
+    next: 'It clears as soon as that route answers with the right fields.',
+  },
+  menu_stale: {
+    title: "The saved menu is stale or missing",
+    short: "Today's menu did not arrive",
+    part: 'Menu file',
+    pages: ['menu', 'polls'],
+    stops: "Today's menu",
+    works: 'Ratings and the lunch poll',
+    what: 'The saved menu file does not hold today, or it could not be loaded.',
+    means: 'The menu shows the newest day it has. It never pretends an old day is today.',
+    next: 'The menu is scraped several times a day. It clears on the next good build.',
+  },
+  build_stale: {
+    title: 'The nightly menu build has not run',
+    short: 'The menu build is a day old',
+    part: 'Menu build',
+    pages: ['menu', 'polls'],
+    stops: 'Nothing yet',
+    works: 'Every page as it is now',
+    what: 'The file the menu build writes is more than a day old.',
+    means: "Today's menu can go stale if the build keeps failing. Nothing is wrong on the page yet.",
+    next: 'The build runs on its own schedule. The banner clears when a newer file is written.',
+  },
+  page_script: {
+    title: 'A page did not load a file it needs',
+    short: 'A page is missing its script',
+    part: 'Page files',
+    pages: ['menu'],
+    stops: 'That page drawing its content',
+    works: 'The other pages',
+    what: 'The page arrived, but a script or style it asks for did not.',
+    means: 'The page can look empty even though the site is up, because the script that fills it did not load.',
+    next: 'It clears when the missing file answers again.',
+  },
+  asset_mismatch: {
+    title: 'A page and its script are different versions',
+    short: 'A page and its script disagree on the version',
+    part: 'Page files',
+    pages: ['menu', 'polls', 'status', 'dashboard'],
+    stops: 'That page, or the incident bar',
+    works: 'The other pages',
+    what: 'A page asks for one version of a file, and the file says it is another.',
+    means: 'The two can disagree about the data they share, which is how the phone bar broke once.',
+    next: 'It clears when the page and the file name the same version.',
+  },
   site_down: {
-    title: 'Site did not load',
-    short: 'Site did not load',
+    title: 'The site did not load',
+    short: 'The site did not load',
     part: 'Site',
-    meaning: 'GitHub Pages did not answer, so the menu could not be opened.',
+    pages: ['menu', 'polls', 'status', 'dashboard'],
+    stops: 'Every page',
+    works: 'Nothing on this site',
+    what: 'GitHub Pages did not answer, so no page could be opened.',
+    means: 'Nothing on the site can be read until it answers.',
+    next: 'It is tried again every five minutes; the banner clears on the first page that loads.',
   },
   page_down: {
     title: 'A page did not load',
     short: 'A page did not load',
     part: 'Pages',
-    meaning: 'One page on the site did not answer while the rest did.',
-  },
-  worker_down: {
-    title: 'Worker did not answer',
-    short: 'Worker did not answer',
-    part: 'Worker',
-    meaning:
-      'The ratings Worker did not reply, so ratings, votes and scores were unavailable. The menu still loaded from its saved file.',
-  },
-  d1_read_limit: {
-    title: 'Ratings database is over the free daily read limit',
-    short: 'Over the daily read limit',
-    part: 'Account',
-    meaning:
-      'Cloudflare D1 refused reads because the account is over the free daily read limit. It clears at 07:00 pm local time. Every route that reads the database is affected until then.',
-  },
-  d1_error: {
-    title: 'Ratings database returned an error',
-    short: 'Ratings database error',
-    part: 'Ratings database',
-    meaning: 'The ratings database refused a read. The menu still loaded from its saved file.',
-  },
-  menu_stale: {
-    title: "Today's menu is missing from the saved menu file",
-    short: "Today's menu is missing",
-    part: 'Menu file',
-    meaning:
-      'menu-all.json has no lunch for today, so the pages would show an empty day or an old one.',
+    pages: ['status'],
+    stops: 'That page',
+    works: 'The other pages',
+    what: 'One page on the site did not answer while the rest did.',
+    means: 'That page cannot be opened. The rest of the site is unaffected.',
+    next: 'It is tried again every five minutes; the banner clears when the page answers.',
   },
   no_ratings: {
-    title: 'No dish scores came back',
-    short: 'No dish scores',
+    title: 'No dish carries a score',
+    short: 'No dish scores came back',
     part: 'Ratings',
-    meaning:
-      'The ratings routes answered, but no dish carried a score, so the pages say "Ratings not available right now".',
+    pages: ['menu', 'polls', 'dashboard'],
+    stops: 'Showing a score under a dish',
+    works: 'The menu and the poll itself',
+    what: 'The ratings route answered, but no dish in the catalogue has a score.',
+    means: 'Every dish reads "No ratings yet". Nothing is broken; nobody has rated a dish yet.',
+    next: 'It clears when the first score is saved.',
   },
   slow: {
     title: 'Checks were slow',
     short: 'Checks were slow',
     part: 'Speed',
-    meaning: 'At least one request took over 3 seconds. Slow is amber and is never an incident.',
+    pages: [],
+    stops: 'Nothing',
+    works: 'Everything',
+    what: 'At least one request took over 3 seconds.',
+    means: 'Slow is not an outage. The page may take a moment longer.',
+    next: 'Nothing to do. It is a warning, not an incident.',
   },
 };
 
-/** Checks that failed in the same part are one incident, not one each. */
-export const GROUPS = {
-  site: ['site'],
-  pages: ['polls-page', 'status-page'],
-  ratings: [
-    'stats',
-    'stats-again',
-    'leaderboard',
-    'leaderboard-again',
-    'votes-day',
-    'side-scores-day',
-    'menu-day',
-    'menu-stats',
-    'ratings-present',
-  ],
-  menu: ['menu-fresh'],
-};
-
-/** When several routes fail together, the first matching class names the incident. */
+/**
+ * When several routes fail together, the first matching class names the
+ * incident: a spent quota outranks a plain database error.
+ */
 const CLASS_RANK = {
-  d1_read_limit: 5,
-  d1_error: 4,
-  worker_down: 3,
+  d1_read_limit: 9,
+  d1_write_limit: 8,
+  d1_schema: 7,
+  d1_unreachable: 6,
+  d1_error: 5,
+  worker_down: 4,
+  bad_shape: 3,
   no_ratings: 2,
 };
 
-const FREE_TIER =
-  /(daily|free[- ]tier|free tier)[^.]{0,40}(read|reads|limit|quota)|read limit|reads per day|exceeded[^.]{0,30}(limit|quota)|too many reads/i;
-const DATABASE_ERROR =
-  /d1_error|sqlite|no such table|no such column|database|ratings are unavailable|internal error/i;
+// A quota message names which of the two limits it is: "daily read limit" and
+// "daily write limit" are different incidents with different waits.
+const FREE_READS = /read limit|reads per day|too many reads|daily read|exceed\w*[^.]{0,40}\breads?\b/i;
+const FREE_WRITES = /write limit|writes per day|too many writes|daily write|exceed\w*[^.]{0,40}\bwrites?\b/i;
+const SCHEMA_ERROR =
+  /no such table|no such column|no such index|syntax error|has no column named|migration|constraint failed/i;
+const NETWORK_ERROR =
+  /fetch failed|network|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout|timed out|aborted|socket|connect/i;
+const UNREACHABLE = /db_unreachable|unreachable|could not open|could not reach|connection (refused|reset)|not available/i;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -232,6 +539,17 @@ export function checkSlow(check) {
   return checkOk(check) && Number(check.ms) > SLOW_MS;
 }
 
+/** A check that came back 2xx: the route answered, whatever it found. */
+export function checkAnswered(check) {
+  const status = Number(check && check.status);
+  return Number.isFinite(status) && status >= 200 && status < 300;
+}
+
+/** A check that failed once and has not failed twice yet. */
+export function checkPending(check) {
+  return checkFailed(check) && check && check.confirmed === false;
+}
+
 export function checkLabel(name) {
   const def = CHECKS.find((c) => c.name === name);
   return def ? def.label : String(name);
@@ -242,30 +560,45 @@ export function groupOf(name) {
   return found ? found[0] : 'ratings';
 }
 
-function databaseClass(check) {
-  const body = String(check.body || check.detail || '');
-  if (FREE_TIER.test(body)) return 'd1_read_limit';
-  if (DATABASE_ERROR.test(body)) return 'd1_error';
-  return 'worker_down';
+/** The pages a failed check is felt on. */
+export function pagesOf(check) {
+  if (check && Array.isArray(check.pages) && check.pages.length) return check.pages;
+  const key = classifyCheck(check);
+  const info = key ? CLASSES[key] : null;
+  return info && Array.isArray(info.pages) ? info.pages : [];
 }
 
-/** The class of a failed check, read from the recorded facts only. */
+/**
+ * The class of a failed check, read from what the failure actually says.
+ *
+ * A probe that can prove its own cause writes it as `reason`. Otherwise the
+ * body text decides. An empty answer is never enough on its own: only a probe
+ * that checked the shape reports `bad_shape`, and a quiet day with no ratings is
+ * `no_ratings` (nobody has rated), not a database failure.
+ */
 export function classifyCheck(check) {
   if (!check) return null;
   if (checkFailed(check)) {
-    switch (check.name) {
-      case 'site':
-        return 'site_down';
-      case 'polls-page':
-      case 'status-page':
-        return 'page_down';
-      case 'menu-fresh':
-        return 'menu_stale';
-      case 'ratings-present':
-        return check.content ? 'no_ratings' : databaseClass(check);
-      default:
-        return databaseClass(check);
+    if (check.reason && CLASSES[check.reason]) return check.reason;
+    const body = String(check.body || check.detail || '');
+    if (FREE_READS.test(body)) return 'd1_read_limit';
+    if (FREE_WRITES.test(body)) return 'd1_write_limit';
+    if (SCHEMA_ERROR.test(body)) return 'd1_schema';
+    if (UNREACHABLE.test(body)) return 'd1_unreachable';
+
+    const group = groupOf(check.name);
+    if (group === 'pages' || group === 'site') return check.name === 'site' ? 'site_down' : 'page_down';
+    // A file that did not answer is a missing script; a file that answered with
+    // the wrong version is a mismatch. They are different breaks.
+    if (group === 'assets') {
+      return !checkAnswered(check) || NETWORK_ERROR.test(body) ? 'page_script' : 'asset_mismatch';
     }
+    if (group === 'menu') return check.name === 'build-fresh' ? 'build_stale' : 'menu_stale';
+    if (!checkAnswered(check)) return NETWORK_ERROR.test(body) ? 'worker_down' : 'd1_error';
+    // The route answered. An empty answer is only "no ratings yet" when it is
+    // the content check that said so; anything else is a shape problem.
+    if (check.content) return 'no_ratings';
+    return 'bad_shape';
   }
   if (checkSlow(check)) return 'slow';
   return null;
@@ -274,6 +607,466 @@ export function classifyCheck(check) {
 export function classTitle(key) {
   return (CLASSES[key] || CLASSES.d1_error).title;
 }
+
+// --- checking a route's answer -------------------------------------------
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The shape a route must answer with, as a short reason or ''. It checks the
+ * fields the page reads, and the content that must exist: a dish list with no
+ * dishes or a menu day with no dishes is wrong, while an empty ratings map is a
+ * quiet day and is fine.
+ */
+export function checkShape(shape, data, day) {
+  const d = data && typeof data === 'object' ? data : null;
+  if (!d) return 'the answer is not an object';
+  switch (shape) {
+    case 'health':
+      return d.ok === true ? '' : 'the database did not say it is up';
+    case 'stats':
+      if (typeof d.totalRatings !== 'number') return 'no totalRatings';
+      if (typeof d.raters !== 'number') return 'no raters';
+      if (!Number.isFinite(Number(d.catalogue)) || Number(d.catalogue) === 0) return 'the catalogue is empty';
+      if (!DATE_RE.test(String(d.date))) return 'no date';
+      if (!Array.isArray(d.stations)) return 'no stations';
+      if (!d.today || typeof d.today.totalRatings !== 'number') return 'no today block';
+      return '';
+    case 'ratings':
+      if (Array.isArray(d.ratings) || !d.ratings || typeof d.ratings !== 'object') return 'no ratings map';
+      for (const entry of Object.values(d.ratings)) {
+        if (!entry || typeof entry.count !== 'number' || typeof entry.average !== 'number') {
+          return 'a rating has no count or average';
+        }
+      }
+      return '';
+    case 'dishes':
+      if (!Array.isArray(d.dishes)) return 'no dishes array';
+      if (!d.dishes.length) return 'the dish list is empty';
+      for (const dish of d.dishes) {
+        if (!dish || typeof dish.id !== 'string' || typeof dish.count !== 'number') {
+          return 'a dish has no id or count';
+        }
+      }
+      return '';
+    case 'scored':
+      if (!Array.isArray(d.dishes)) return 'no dishes array';
+      if (!d.dishes.some((dish) => Number(dish && dish.count) > 0)) return 'no dish carries a score';
+      return '';
+    case 'menuDay':
+      if (!Array.isArray(d.dishes)) return 'no dishes array';
+      if (!d.dishes.length) return `the menu for ${day} is empty`;
+      if (day && String(d.date) !== day) return `the menu answered ${d.date}, not ${day}`;
+      return '';
+    case 'votesDay':
+      if (typeof d.open !== 'boolean') return 'no open flag';
+      if (!d.split || typeof d.split.classicKitchen !== 'number' || typeof d.split.globalFare !== 'number') {
+        return 'no split';
+      }
+      if (day && d.date && String(d.date) !== day) return `the poll answered ${d.date}, not ${day}`;
+      return '';
+    case 'sideScores':
+      if (!d.scores || typeof d.scores !== 'object') return 'no side scores';
+      if (!d.scores.classicKitchen || typeof d.scores.classicKitchen.n !== 'number') {
+        return 'no Classic Kitchen score';
+      }
+      if (!d.scores.globalFare || typeof d.scores.globalFare.n !== 'number') {
+        return 'no Global Fare score';
+      }
+      return '';
+    case 'leaderboard':
+      if (!Array.isArray(d.dishes)) return 'no dishes array';
+      if (!d.totals || typeof d.totals.ratings !== 'number') return 'no totals';
+      return '';
+    default:
+      return '';
+  }
+}
+
+// --- the run --------------------------------------------------------------
+
+/** The hall is in Vermont, so "today" is the school's day, not the UTC day. */
+export function schoolDay(nowMs) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(nowMs));
+}
+
+const minute = (ms) => new Date(ms).toISOString().slice(0, 16) + 'Z';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function urlFor(def, day) {
+  const origin = def.origin === 'site' ? SITE_ORIGIN : WORKER_ORIGIN;
+  const query = def.dated ? `?date=${day}` : '';
+  return `${origin}${def.path}${query}`;
+}
+
+async function fetchText(url, fetchImpl, timeoutMs, headers) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
+  try {
+    const response = await fetchImpl(url, {
+      redirect: 'follow',
+      signal: controller ? controller.signal : undefined,
+      headers: headers || { accept: '*/*' },
+    });
+    return { status: response.status, ok: response.ok, body: await response.text() };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function record(name, at, started, ok, status, extra = {}) {
+  return { name, at, ok, status, ms: Date.now() - started, ...extra };
+}
+
+function reasonOf(error) {
+  const message = String((error && error.message) || error);
+  return message.slice(0, 200);
+}
+
+/** One page: it answered, it is the real page, and its content markers are there. */
+async function probePage(def, ctx, at) {
+  const started = Date.now();
+  const url = `${SITE_ORIGIN}${def.path}`;
+  try {
+    const result = await fetchText(url, ctx.fetch, ctx.timeoutMs, {
+      accept: 'text/html,*/*',
+      'user-agent': ctx.userAgent,
+    });
+    if (result.status < 200 || result.status >= 300) {
+      return record(def.name, at, started, false, result.status, {
+        body: result.body.slice(0, 200),
+        pages: [def.page],
+      });
+    }
+    const missing = (def.markers || []).filter((marker) => !result.body.includes(marker));
+    if (result.body.length < (def.minBytes || 0) || missing.length) {
+      const detail = missing.length
+        ? `the page arrived without ${missing.map((m) => `“${m}”`).join(', ')}`
+        : `the page arrived but only ${result.body.length} bytes long`;
+      return record(def.name, at, started, false, result.status, {
+        content: true,
+        reason: 'page_script',
+        detail,
+        pages: [def.page],
+      });
+    }
+    return record(def.name, at, started, true, result.status, { pages: [def.page] });
+  } catch (error) {
+    return record(def.name, at, started, false, 0, {
+      body: reasonOf(error),
+      pages: [def.page],
+    });
+  }
+}
+
+/** One Worker route: 200, JSON, and the shape the page reads. */
+async function probeRoute(def, ctx, at, day) {
+  const started = Date.now();
+  const path = `${def.path}${def.dated ? `${def.path.includes('?') ? '&' : '?'}date=${day}` : ''}`;
+  const url = `${WORKER_ORIGIN}${path}`;
+  const pages = Array.isArray(def.pages) ? def.pages : undefined;
+
+  try {
+    const response = ctx.route
+      ? await ctx.route(new Request(url, { headers: { accept: 'application/json' } }))
+      : await ctx.fetch(url, { headers: { accept: 'application/json' } });
+    const body = await response.text();
+    const status = response.status;
+    if (status < 200 || status >= 300) {
+      return record(def.name, at, started, false, status, {
+        body: body.slice(0, 200),
+        pages,
+      });
+    }
+    let parsed = null;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      parsed = null;
+    }
+    const said = checkShape(def.shape, parsed, day);
+    if (said) {
+      const contentMiss = def.shape === 'scored' && said === 'no dish carries a score';
+      return record(def.name, at, started, false, status, {
+        reason: contentMiss ? 'no_ratings' : 'bad_shape',
+        content: true,
+        detail: `${def.label} answered 200 but ${said}`,
+        pages,
+      });
+    }
+    return record(def.name, at, started, true, status, { pages });
+  } catch (error) {
+    return record(def.name, at, started, false, 0, { body: reasonOf(error), pages });
+  }
+}
+
+/** The saved menu file: today is in it, and its newest build is not a day old. */
+async function probeFile(def, ctx, at, day) {
+  const started = Date.now();
+  const url = `${SITE_ORIGIN}${def.path}`;
+  let body;
+  try {
+    const result = await fetchText(url, ctx.fetch, ctx.timeoutMs, {
+      accept: 'application/json',
+      'user-agent': ctx.userAgent,
+    });
+    if (result.status < 200 || result.status >= 300) {
+      const detail = `${def.label} returned ${result.status}`;
+      return [
+        record('menu-fresh', at, started, false, result.status, {
+          content: true,
+          reason: 'menu_stale',
+          detail,
+          pages: ['menu', 'polls'],
+        }),
+        record('build-fresh', at, started, false, result.status, {
+          content: true,
+          reason: 'menu_stale',
+          detail,
+          pages: ['menu', 'polls'],
+        }),
+      ];
+    }
+    body = result.body;
+  } catch (error) {
+    const detail = `${def.label} could not be read: ${reasonOf(error)}`;
+    return [
+      record('menu-fresh', at, started, false, 0, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
+      record('build-fresh', at, started, false, 0, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
+    ];
+  }
+
+  let data = null;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    data = null;
+  }
+  if (!data || typeof data !== 'object' || !data.days) {
+    const detail = `${def.label} is not the menu file`;
+    return [
+      record('menu-fresh', at, started, false, 200, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
+      record('build-fresh', at, started, false, 200, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
+    ];
+  }
+
+  const today = data.days[day] || null;
+  const lunch = today && today.lunch ? today.lunch : null;
+  const lines = lunch
+    ? [lunch.classicKitchen, lunch.globalFare].filter((line) => Array.isArray(line) && line.length > 0)
+    : [];
+  const weekend = [0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
+  // A weekend is not a serving day, so a missing day there is not stale. A
+  // weekday without its menu is: that is the file the pages fall back to.
+  const fresh = weekend ? true : Boolean(today && lines.length === 2);
+  const freshDetail = fresh
+    ? weekend && !today
+      ? `${day} is not a serving day, and the file holds the days around it`
+      : `${day}, lunch on both lines`
+    : today
+      ? `${day} has lunch on ${lines.length} of 2 lines`
+      : `${def.label} has no day for ${day}`;
+
+  const updatedAt = Date.parse(data.updatedAt || '');
+  const ageMs = Number.isFinite(updatedAt) ? Date.now() - updatedAt : NaN;
+  const built = Number.isFinite(ageMs) && ageMs <= DAY_MS + HOUR_MS;
+
+  return [
+    record('menu-fresh', at, started, fresh, 200, {
+      detail: freshDetail,
+      ...(fresh ? {} : { content: true, reason: 'menu_stale' }),
+      pages: ['menu', 'polls'],
+    }),
+    record('build-fresh', at, started, built, 200, {
+      detail: Number.isFinite(updatedAt)
+        ? `the file was written ${Math.round(ageMs / HOUR_MS)} hours ago`
+        : 'the file has no build time',
+      ...(built ? {} : { content: true, reason: 'build_stale', pages: ['menu', 'polls', 'status'] }),
+    }),
+  ];
+}
+
+/**
+ * The pages and the files they ask for. A page that asks for one version and
+ * gets another is the mismatch that broke the phone bar once; a file that does
+ * not answer at all is a page shell with no script behind it.
+ */
+async function probeAssets(def, ctx, at) {
+  const started = Date.now();
+  const all = PAGES;
+  try {
+    const statusPage = await fetchText(`${SITE_ORIGIN}/status`, ctx.fetch, ctx.timeoutMs, {
+      accept: 'text/html',
+      'user-agent': ctx.userAgent,
+    });
+    const bar = await fetchText(`${SITE_ORIGIN}/status-banner.js`, ctx.fetch, ctx.timeoutMs, {
+      accept: '*/*',
+      'user-agent': ctx.userAgent,
+    });
+
+    const askedOnStatus = /status-lib\.js\?v=(\d+)/.exec(statusPage.body || '');
+    const askedInBar = /status-lib\.js\?v=(\d+)/.exec(bar.body || '');
+
+    if (bar.status !== 200 || !bar.body) {
+      return record(def.name, at, started, false, bar.status || 0, {
+        content: true,
+        reason: 'page_script',
+        detail: 'status-banner.js did not answer, so no page can show the incident bar',
+        pages: all,
+      });
+    }
+    if (!askedInBar) {
+      return record(def.name, at, started, false, 200, {
+        content: true,
+        reason: 'asset_mismatch',
+        detail: 'status-banner.js names no status-lib.js version',
+        pages: all,
+      });
+    }
+    if (!askedOnStatus) {
+      return record(def.name, at, started, false, statusPage.status || 0, {
+        content: true,
+        reason: 'asset_mismatch',
+        detail: 'status.html names no status-lib.js version',
+        pages: ['status'],
+      });
+    }
+    if (askedOnStatus[1] !== askedInBar[1]) {
+      return record(def.name, at, started, false, 200, {
+        content: true,
+        reason: 'asset_mismatch',
+        detail: `status.html asks for status-lib.js?v=${askedOnStatus[1]} and the banner asks for ?v=${askedInBar[1]}`,
+        pages: all,
+      });
+    }
+
+    const lib = await fetchText(
+      `${SITE_ORIGIN}/scripts/status-lib.js?v=${askedOnStatus[1]}`,
+      ctx.fetch,
+      ctx.timeoutMs,
+      { accept: '*/*', 'user-agent': ctx.userAgent }
+    );
+    if (lib.status !== 200 || !lib.body) {
+      return record(def.name, at, started, false, lib.status || 0, {
+        content: true,
+        reason: 'page_script',
+        detail: `scripts/status-lib.js?v=${askedOnStatus[1]} returned ${lib.status || 'no answer'}`,
+        pages: all,
+      });
+    }
+    const shipped = /ASSET_VERSION = (\d+)/.exec(lib.body);
+    if (!shipped || shipped[1] !== askedOnStatus[1]) {
+      return record(def.name, at, started, false, 200, {
+        content: true,
+        reason: 'asset_mismatch',
+        detail: shipped
+          ? `the pages ask for status-lib.js?v=${askedOnStatus[1]} but the file says ${shipped[1]}`
+          : 'status-lib.js does not name its version',
+        pages: all,
+      });
+    }
+
+    const resize = await fetchText(`${SITE_ORIGIN}/resize.js`, ctx.fetch, ctx.timeoutMs, {
+      accept: '*/*',
+      'user-agent': ctx.userAgent,
+    });
+    if (resize.status !== 200 || !(resize.body || '').includes('topping-content')) {
+      return record(def.name, at, started, false, resize.status || 0, {
+        content: true,
+        reason: 'page_script',
+        detail: `resize.js returned ${resize.status || 'no answer'}, so the embedded page cannot size itself`,
+        pages: ['menu'],
+      });
+    }
+
+    return record(def.name, at, started, true, 200, { detail: `all page files answer, v${askedOnStatus[1]} on both sides`, pages: all });
+  } catch (error) {
+    return record(def.name, at, started, false, 0, {
+      content: true,
+      reason: 'page_script',
+      detail: reasonOf(error),
+      pages: all,
+    });
+  }
+}
+
+async function probeOnce(def, ctx, at, day) {
+  switch (def.kind) {
+    case 'page':
+      return [await probePage(def, ctx, at)];
+    case 'route':
+      return [await probeRoute(def, ctx, at, day)];
+    case 'file':
+      return probeFile(def, ctx, at, day);
+    case 'assets':
+      return [await probeAssets(def, ctx, at)];
+    default:
+      return [];
+  }
+}
+
+/**
+ * One round of checks. Both runners (the Worker's tick and the GitHub job) call
+ * this, so there is one list and one behaviour.
+ *
+ * A failure is looked at a second time after `confirmGapMs`, and only a failure
+ * that repeats is recorded as confirmed. One blip cannot raise a banner.
+ */
+export async function runChecks(options = {}) {
+  const ctx = {
+    fetch: options.fetch || fetch,
+    route: options.route || null,
+    timeoutMs: options.timeoutMs || 8000,
+    userAgent: options.userAgent || 'hilltoppers-status-check (+https://github.com/amos-donn/hilltoppers-menu)',
+  };
+  const nowMs = options.now || Date.now();
+  const day = options.day || schoolDay(nowMs);
+  const at = minute(nowMs);
+  const checkGap = options.gapMs === undefined ? TREND_GAP_MS : options.gapMs;
+  const confirmGap = options.confirmGapMs === undefined ? CONFIRM_MS : options.confirmGapMs;
+  const names = options.only ? new Set(options.only) : null;
+
+  const firstPass = CHECKS.filter((def) => !def.second && (!names || names.has(def.name)));
+  const secondPass = CHECKS.filter((def) => def.second && (!names || names.has(def.name)));
+
+  let checks = [];
+  for (const def of firstPass) checks.push(...(await probeOnce(def, ctx, at, day)));
+
+  if (secondPass.length) {
+    if (checkGap) await sleep(checkGap);
+    for (const def of secondPass) checks.push(...(await probeOnce(def, ctx, at, day)));
+  }
+
+  // The second look: only what failed, one minute later. A gap of 0 means look
+  // again at once (a test); null means no second look at all (never in a run).
+  const failed = checks.filter((check) => checkFailed(check));
+  if (failed.length && confirmGap !== null) {
+    if (confirmGap) await sleep(confirmGap);
+    const byName = new Map(checks.map((check) => [check.name, check]));
+    for (const check of failed) {
+      const def = CHECKS.find((entry) => entry.name === check.name);
+      if (!def) continue;
+      const again = await probeOnce(def, ctx, minute(Date.now()), day);
+      for (const retry of again) {
+        const before = byName.get(retry.name);
+        if (!before) continue;
+        // The second look decides: a failure that repeats is confirmed, and a
+        // failure that clears leaves a passed check with a note.
+        byName.set(retry.name, {
+          ...retry,
+          at: before.at,
+          confirmed: checkFailed(retry),
+          ...(before.reason && !retry.ok ? { reason: before.reason } : {}),
+        });
+      }
+    }
+    checks = [...byName.values()];
+  }
+
+  return { checks, day };
+}
+
+// --- incidents ------------------------------------------------------------
 
 function atMs(check) {
   const ms = Date.parse(check && check.at);
@@ -376,7 +1169,7 @@ export function formatUptime(made, failed) {
   return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}% uptime`;
 }
 
-/** group checks into runs: one run is one workflow run (same UTC minute). */
+/** group checks into runs: one run is one set of checks in the same UTC minute. */
 export function groupRuns(checks) {
   const runs = [];
   for (const check of sortChecks(checks)) {
@@ -432,11 +1225,12 @@ function evidenceText(check) {
   return `${label} returned ${returned}${said ? ` · ${said}` : ''}`;
 }
 
+/** The first line of a failure, for the incident's `evidence`. */
 function makeIncident(group, entry, run) {
   const key = pickClass(entry.classes);
-  const info = CLASSES[key];
+  const info = CLASSES[key] || CLASSES.d1_error;
   const first = entry.checks.find((c) => classifyCheck(c) === key) || entry.checks[0];
-  const said = key === 'd1_error' || key === 'd1_read_limit' ? oneLine(first.body || first.detail || '') : '';
+  const pages = [...new Set(entry.checks.flatMap((check) => pagesOf(check)))];
   return {
     id: `${run.at}-${group}`,
     start: run.at,
@@ -446,13 +1240,23 @@ function makeIncident(group, entry, run) {
     part: info.part,
     title: info.title,
     short: info.short,
-    meaning: said ? `${info.meaning} The route said: “${said}”.` : info.meaning,
+    stops: info.stops,
+    works: info.works,
+    what: info.what,
+    means: info.means,
+    next: info.next,
+    quota: Boolean(info.quota),
+    endsAt: info.quota ? new Date(quotaEndsAt(Date.parse(run.at))).toISOString().slice(0, 16) + 'Z' : null,
+    pages: pages.length ? pages : info.pages || [],
     source: 'checks',
     evidence: evidenceText(first),
   };
 }
 
-/** Runs of failed checks become one incident per part, not one per check. */
+/**
+ * Runs of failed checks become one incident per part, not one per check. A
+ * failure that has not been seen twice (`confirmed: false`) opens nothing.
+ */
 export function deriveIncidents(checks) {
   const runs = groupRuns(checks);
   const out = [];
@@ -461,6 +1265,7 @@ export function deriveIncidents(checks) {
   for (const run of runs) {
     const failing = new Map();
     for (const check of run.checks) {
+      if (check.confirmed === false) continue;
       const key = classifyCheck(check);
       if (!key || key === 'slow') continue;
       const group = groupOf(check.name);
@@ -477,7 +1282,11 @@ export function deriveIncidents(checks) {
     for (const [group, incident] of [...open]) {
       if (failing.has(group)) continue;
       const members = run.checks.filter((check) => groupOf(check.name) === group);
-      if (members.length && members.every(checkOk)) {
+      if (!members.length) continue;
+      const passed = DATABASE_CLASSES.has(incident.class)
+        ? members.every(checkAnswered)
+        : members.every(checkOk);
+      if (passed) {
         incident.end = run.at;
         out.push(incident);
         open.delete(group);
@@ -496,36 +1305,7 @@ function overlaps(a, b) {
 }
 
 /** The classes that mean a part of the site did not answer at all. */
-const DATABASE_CLASSES = new Set(['d1_read_limit', 'd1_error', 'worker_down']);
-
-/** A check that came back 2xx: the route answered, whatever it found. */
-function answered(check) {
-  const status = Number(check && check.status);
-  return Number.isFinite(status) && status >= 200 && status < 300;
-}
-
-/**
- * When an incident ends, in UTC minutes.
- *
- * A read-limit incident cannot end before the allowance resets at 00:00 UTC,
- * because nothing can read again until then. So when the database is seen
- * answering after that reset, the incident ends at the reset, not at the tick
- * that noticed. Any other incident ends at the run that saw it recover.
- */
-function closedAt(incident, at) {
-  if (!DATABASE_CLASSES.has(incident && incident.class)) return at;
-  if (incident.class !== 'd1_read_limit') return at;
-  const start = Date.parse(incident.start);
-  if (!Number.isFinite(start)) return at;
-  const startDate = new Date(start);
-  const reset = Date.UTC(
-    startDate.getUTCFullYear(),
-    startDate.getUTCMonth(),
-    startDate.getUTCDate() + 1
-  );
-  const resetAt = new Date(reset).toISOString().slice(0, 16) + 'Z';
-  return String(at) < String(resetAt) ? at : resetAt;
-}
+const DATABASE_CLASSES = new Set(['d1_read_limit', 'd1_write_limit', 'd1_error', 'd1_unreachable', 'd1_schema', 'worker_down']);
 
 /**
  * The first run after `after` where the group passed again. A database
@@ -534,13 +1314,28 @@ function closedAt(incident, at) {
  * that refused to read.
  */
 function firstWellRun(checks, group, after, options = {}) {
-  const passed = options.answered ? answered : checkOk;
+  const passed = options.answered ? checkAnswered : checkOk;
   for (const run of groupRuns(checks)) {
     if (String(run.at) <= String(after)) continue;
     const members = run.checks.filter((check) => groupOf(check.name) === group);
     if (members.length && members.every(passed)) return run.at;
   }
   return null;
+}
+
+/**
+ * When an incident ends, in UTC minutes. A quota incident cannot end before the
+ * reset it waited for, so it ends at the reset, not at the tick that noticed.
+ */
+function closedAt(incident, at) {
+  if (!DATABASE_CLASSES.has(incident && incident.class)) return at;
+  if (!incident.quota) return at;
+  const start = Date.parse(incident.start);
+  if (!Number.isFinite(start)) return at;
+  const resetMs = quotaEndsAt(start);
+  if (!Number.isFinite(resetMs)) return at;
+  const resetAt = new Date(resetMs).toISOString().slice(0, 16) + 'Z';
+  return String(at) < String(resetAt) ? at : resetAt;
 }
 
 /**
@@ -591,11 +1386,12 @@ function incidentCovers(incident, from, to, nowMs) {
   return start < to && end >= from;
 }
 
-/** The four hour states. `later` is an hour that has not happened yet. */
+/** The hour states. `later` has not happened yet; `missed` has no checks. */
 const CELL_TEXT = {
   green: 'no incident recorded',
   amber: 'some checks were slow or failed',
   red: 'site or ratings were down',
+  missed: 'the checks did not run in this hour',
   later: 'later today',
 };
 
@@ -608,22 +1404,56 @@ function stateFromChecks(checksInHour) {
   return 'green';
 }
 
-function incidentView(incident) {
+export function incidentView(incident) {
   const info = CLASSES[incident.class] || CLASSES.d1_error;
-  const title = incident.title || info.title;
-  const meaning = incident.meaning || info.meaning;
+  const start = Date.parse(incident.start);
+  const quotaLine =
+    info.quota && !incident.end ? ` ${CLEARS(start)}` : '';
   return {
     id: incident.id || `${incident.start}-${incident.group || 'incident'}`,
     start: incident.start,
     end: incident.end || null,
     approximate: Boolean(incident.approximate),
     class: incident.class || 'd1_error',
+    group: incident.group || groupOfOfPart(incident.part),
     part: incident.part || info.part,
-    title,
+    title: incident.title || info.title,
     short: incident.short || info.short,
-    meaning,
+    stops: incident.stops || info.stops,
+    works: incident.works || info.works,
+    what: incident.what || info.what,
+    means: incident.means || info.means,
+    meaning: incident.meaning || incident.means || info.means,
+    next: `${incident.next || info.next}${quotaLine}`,
+    quota: Boolean(info.quota),
+    endsAt: incident.endsAt || null,
+    pages: Array.isArray(incident.pages) && incident.pages.length ? incident.pages : info.pages || [],
     evidence: incident.evidence || '',
   };
+}
+
+/** Which open incident a page should banner, or null. */
+export function openForPage(payload, page) {
+  const source = payload || {};
+  const key = PAGES.includes(page) ? page : 'menu';
+  const byPage = source.openPages && typeof source.openPages === 'object' ? source.openPages : null;
+  if (byPage) {
+    if (byPage[key]) return byPage[key];
+    // index.html carries both the menu and the dashboard.
+    if (key === 'menu' && byPage.dashboard) return byPage.dashboard;
+    return null;
+  }
+  // An older file carries one open incident and no page map.
+  if (source.open && typeof source.open === 'object') return source.open;
+  return null;
+}
+
+/** Bumps when an hour is missed, so a page does not go quiet about it. */
+function hourMissed(fromMs, firstCheckMs, nowMs) {
+  if (!Number.isFinite(fromMs)) return false;
+  if (fromMs + HOUR_MS > nowMs) return false;
+  if (!Number.isFinite(firstCheckMs) || fromMs < firstCheckMs) return false;
+  return true;
 }
 
 function figureWindow(label, checks, from, to) {
@@ -638,10 +1468,12 @@ function figureWindow(label, checks, from, to) {
   return { label, made, failed };
 }
 
+// --- the page file --------------------------------------------------------
+
 /**
- * The small file the page reads: the banner state, the three figures, one row
- * per day back to the archive start, and the incidents. A phone downloads a few
- * kilobytes rather than forty days of raw checks.
+ * The small file the pages read: the banner state, the three figures, one row
+ * per day back to the archive start, the incidents, and the open incident for
+ * each page.
  */
 export function buildPayload(data, now = new Date()) {
   const source = data || {};
@@ -649,6 +1481,7 @@ export function buildPayload(data, now = new Date()) {
   const nowMs = now.getTime();
   const incidents = incidentsFor(source).map(incidentView);
   const firstCheckAt = checks.length ? checks[0].at : null;
+  const firstCheckMs = Date.parse(firstCheckAt);
   const todayStart = utcDayStart(nowMs);
 
   const windows = [
@@ -670,11 +1503,11 @@ export function buildPayload(data, now = new Date()) {
     const slow = dayChecks.filter(checkSlow).length;
 
     const cells = [];
+    let missed = 0;
     for (let hour = 0; hour < 24; hour++) {
       const from = dayStart + hour * HOUR_MS;
       const to = from + HOUR_MS;
 
-      // An hour that has not happened is not green and not counted.
       if (from >= nowMs) {
         cells.push({ state: 'later' });
         continue;
@@ -698,7 +1531,12 @@ export function buildPayload(data, now = new Date()) {
         continue;
       }
 
-      // Nothing recorded and nothing wrong: green, with the reason in the tip.
+      if (hourMissed(from, firstCheckMs, nowMs)) {
+        missed += 1;
+        cells.push({ state: 'missed', note: 'the checks did not run in this hour' });
+        continue;
+      }
+
       cells.push({ state: 'green' });
     }
 
@@ -714,15 +1552,38 @@ export function buildPayload(data, now = new Date()) {
       made,
       failed,
       slow,
+      missed,
       hard: failed - content,
       uptime: made ? ((made - failed) / made) * 100 : null,
-      state: failed - content > 0 ? 'bad' : failed > 0 || slow > 0 ? 'amber' : 'ok',
+      state: failed - content > 0 ? 'bad' : failed > 0 || slow > 0 ? 'amber' : missed && !made ? 'unknown' : 'ok',
     });
   }
 
   const lastRun = groupRuns(checks).pop();
   const trend = lastRun ? slowTrend(lastRun.checks) : null;
-  const open = incidents.find((incident) => !incident.end) || null;
+  const openList = incidents.filter((incident) => !incident.end);
+  const open = openList[0] || null;
+  const openPages = {};
+  for (const page of PAGES) {
+    const found = openList.find(
+      (incident) =>
+        incident.pages.includes(page) || (page === 'menu' && incident.pages.includes('dashboard'))
+    );
+    openPages[page] = found
+      ? {
+          id: found.id,
+          title: found.title,
+          short: found.short,
+          stops: found.stops,
+          works: found.works,
+          part: found.part,
+          start: found.start,
+          pages: found.pages,
+        }
+      : null;
+  }
+
+  const pending = [...new Set(checks.filter(checkPending).map((check) => checkLabel(check.name)))];
 
   return {
     schema: SCHEMA,
@@ -737,17 +1598,12 @@ export function buildPayload(data, now = new Date()) {
       days: rows.length,
       trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
       open: open ? open.id : null,
+      pending: pending.length ? pending.join(', ') : null,
+      runRows: RUN_ROWS,
     },
     // The banner reads this, so one file answers for the card and the bar.
-    open: open
-      ? {
-          id: open.id,
-          title: open.title,
-          short: open.short,
-          part: open.part,
-          start: open.start,
-        }
-      : null,
+    open,
+    openPages,
   };
 }
 
@@ -759,8 +1615,7 @@ function incidentGroup(incident) {
 /**
  * One run against a list of incidents: a part that failed opens one incident if
  * none is open for it, and an incident closes at the run where its whole part
- * passes. That is the same rule `incidentsFor` applies to a file of checks, done
- * a run at a time so the Worker's tick never reads the whole history.
+ * passes. Only a confirmed failure opens one, so a single blip raises nothing.
  */
 export function advanceIncidents(incidents, runChecks, at) {
   const list = (incidents || []).filter((incident) => incident && incident.start).map((incident) => ({ ...incident }));
@@ -768,6 +1623,7 @@ export function advanceIncidents(incidents, runChecks, at) {
 
   const failing = new Map();
   for (const check of checks) {
+    if (check.confirmed === false) continue;
     const key = classifyCheck(check);
     if (!key || key === 'slow') continue;
     const group = groupOf(check.name);
@@ -782,16 +1638,13 @@ export function advanceIncidents(incidents, runChecks, at) {
     if (!already) list.push(incidentView(makeIncident(group, entry, { at, checks })));
   }
 
-  // A database incident is over when the routes answer again, even if a content
-  // check on the way back found nothing to score: this is the rule that lets a
-  // read-limit incident close once the allowance resets.
   for (const incident of list) {
     if (incident.end) continue;
     const group = incidentGroup(incident);
     const members = checks.filter((check) => groupOf(check.name) === group);
     if (!members.length) continue;
     const passed = DATABASE_CLASSES.has(incident.class)
-      ? members.every(answered)
+      ? members.every(checkAnswered)
       : members.every(checkOk);
     if (passed) incident.end = closedAt(incident, at);
   }
@@ -806,7 +1659,7 @@ function emptyRow(day, nowMs) {
   for (let hour = 0; hour < 24; hour++) {
     cells.push(dayStart + hour * HOUR_MS >= nowMs ? { state: 'later' } : { state: 'green' });
   }
-  return { day, cells, made: 0, failed: 0, slow: 0, uptime: null, state: 'ok' };
+  return { day, cells, made: 0, failed: 0, slow: 0, missed: 0, hard: 0, uptime: null, state: 'ok' };
 }
 
 /**
@@ -819,8 +1672,9 @@ function emptyRow(day, nowMs) {
  * to the archive start are carried forward untouched.
  *
  * Two things are never invented: an hour keeps a red or amber cell it already
- * had when a later run in the same hour passes, and the run time is the newest
- * check's own `at`, so a stopped tick cannot look fresh.
+ * had when a later run in the same hour passes, and an hour with no checks says
+ * so instead of staying green. The run time is the newest check's own `at`, so a
+ * stopped tick cannot look fresh.
  */
 export function advanceStatus(state, run, now = new Date()) {
   const nowMs = now.getTime();
@@ -881,22 +1735,34 @@ export function advanceStatus(state, run, now = new Date()) {
       : 'green';
   today.cells[hour] = { state: cellState, checked: true };
 
+  // An hour that ended with no checks is not green: it says the checks did not
+  // run. This is the only place the grid can learn that, because the tick is
+  // the only thing that knows which hours it was awake for.
+  const firstCheckMs = Date.parse(base.firstCheckAt || at);
+  let missed = 0;
+  for (let h = 0; h < hour; h++) {
+    const key = `${day}T${String(h).padStart(2, '0')}`;
+    if (hours[key]) continue;
+    const cell = today.cells[h];
+    if (!cell || cell.checked || cell.state === 'red' || cell.state === 'amber') continue;
+    if (!Number.isFinite(firstCheckMs) || Date.parse(`${day}T00:00:00Z`) + h * HOUR_MS < firstCheckMs) continue;
+    today.cells[h] = { state: 'missed', note: 'the checks did not run in this hour' };
+    missed += 1;
+  }
+
   today.made = (Number(today.made) || 0) + made;
   today.failed = (Number(today.failed) || 0) + failed;
   today.slow = (Number(today.slow) || 0) + slow;
   today.hard = (Number(today.hard) || 0) + hard;
+  today.missed = (Number(today.missed) || 0) + missed;
   today.uptime = today.made ? ((today.made - today.failed) / today.made) * 100 : null;
   today.state = today.hard
     ? 'bad'
     : today.failed > 0 || today.slow > 0 || today.cells.some((cell) => cell.state === 'amber')
     ? 'amber'
+    : today.cells.some((cell) => cell.state === 'missed')
+    ? 'unknown'
     : 'ok';
-
-  // Two days of hour buckets is more than the tick ever looks back over.
-  const cutoff = dayKey(nowMs - 2 * DAY_MS);
-  for (const key of Object.keys(hours)) {
-    if (key.slice(0, 10) < cutoff) delete hours[key];
-  }
 
   const todayStart = utcDayStart(nowMs);
   const windows = WINDOW_LABELS.map((label, index) => {
@@ -913,7 +1779,36 @@ export function advanceStatus(state, run, now = new Date()) {
   });
 
   const incidents = advanceIncidents(base.incidents, checks, at);
-  const open = incidents.find((incident) => !incident.end) || null;
+  const openList = incidents.filter((incident) => !incident.end);
+  const open = openList[0] || null;
+  const openPages = {};
+  for (const page of PAGES) {
+    const found = openList.find(
+      (incident) =>
+        Array.isArray(incident.pages) &&
+        (incident.pages.includes(page) || (page === 'menu' && incident.pages.includes('dashboard')))
+    );
+    openPages[page] = found
+      ? {
+          id: found.id,
+          title: found.title,
+          short: found.short,
+          stops: found.stops,
+          works: found.works,
+          part: found.part,
+          start: found.start,
+          pages: found.pages,
+        }
+      : null;
+  }
+
+  // Two days of hour buckets is more than the tick ever looks back over.
+  const cutoff = dayKey(nowMs - 2 * DAY_MS);
+  for (const key of Object.keys(hours)) {
+    if (key.slice(0, 10) < cutoff) delete hours[key];
+  }
+
+  const pending = [...new Set(checks.filter(checkPending).map((check) => checkLabel(check.name)))];
 
   return {
     schema: SCHEMA,
@@ -928,13 +1823,16 @@ export function advanceStatus(state, run, now = new Date()) {
       days: rows.length,
       trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
       open: open ? open.id : null,
+      pending: pending.length ? pending.join(', ') : null,
+      runRows: RUN_ROWS,
     },
-    open: open
-      ? { id: open.id, title: open.title, short: open.short, part: open.part, start: open.start }
-      : null,
+    open,
+    openPages,
     hours,
   };
 }
+
+// --- what the page draws --------------------------------------------------
 
 function figureHtml(window) {
   const percent = formatPercent(window.failed, window.made);
@@ -976,7 +1874,7 @@ function uptimeText(percent) {
 
 function rowIcon(state) {
   if (state === 'bad') return `<span class="row-icon row-icon--bad">${icon('alert', 16)}</span>`;
-  if (state === 'amber') return `<span class="row-icon row-icon--amber">${icon('alert', 16)}</span>`;
+  if (state === 'amber' || state === 'unknown') return `<span class="row-icon row-icon--amber">${icon('alert', 16)}</span>`;
   return `<span class="row-icon row-icon--ok">${icon('ok', 16)}</span>`;
 }
 
@@ -1052,6 +1950,7 @@ function historyHtml(payload) {
     ['green', 'Every check passed'],
     ['amber', 'Slow or failed'],
     ['red', 'Incident covered this hour'],
+    ['missed', 'Checks did not run'],
     ['later', 'Later today'],
   ]
     .map(
@@ -1089,7 +1988,10 @@ function incidentHtml(incident, nowMs) {
     }${escapeHtml(formatUtc(start))} · ${ongoing ? 'ongoing' : `ended ${escapeHtml(formatUtc(end))}`} · lasted ${escapeHtml(
       duration
     )}</p>` +
-    `<p class="incident-meaning">${escapeHtml(incident.meaning)}</p>` +
+    `<p class="incident-line"><span class="incident-key">What broke:</span> ${escapeHtml(incident.what)}</p>` +
+    `<p class="incident-line"><span class="incident-key">What it means:</span> ${escapeHtml(incident.means)}</p>` +
+    `<p class="incident-line"><span class="incident-key">What still works:</span> ${escapeHtml(incident.works)}</p>` +
+    `<p class="incident-line"><span class="incident-key">What happens next:</span> ${escapeHtml(incident.next)}</p>` +
     (incident.evidence ? `<p class="incident-evidence">First failure: ${escapeHtml(incident.evidence)}</p>` : '') +
     `</li>`
   );
@@ -1118,31 +2020,45 @@ export function renderStatusHtml(payload, now = new Date()) {
 }
 
 /**
- * Small red banner for the other pages. Empty string means show nothing.
- *
- * An open incident keeps its banner even when the checks stopped, with a short
- * note saying so: hiding it would tell the reader the incident is over. The
- * banner is hidden only when the data is stale and nothing is open.
+ * The red bar for the pages. It names the incident, says the one thing that
+ * stopped and the one thing still working, and links to the status page. It
+ * shows only on a page the incident is felt on: a dead poll does not banner the
+ * menu. When nothing is open it says the checks stopped rather than claim all
+ * is well. An empty string means show nothing.
  */
-export function bannerHtml(nowData, now = new Date()) {
+export function bannerHtml(nowData, now = new Date(), page = 'menu') {
   if (!nowData || typeof nowData !== 'object') return '';
-  const open = nowData.open;
-  if (!open || !open.title) return '';
-  const last = Date.parse(nowData.lastCheckAt);
   const nowMs = now.getTime();
   if (!Number.isFinite(nowMs)) return '';
-  const timed = Number.isFinite(last);
+  const last = Date.parse(nowData.lastCheckAt);
   // A time from the future is not a check we can trust either.
-  if (timed && last - nowMs > 5 * MIN_MS) return '';
-
-  // A missing time counts as stopped: the bar stays while an incident is open.
+  if (Number.isFinite(last) && last - nowMs > 5 * MIN_MS) return '';
+  const timed = Number.isFinite(last);
   const stale = !timed || nowMs - last > STALE_MS;
+  const open = openForPage(nowData, page);
+
+  if (!open || !open.title) {
+    if (!stale) return '';
+    const note = timed ? `Last check ${formatClock(last, nowMs)}` : 'No check time recorded';
+    return (
+      `<a class="incident-banner incident-banner--stale" href="./status" role="status">` +
+      `<span class="incident-banner-copy">` +
+      `<span class="incident-banner-text">Checks stopped</span>` +
+      `<span class="incident-banner-note">${escapeHtml(note)}. This page cannot say the site works.</span>` +
+      `</span>` +
+      `<svg class="incident-banner-arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">` +
+      `<path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `</svg></a>`
+    );
+  }
+
   const text = String(open.short || open.title);
-  const note = !stale
-    ? ''
-    : timed
-    ? `Checks stopped: last check ${formatClock(last, nowMs)}`
-    : 'Checks stopped: no check time recorded';
+  const parts = [];
+  if (open.stops) parts.push(`Stopped: ${open.stops}`);
+  if (open.works) parts.push(`Still works: ${open.works}`);
+  const note = stale
+    ? `Checks stopped: last check ${timed ? formatClock(last, nowMs) : 'none recorded'}`
+    : parts.join(' · ');
   return (
     `<a class="incident-banner" href="./status" role="status">` +
     `<span class="incident-banner-copy">` +
@@ -1160,9 +2076,11 @@ export const BANNER_CSS = `
 .incident-banner{display:flex;align-items:center;gap:8px;background:#b42318;color:#fff;
 text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
 font-size:12px;line-height:1.35;font-weight:500;padding:7px 12px}
+.incident-banner--stale{background:#9a6700}
 .incident-banner:hover,.incident-banner:focus{background:#9f1f15;text-decoration:none;color:#fff}
+.incident-banner--stale:hover,.incident-banner--stale:focus{background:#7d5300}
 .incident-banner-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
 .incident-banner-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.incident-banner-note{font-size:11px;font-weight:400;opacity:.88;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.incident-banner-note{font-size:11px;font-weight:400;opacity:.92;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .incident-banner-arrow{flex:0 0 auto}
 `;
