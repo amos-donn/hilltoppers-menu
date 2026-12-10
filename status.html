@@ -54,6 +54,54 @@
         padding: 26px 20px 64px;
       }
 
+      /* The site's section bar: four plain links, this page's own marked. */
+      .topbar-tabs {
+        display: flex;
+        align-items: stretch;
+        gap: 6px;
+        margin: 0 0 12px;
+      }
+
+      .topbar-tab {
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 0 8px;
+        border-bottom: 1px solid transparent;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+
+      .topbar-tab:hover {
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .topbar-tab:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: -2px;
+        border-radius: 2px;
+      }
+
+      .topbar-tab.active {
+        color: var(--text);
+        border-bottom-color: var(--green);
+      }
+
+      @media (max-width: 560px) {
+        .topbar-tabs {
+          gap: 4px;
+        }
+
+        .topbar-tab {
+          min-height: 44px;
+          padding: 0 6px;
+        }
+      }
+
       .back-note {
         margin: 0 0 18px;
         font-size: 13px;
@@ -616,6 +664,12 @@
   </head>
   <body>
     <main class="page">
+      <nav class="topbar-tabs" aria-label="Site section">
+        <a class="topbar-tab" href="./">Menu</a>
+        <a class="topbar-tab" href="./#dashboard">Dashboard</a>
+        <a class="topbar-tab" href="./polls">Polls</a>
+        <a class="topbar-tab active" href="./status" aria-current="page">Status</a>
+      </nav>
       <a class="back" href="./">Hilltoppers Menu</a>
       <h1>Status</h1>
       <p class="lede">

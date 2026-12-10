@@ -910,6 +910,79 @@ test('(j) the five-minute tick uses the same slow rule and keeps the reason', ()
   assert.equal(oldNext.rows[0].cells[14].reason, undefined, 'no reason is invented for it');
 });
 
+test('(k) the site bar is four plain links, in the same order on every page', async () => {
+  const pages = {
+    'index.html': { active: 'Menu', hrefs: ['#menu', '#dashboard', './polls', './status'] },
+    'polls.html': { active: 'Polls', hrefs: ['./', './#dashboard', './polls', './status'] },
+    'status.html': { active: 'Status', hrefs: ['./', './#dashboard', './polls', './status'] },
+  };
+
+  for (const [file, expected] of Object.entries(pages)) {
+    const $ = cheerio.load(await readText(file));
+    const bar = $('.topbar-tabs').first();
+    assert.equal(bar.length, 1, `${file}: one bar`);
+    assert.equal(bar.get(0).tagName, 'nav', `${file}: the bar is navigation`);
+    assert.equal(bar.attr('aria-label'), 'Site section');
+    assert.equal(bar.attr('role'), undefined, `${file}: not a tablist`);
+
+    const links = bar.find('.topbar-tab');
+    assert.deepEqual(links.map((i, el) => $(el).text()).get(), ['Menu', 'Dashboard', 'Polls', 'Status']);
+    assert.deepEqual(links.map((i, el) => $(el).attr('href')).get(), expected.hrefs, `${file}: hrefs`);
+    assert.equal(bar.find('[role="tab"]').length, 0, `${file}: no pane tab beside the links`);
+    assert.equal(bar.find('[aria-selected]').length, 0, `${file}: nothing pretends to be a tab`);
+
+    const active = bar.find('.topbar-tab.active');
+    assert.equal(active.length, 1, `${file}: one marked`);
+    assert.equal(active.text(), expected.active);
+    assert.equal(active.attr('aria-current'), 'page');
+    assert.equal(bar.find('[aria-current="page"]').length, 1);
+  }
+});
+
+test('(k) the two pane links keep the pane switch, and the embed keeps no bar', async () => {
+  const html = await readText('index.html');
+  const $ = cheerio.load(html);
+
+  assert.equal($('.topbar-tab[data-view="menu"]').attr('href'), '#menu');
+  assert.equal($('.topbar-tab[data-view="dashboard"]').attr('href'), '#dashboard');
+  assert.equal($('.topbar-tab:not([data-view])').length, 2, 'Polls and Status switch no pane');
+
+  // The hash is the one mechanism: it picks the pane, survives a reload and
+  // makes Back work, so the two links need no click handler of their own.
+  assert.match(html, /window\.addEventListener\('hashchange', openDashboard\)/);
+  assert.match(html, /showView\(location\.hash\.replace/);
+
+  // The embed is the widget alone, so its bar is still hidden there.
+  assert.match(html, /body\.embed \.topbar \{\s*display: none;/);
+});
+
+test('(k) the bar sits above each page\'s own heading', async () => {
+  const status = (await readText('status.html'));
+  assert.ok(status.indexOf('class="topbar-tabs"') < status.indexOf('<h1>Status</h1>'), 'bar first');
+  assert.ok(status.indexOf('class="topbar-tabs"') < status.indexOf('Back to <a'), 'above the way back');
+  assert.match(status, /Back to <a href="\.\/">Hilltoppers Menu<\/a>/, 'the plain way back stays');
+
+  const polls = await readText('polls.html');
+  assert.ok(polls.indexOf('class="topbar-tabs"') < polls.indexOf('id="question"'), 'bar above the question');
+});
+
+test('(k) the bar holds four labels on a phone, one row, no pills', async () => {
+  for (const page of ['index.html', 'polls.html', 'status.html']) {
+    const $ = cheerio.load(await readText(page));
+    const css = $('style').map((i, el) => $(el).text()).get().join('\n');
+
+    assert.match(css, /\.topbar-tabs \{[^}]*display: flex;/, `${page}: one row of links`);
+    assert.match(css, /\.topbar-tab \{[^}]*white-space: nowrap;/, `${page}: a label never wraps`);
+    assert.match(
+      css,
+      /@media \(max-width: 560px\) \{[\s\S]{0,300}?\.topbar-tab \{\s*min-height: 44px;/,
+      `${page}: a full tap target on a phone`
+    );
+    assert.doesNotMatch(css, /\.topbar-tab[^{]*\{[^}]*border-radius: 999px/, `${page}: no pill`);
+    assert.doesNotMatch(css, /\.topbar-tab[^{]*\{[^}]*gradient/, `${page}: no gradient`);
+  }
+});
+
 test('(i) one card serves the grid, and it starts hidden', () => {
   const $ = cheerio.load(renderStatusHtml(payloadOf(fixtures.healthy), NOW));
   assert.equal($('.bar-card').length, 1, 'one card, not one per bar');

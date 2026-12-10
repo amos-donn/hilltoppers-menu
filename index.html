@@ -1057,40 +1057,50 @@
         align-items: center;
         justify-content: space-between;
         gap: 16px;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         margin-bottom: 14px;
       }
 
+      /* Four plain links: two switch the panes on this page and two open
+         other pages. They are links, not tabs of one pane group, so a screen
+         reader hears four destinations and no false "tab 1 of 2". */
       .topbar-tabs {
-        display: inline-flex;
-        align-items: center;
-        border: 1px solid rgba(17, 17, 17, 0.14);
-        border-radius: 999px;
-        background: #fbfcff;
-        padding: 3px;
+        display: flex;
+        align-items: stretch;
+        gap: 6px;
+        min-width: 0;
       }
 
       .topbar-tab {
-        border: none;
-        border-radius: 999px;
-        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 0 8px;
+        border: 0;
+        border-bottom: 1px solid transparent;
+        background: none;
         color: #555f6a;
         font: inherit;
         font-size: 13px;
         font-weight: 600;
-        padding: 7px 18px;
-        cursor: pointer;
-        transition: background 0.2s ease, color 0.2s ease;
+        text-decoration: none;
+        white-space: nowrap;
       }
 
       .topbar-tab:hover {
         color: #2f3842;
+        text-decoration: none;
+      }
+
+      .topbar-tab:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: -2px;
+        border-radius: 2px;
       }
 
       .topbar-tab.active {
-        background: var(--green-bg);
-        color: #1f6f2b;
-        box-shadow: 0 0 0 1px var(--green-ring) inset;
+        color: #161b22;
+        border-bottom-color: var(--green);
       }
 
       .topbar-brand {
@@ -1122,6 +1132,29 @@
       .topbar-tagline {
         font-size: 11px;
         color: var(--text-muted);
+      }
+
+      /* A phone has room for the four labels and the mark, not the name: the
+         bar stays on one line, so the page never moves down. Each link is a
+         full tap target there. */
+      @media (max-width: 560px) {
+        .topbar {
+          gap: 8px;
+        }
+
+        .topbar-tabs {
+          gap: 4px;
+        }
+
+        .topbar-tab {
+          min-height: 44px;
+          padding: 0 6px;
+        }
+
+        .topbar-title,
+        .topbar-tagline {
+          display: none;
+        }
       }
 
       body.embed .topbar {
@@ -2327,10 +2360,12 @@
     </script>
     <div class="page">
       <div class="topbar">
-        <div class="topbar-tabs" role="tablist" aria-label="Site section">
-          <button class="topbar-tab active" type="button" data-view="menu" role="tab" aria-selected="true">Menu</button>
-          <button class="topbar-tab" type="button" data-view="dashboard" role="tab" aria-selected="false">Dashboard</button>
-        </div>
+        <nav class="topbar-tabs" aria-label="Site section">
+          <a class="topbar-tab active" href="#menu" data-view="menu" aria-current="page">Menu</a>
+          <a class="topbar-tab" href="#dashboard" data-view="dashboard">Dashboard</a>
+          <a class="topbar-tab" href="./polls">Polls</a>
+          <a class="topbar-tab" href="./status">Status</a>
+        </nav>
         <div class="topbar-brand">
           <div class="topbar-brand-row">
             <img class="topbar-logo" src="./logo.png" alt="" width="28" height="28" />
@@ -4042,9 +4077,13 @@
         menuPaneEl.hidden = !isMenu;
         dashPaneEl.hidden = isMenu;
         topbarTabs.forEach((tab) => {
+          // The two links to other pages never switch a pane, so only the two
+          // pane links carry a view and a current marker.
+          if (!tab.dataset.view) return;
           const active = tab.dataset.view === (isMenu ? 'menu' : 'dashboard');
           tab.classList.toggle('active', active);
-          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          if (active) tab.setAttribute('aria-current', 'page');
+          else tab.removeAttribute('aria-current');
         });
         document.title = isMenu ? 'Hilltoppers Menu' : 'Ratings · Hilltoppers Menu';
       }
@@ -4061,16 +4100,9 @@
       };
 
       if (!document.body.classList.contains('embed')) {
-        topbarTabs.forEach((tab) => {
-          tab.addEventListener('click', () => {
-            const view = tab.dataset.view === 'dashboard' ? 'dashboard' : 'menu';
-            showView(view);
-            // Push a hash so the pane survives a reload, a bookmark and Back.
-            if (location.hash.replace(/^#/, '').split('?')[0] !== view) {
-              history.pushState(null, '', `#${view}`);
-            }
-          });
-        });
+        // The two pane links are plain links to #menu and #dashboard: the hash
+        // is what picks the pane, so the switch, the reload and Back are one
+        // mechanism and the other two links are ordinary navigation.
         // A #dashboard hash (the embed's "View stats" link) opens the dashboard
         // tab; a #menu hash, or none, opens the widget. The dashboard writes its
         // filters into the same hash, so match the name, not the whole string.
