@@ -54,6 +54,15 @@
         padding: 26px 20px 64px;
       }
 
+      .back-note {
+        margin: 0 0 18px;
+        font-size: 13px;
+      }
+
+      .back-note a {
+        color: var(--text);
+      }
+
       .back {
         display: inline-block;
         font-size: 11.5px;
@@ -387,7 +396,7 @@
         margin: 0;
         font-size: 12px;
         line-height: 1.5;
-        color: var(--ink);
+        color: var(--text);
       }
 
       .incident-key {
@@ -527,6 +536,10 @@
         says so instead of guessing.
       </p>
 
+      <p class="back-note">
+        Back to <a href="./">Hilltoppers Menu</a>.
+      </p>
+
       <div id="status-body">
         <p class="loading">Loading the checks…</p>
       </div>
@@ -551,7 +564,7 @@
     <script type="module">
       // The version on the module URL keeps a cached script from pairing with a
       // newer page. Bump it whenever status-lib.js changes.
-      import { WORKER_ORIGIN, renderStatusHtml } from './scripts/status-lib.js?v=7';
+      import { WORKER_ORIGIN, renderStatusHtml } from './scripts/status-lib.js?v=8';
 
       const target = document.getElementById('status-body');
       const failed = (text) => {

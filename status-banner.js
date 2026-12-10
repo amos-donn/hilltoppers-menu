@@ -7,7 +7,7 @@
 (function () {
   var STYLE_ID = 'incident-banner-style';
   // Versioned so a cached script never pairs with a newer banner loader.
-  var LIB = './scripts/status-lib.js?v=7';
+  var LIB = './scripts/status-lib.js?v=8';
   var WORKER = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev/status.json';
   var SITE = './status-now.json';
 
@@ -26,8 +26,19 @@
     return 'menu';
   }
 
+  // Embedded in another page (the shop's page on the school site)? Comparing the
+  // two windows is allowed across origins; reading `window.top` is not, so a
+  // failure is treated as framed and opens a new tab rather than trapping.
+  function inFrame() {
+    try {
+      return window.self !== window.top;
+    } catch (error) {
+      return true;
+    }
+  }
+
   function paint(lib, data) {
-    var html = lib.bannerHtml(data, new Date(), pageName());
+    var html = lib.bannerHtml(data, new Date(), pageName(), inFrame());
     if (!html || !document.body) return;
 
     if (!document.getElementById(STYLE_ID) && document.head) {

@@ -13,6 +13,7 @@ import * as cheerio from 'cheerio';
 import { parse as parseYaml } from 'yaml';
 import {
   ARCHIVE_START,
+  ASSET_VERSION,
   CHECKS,
   CLASSES,
   RUN_ROWS,
@@ -317,6 +318,54 @@ test('(c) a stale file with an open incident keeps the bar and says the checks s
   const $ = cheerio.load(html);
   assert.equal($('.incident-banner-note').length, 1, 'the note is there once');
   assert.equal($('.incident-banner-text').text(), 'Ratings database refused reads');
+});
+
+test('(c) a banner inside a frame opens the status page beside it, never in the frame', async () => {
+  const open = { lastCheckAt: '2026-12-09T14:00Z', open: OPEN };
+
+  const framed = bannerHtml(open, NOW, 'menu', true);
+  assert.match(framed, /href="\.\/status"/);
+  assert.match(framed, /target="_blank"/, 'a frame is never replaced');
+  assert.match(framed, /rel="noopener"/, 'the new tab cannot reach this page');
+
+  const plain = bannerHtml(open, NOW, 'menu', false);
+  assert.match(plain, /href="\.\/status"/);
+  assert.doesNotMatch(plain, /target=/, 'on its own page it navigates in place');
+
+  // The stale bar carries the same link, so it follows the same rule.
+  const staleData = { lastCheckAt: '2026-12-09T13:00Z', open: null };
+  assert.match(bannerHtml(staleData, NOW, 'menu', true), /target="_blank"/);
+  assert.match(bannerHtml(staleData, NOW, 'menu', true), /rel="noopener"/);
+  assert.doesNotMatch(bannerHtml(staleData, NOW, 'menu', false), /target=/);
+
+  // The loader asks which window it is in, and a failed cross-origin read is
+  // treated as framed, so it opens a tab rather than risk trapping the page.
+  const script = await readText('status-banner.js');
+  assert.match(script, /window\.self !== window\.top/);
+  assert.match(script, /inFrame\(\)/);
+  assert.match(script, /bannerHtml\(data, new Date\(\), pageName\(\), inFrame\(\)\)/);
+});
+
+async function backLinks() {
+  const html = await readText('status.html');
+  const $ = cheerio.load(html);
+  return { html, $ };
+}
+
+test('(c) the status page always offers a plain way back to the menu page', async () => {
+  const { html, $ } = await backLinks();
+
+  const note = $('.back-note a');
+  assert.equal(note.attr('href'), './', 'back to the menu page');
+  assert.equal(note.text().trim(), 'Hilltoppers Menu', 'named as the menu page names itself');
+  assert.ok(
+    $('a').filter((i, el) => $(el).attr('href') === './' && /Hilltoppers Menu/.test($(el).text())).length >= 1
+  );
+  assert.match($('body').text(), /Back to Hilltoppers Menu/, 'a plain sentence, not only the site title');
+
+  // One version, asked for by the page and by the script that loads the bar.
+  assert.match(html, new RegExp(`status-lib\\.js\\?v=${ASSET_VERSION}`));
+  assert.match(await readText('status-banner.js'), new RegExp(`status-lib\\.js\\?v=${ASSET_VERSION}`));
 });
 
 test('(c) a stale timer never paints nothing green, and a fresh one paints nothing', () => {

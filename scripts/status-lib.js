@@ -40,7 +40,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 7;
+export const ASSET_VERSION = 8;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -2044,8 +2044,12 @@ export function renderStatusHtml(payload, now = new Date()) {
  * shows only on a page the incident is felt on: a dead poll does not banner the
  * menu. When nothing is open it says the checks stopped rather than claim all
  * is well. An empty string means show nothing.
+ *
+ * `framed` is true when the page is embedded in another page. Then the bar
+ * opens the status page in a new tab instead of moving the frame: otherwise the
+ * visitor loses the page they were on and has no way back out of the frame.
  */
-export function bannerHtml(nowData, now = new Date(), page = 'menu') {
+export function bannerHtml(nowData, now = new Date(), page = 'menu', framed = false) {
   if (!nowData || typeof nowData !== 'object') return '';
   const nowMs = now.getTime();
   if (!Number.isFinite(nowMs)) return '';
@@ -2056,11 +2060,15 @@ export function bannerHtml(nowData, now = new Date(), page = 'menu') {
   const stale = !timed || nowMs - last > STALE_MS;
   const open = openForPage(nowData, page);
 
+  // A link that replaces the frame would trap the visitor inside it. In a frame
+  // the status page opens beside it, and the frame stays on the page it shows.
+  const link = framed ? 'href="./status" target="_blank" rel="noopener"' : 'href="./status"';
+
   if (!open || !open.title) {
     if (!stale) return '';
     const note = timed ? `Last check ${formatClock(last, nowMs)}` : 'No check time recorded';
     return (
-      `<a class="incident-banner incident-banner--stale" href="./status" role="status">` +
+      `<a class="incident-banner incident-banner--stale" ${link} role="status">` +
       `<span class="incident-banner-copy">` +
       `<span class="incident-banner-text">Checks stopped</span>` +
       `<span class="incident-banner-note">${escapeHtml(note)}. This page cannot say the site works.</span>` +
@@ -2079,7 +2087,7 @@ export function bannerHtml(nowData, now = new Date(), page = 'menu') {
     ? `Checks stopped: last check ${timed ? formatClock(last, nowMs) : 'none recorded'}`
     : parts.join(' · ');
   return (
-    `<a class="incident-banner" href="./status" role="status">` +
+    `<a class="incident-banner" ${link} role="status">` +
     `<span class="incident-banner-copy">` +
     `<span class="incident-banner-text">${escapeHtml(text)}</span>` +
     (note ? `<span class="incident-banner-note">${escapeHtml(note)}</span>` : '') +
