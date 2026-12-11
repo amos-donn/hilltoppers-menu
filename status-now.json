@@ -1,55 +1,10 @@
 {
-  "lastCheckAt": "2026-12-10T15:04Z",
-  "open": {
-    "id": "2026-12-10T15:04Z-menu",
-    "title": "The nightly menu build has not run",
-    "short": "The menu build is a day old",
-    "part": "Menu build",
-    "start": "2026-12-10T15:04Z"
-  },
+  "lastCheckAt": "2026-12-11T00:09Z",
+  "open": null,
   "openPages": {
-    "menu": {
-      "id": "2026-12-10T15:04Z-menu",
-      "title": "The nightly menu build has not run",
-      "short": "The menu build is a day old",
-      "stops": "Nothing yet",
-      "works": "Every page as it is now",
-      "part": "Menu build",
-      "start": "2026-12-10T15:04Z",
-      "pages": [
-        "menu",
-        "polls",
-        "status"
-      ]
-    },
-    "polls": {
-      "id": "2026-12-10T15:04Z-menu",
-      "title": "The nightly menu build has not run",
-      "short": "The menu build is a day old",
-      "stops": "Nothing yet",
-      "works": "Every page as it is now",
-      "part": "Menu build",
-      "start": "2026-12-10T15:04Z",
-      "pages": [
-        "menu",
-        "polls",
-        "status"
-      ]
-    },
-    "status": {
-      "id": "2026-12-10T15:04Z-menu",
-      "title": "The nightly menu build has not run",
-      "short": "The menu build is a day old",
-      "stops": "Nothing yet",
-      "works": "Every page as it is now",
-      "part": "Menu build",
-      "start": "2026-12-10T15:04Z",
-      "pages": [
-        "menu",
-        "polls",
-        "status"
-      ]
-    },
+    "menu": null,
+    "polls": null,
+    "status": null,
     "dashboard": null
   }
 }
