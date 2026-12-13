@@ -12,7 +12,7 @@ import { Miniflare } from 'miniflare';
 import worker from './index';
 import { STATUS_KEY, refreshStatus, resetStatusCache, type StatusEnv } from './status';
 import { dispatch } from './dispatch';
-import { CHECKS, CLASSES, RUN_ROWS, SITE_ORIGIN, buildPayload } from '../../scripts/status-lib.js';
+import { CHECKS, CLASSES, RUN_ROWS, SITE_ORIGIN, buildPayload, runChecks } from '../../scripts/status-lib.js';
 
 let mf: Miniflare;
 let kv: KVNamespace;
@@ -253,6 +253,68 @@ describe('GET /status.json', () => {
     const body = (await response.json()) as any;
     expect(body.lastCheckAt).toBeTruthy();
     expect(counter.gets).toBe(0);
+  });
+});
+
+describe('the build-fresh check', () => {
+  // The hall serves no menu at the weekend, and the build writes the file only
+  // when the menu changed, so on 13 December 2026 the file stood at 25 hours and
+  // raised build_stale for a build that had run fine. A build is late only when
+  // it is more than a day old and a Monday-to-Friday day has begun since.
+  type BuiltCheck = { ok: boolean; reason?: string; detail: string };
+
+  async function buildCheck(nowIso: string, updatedAt?: string): Promise<BuiltCheck> {
+    const now = Date.parse(nowIso);
+    const day = schoolDay(now);
+    const stub = siteFetch({
+      '/menu-all.json': () =>
+        jsonResponse({
+          ...(updatedAt === undefined ? {} : { updatedAt }),
+          days: { [day]: TODAY_LUNCH }
+        })
+    });
+    const { checks } = await runChecks({ now, only: ['menu-fresh'], confirmGapMs: 0, fetch: stub });
+    const found = checks as unknown as Array<BuiltCheck & { name: string }>;
+    const check = found.find((entry) => entry.name === 'build-fresh');
+    expect(check, 'the run reports build-fresh').toBeTruthy();
+    return check as BuiltCheck;
+  }
+
+  test('a Friday write is not late on Saturday or Sunday afternoon', async () => {
+    // Written Friday 11 December 07:00 New York; more than 25 hours old by both.
+    for (const nowIso of ['2026-12-12T20:00:00Z', '2026-12-13T20:00:00Z']) {
+      const check = await buildCheck(nowIso, '2026-12-11T12:00:00Z');
+      expect(check.ok, nowIso).toBe(true);
+      expect(check.reason).toBeUndefined();
+      expect(check.detail).toMatch(/the file was written [0-9]+ hours ago/);
+    }
+  });
+
+  test('the same Friday write is late on Monday afternoon', async () => {
+    const check = await buildCheck('2026-12-14T20:00:00Z', '2026-12-11T12:00:00Z');
+    expect(check.ok).toBe(false);
+    expect(check.reason).toBe('build_stale');
+  });
+
+  test('a write inside the last 25 hours is never late, weekday or not', async () => {
+    const sunday = await buildCheck('2026-12-13T20:00:00Z', '2026-12-13T06:00:00Z');
+    expect(sunday.ok).toBe(true);
+
+    // A write on Monday night, checked on Tuesday: a serving day began, but the
+    // file is only 18 hours old.
+    const tuesday = await buildCheck('2026-12-15T20:00:00Z', '2026-12-15T02:00:00Z');
+    expect(tuesday.ok).toBe(true);
+  });
+
+  test('a missing or unreadable build time is late, as before', async () => {
+    const missing = await buildCheck('2026-12-13T20:00:00Z');
+    expect(missing.ok).toBe(false);
+    expect(missing.reason).toBe('build_stale');
+    expect(missing.detail).toBe('the file has no build time');
+
+    const junk = await buildCheck('2026-12-13T20:00:00Z', 'yesterday-ish');
+    expect(junk.ok).toBe(false);
+    expect(junk.reason).toBe('build_stale');
   });
 });
 

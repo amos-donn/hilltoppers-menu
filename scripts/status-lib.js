@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 10;
+export const ASSET_VERSION = 11;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -702,6 +702,31 @@ export function schoolDay(nowMs) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(nowMs));
 }
 
+/**
+ * True when a Monday-to-Friday day in the hall's own clock has begun since
+ * `sinceMs`. The hall serves no menu at the weekend, so the menu does not change
+ * then and the build has nothing to write; the first serving day after a write
+ * is what makes an old file late.
+ */
+export function servingDaySince(sinceMs, nowMs) {
+  if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs)) return false;
+  const writtenOn = schoolDay(sinceMs);
+  const today = schoolDay(nowMs);
+  if (today <= writtenOn) return false;
+  // Walk the days after the write, at the school's own midnight. A whole week
+  // always holds a weekday, so seven steps decide it.
+  let at = Date.parse(`${writtenOn}T00:00:00Z`);
+  if (!Number.isFinite(at)) return false;
+  for (let step = 0; step < 8; step += 1) {
+    at += DAY_MS;
+    const date = new Date(at).toISOString().slice(0, 10);
+    if (date > today) return false;
+    const weekday = new Date(at).getUTCDay();
+    if (weekday >= 1 && weekday <= 5) return true;
+  }
+  return false;
+}
+
 const minute = (ms) => new Date(ms).toISOString().slice(0, 16) + 'Z';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -813,8 +838,9 @@ async function probeRoute(def, ctx, at, day) {
 }
 
 /** The saved menu file: today is in it, and its newest build is not a day old. */
-async function probeFile(def, ctx, at, day) {
+async function probeFile(def, ctx, at, day, nowMs) {
   const started = Date.now();
+  const now = Number.isFinite(nowMs) ? nowMs : started;
   const url = `${SITE_ORIGIN}${def.path}`;
   let body;
   try {
@@ -879,9 +905,15 @@ async function probeFile(def, ctx, at, day) {
       ? `${day} has lunch on ${lines.length} of 2 lines`
       : `${def.label} has no day for ${day}`;
 
+  // The build writes the file only when the menu changed, and a weekend brings
+  // no new menu, so age alone fired every Saturday: on 13 December 2026 the file
+  // stood at 25 hours with nothing wrong, and it raised build_stale. A build is
+  // late only when it is more than a day old *and* a Monday-to-Friday day has
+  // begun since it wrote. The file's own dates are still read by the check above.
   const updatedAt = Date.parse(data.updatedAt || '');
-  const ageMs = Number.isFinite(updatedAt) ? Date.now() - updatedAt : NaN;
-  const built = Number.isFinite(ageMs) && ageMs <= DAY_MS + HOUR_MS;
+  const ageMs = Number.isFinite(updatedAt) ? now - updatedAt : NaN;
+  const old = Number.isFinite(ageMs) && ageMs > DAY_MS + HOUR_MS;
+  const built = Number.isFinite(ageMs) && (!old || !servingDaySince(updatedAt, now));
 
   return [
     record('menu-fresh', at, started, fresh, 200, {
@@ -1002,14 +1034,14 @@ async function probeAssets(def, ctx, at) {
   }
 }
 
-async function probeOnce(def, ctx, at, day) {
+async function probeOnce(def, ctx, at, day, nowMs) {
   switch (def.kind) {
     case 'page':
       return [await probePage(def, ctx, at)];
     case 'route':
       return [await probeRoute(def, ctx, at, day)];
     case 'file':
-      return probeFile(def, ctx, at, day);
+      return probeFile(def, ctx, at, day, nowMs);
     case 'assets':
       return [await probeAssets(def, ctx, at)];
     default:
@@ -1045,14 +1077,14 @@ export async function runChecks(options = {}) {
   let checks = [];
   for (const def of firstPass) {
     log(`probing ${def.name}`);
-    checks.push(...(await probeOnce(def, ctx, at, day)));
+    checks.push(...(await probeOnce(def, ctx, at, day, nowMs)));
   }
 
   if (secondPass.length) {
     if (checkGap) await sleep(checkGap);
     for (const def of secondPass) {
       log(`probing ${def.name}`);
-      checks.push(...(await probeOnce(def, ctx, at, day)));
+      checks.push(...(await probeOnce(def, ctx, at, day, nowMs)));
     }
   }
 
@@ -1066,7 +1098,7 @@ export async function runChecks(options = {}) {
     for (const check of failed) {
       const def = CHECKS.find((entry) => entry.name === check.name);
       if (!def) continue;
-      const again = await probeOnce(def, ctx, minute(Date.now()), day);
+      const again = await probeOnce(def, ctx, minute(Date.now()), day, nowMs);
       for (const retry of again) {
         const before = byName.get(retry.name);
         if (!before) continue;
