@@ -8,6 +8,7 @@ product and API docs.
 - `index.html` — the menu widget **and** the ratings dashboard: one page, two columns, with the widget on the left and the dashboard on the right. It is what GitHub Pages serves at the site root. Must stay iframe-safe — embedded in the extension it collapses to the widget alone (see *One page, two shapes* in `README.md`).
 - `dashboard.html` — a redirect to the site root. The dashboard is now the right-hand column of `index.html`; this page only exists so an old bookmark or link still lands somewhere.
 - `menu.json` — **generated**. Do not hand-edit. Produced by `.github/workflows/update-menu.yml` from the source dining site and changes several times a day. It holds **today only** (names, dish ids, station, meal); the record is D1 (see *The menu lives in D1* below).
+- `menu-build.json` — **generated**. Written by `scripts/menu-build-stamp.mjs` on every run of the update workflow: the UTC time the menu build ran, which is what the status check reads for freshness. It is written even when the menu data did not change.
 - `worker/` — Cloudflare Worker + D1 ratings backend (see `README.md`)
 
 ## Never regress `menu.json`

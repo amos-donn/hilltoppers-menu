@@ -257,22 +257,51 @@ describe('GET /status.json', () => {
 });
 
 describe('the build-fresh check', () => {
-  // The hall serves no menu at the weekend, and the build writes the file only
-  // when the menu changed, so on 13 December 2026 the file stood at 25 hours and
-  // raised build_stale for a build that had run fine. A build is late only when
-  // it is more than a day old and a Monday-to-Friday day has begun since.
+  // The build writes menu-all.json only when the menu changed, so that file's
+  // `updatedAt` is the data's time, not the build's: on 14 December 2026 the
+  // nightly build ran, found the same data, committed nothing, and the check
+  // said "the file was written 25 hours ago" for a build that had just run. The
+  // build now writes `menu-build.json` on every run and the check reads that;
+  // until that file exists, the update workflow's own last run stands in.
   type BuiltCheck = { ok: boolean; reason?: string; detail: string };
 
-  async function buildCheck(nowIso: string, updatedAt?: string): Promise<BuiltCheck> {
+  const RUNS_URL =
+    'https://api.github.com/repos/amos-donn/hilltoppers-menu/actions/workflows/update-menu.yml/runs?per_page=1';
+
+  interface Input {
+    /** menu-all.json's own write time. */
+    updatedAt?: string;
+    /** The stamp file: an object, "junk" for an unreadable answer, or absent. */
+    stamp?: { builtAt?: string } | 'junk';
+    /** The update workflow's newest run, when GitHub answers. */
+    run?: string;
+  }
+
+  async function buildCheck(nowIso: string, input: Input = {}): Promise<BuiltCheck> {
     const now = Date.parse(nowIso);
     const day = schoolDay(now);
-    const stub = siteFetch({
+    const extra: Record<string, () => Response> = {
       '/menu-all.json': () =>
         jsonResponse({
-          ...(updatedAt === undefined ? {} : { updatedAt }),
+          ...(input.updatedAt === undefined ? {} : { updatedAt: input.updatedAt }),
           days: { [day]: TODAY_LUNCH }
         })
-    });
+    };
+    if (input.stamp !== undefined) {
+      extra['/menu-build.json'] = () =>
+        input.stamp === 'junk' ? new Response('not json') : jsonResponse(input.stamp);
+    }
+    const site = siteFetch(extra);
+    const stub = (async (from: RequestInfo | URL, init?: RequestInit) => {
+      if (String(from) === RUNS_URL) {
+        // No answer from GitHub (a rate limit, or a blocked caller) must be read
+        // as neither proof of health nor proof of a fault.
+        return input.run
+          ? jsonResponse({ workflow_runs: [{ created_at: input.run }] })
+          : new Response('', { status: 403 });
+      }
+      return site(from, init);
+    }) as unknown as typeof fetch;
     const { checks } = await runChecks({ now, only: ['menu-fresh'], confirmGapMs: 0, fetch: stub });
     const found = checks as unknown as Array<BuiltCheck & { name: string }>;
     const check = found.find((entry) => entry.name === 'build-fresh');
@@ -280,29 +309,72 @@ describe('the build-fresh check', () => {
     return check as BuiltCheck;
   }
 
-  test('a Friday write is not late on Saturday or Sunday afternoon', async () => {
-    // Written Friday 11 December 07:00 New York; more than 25 hours old by both.
-    for (const nowIso of ['2026-12-12T20:00:00Z', '2026-12-13T20:00:00Z']) {
-      const check = await buildCheck(nowIso, '2026-12-11T12:00:00Z');
-      expect(check.ok, nowIso).toBe(true);
-      expect(check.reason).toBeUndefined();
-      expect(check.detail).toMatch(/the file was written [0-9]+ hours ago/);
-    }
+  test('a build that found no new menu is healthy', async () => {
+    // The 14 December tick: the file was written 25 hours earlier, and the build
+    // ran 10 hours earlier and committed nothing because nothing had changed.
+    const check = await buildCheck('2026-12-14T11:00:00Z', {
+      updatedAt: '2026-12-13T09:58:49Z',
+      run: '2026-12-14T01:32:00Z'
+    });
+    expect(check.ok).toBe(true);
+    expect(check.reason).toBeUndefined();
+    expect(check.detail).toBe('the update workflow last ran 9 hours ago');
   });
 
-  test('the same Friday write is late on Monday afternoon', async () => {
-    const check = await buildCheck('2026-12-14T20:00:00Z', '2026-12-11T12:00:00Z');
+  test('the stamp decides, whatever the menu data and the workflow say', async () => {
+    const fresh = await buildCheck('2026-12-14T11:00:00Z', {
+      updatedAt: '2026-12-11T12:00:00Z',
+      stamp: { builtAt: '2026-12-14T10:45:00Z' },
+      run: '2026-12-01T00:00:00Z'
+    });
+    expect(fresh.ok).toBe(true);
+    expect(fresh.detail).toBe('the build ran under an hour ago');
+
+    // An old stamp is late even with new menu data and a recent run: the build
+    // is what the check watches, and it is not writing its stamp.
+    const old = await buildCheck('2026-12-14T11:00:00Z', {
+      updatedAt: '2026-12-14T09:00:00Z',
+      stamp: { builtAt: '2026-12-13T07:00:00Z' },
+      run: '2026-12-14T10:30:00Z'
+    });
+    expect(old.ok).toBe(false);
+    expect(old.reason).toBe('build_stale');
+    expect(old.detail).toBe('the build ran 28 hours ago');
+  });
+
+  test('no stamp and no run in 26 hours is late', async () => {
+    const check = await buildCheck('2026-12-14T11:00:00Z', {
+      updatedAt: '2026-12-14T09:00:00Z',
+      run: '2026-12-13T08:00:00Z'
+    });
     expect(check.ok).toBe(false);
     expect(check.reason).toBe('build_stale');
+    expect(check.detail).toBe('the update workflow last ran 27 hours ago');
+  });
+
+  test('without a stamp or an answer from GitHub, the file date decides', async () => {
+    // A Friday write is not late on Saturday or Sunday afternoon: the hall
+    // serves no menu then, so the old file holds all there is.
+    for (const nowIso of ['2026-12-12T20:00:00Z', '2026-12-13T20:00:00Z']) {
+      const check = await buildCheck(nowIso, { updatedAt: '2026-12-11T12:00:00Z' });
+      expect(check.ok, nowIso).toBe(true);
+      expect(check.reason).toBeUndefined();
+      expect(check.detail).toMatch(/^the file was written [0-9]+ hours ago$/);
+    }
+
+    // The same Friday write is late on Monday afternoon: a serving day began.
+    const monday = await buildCheck('2026-12-14T20:00:00Z', { updatedAt: '2026-12-11T12:00:00Z' });
+    expect(monday.ok).toBe(false);
+    expect(monday.reason).toBe('build_stale');
   });
 
   test('a write inside the last 25 hours is never late, weekday or not', async () => {
-    const sunday = await buildCheck('2026-12-13T20:00:00Z', '2026-12-13T06:00:00Z');
+    const sunday = await buildCheck('2026-12-13T20:00:00Z', { updatedAt: '2026-12-13T06:00:00Z' });
     expect(sunday.ok).toBe(true);
 
     // A write on Monday night, checked on Tuesday: a serving day began, but the
     // file is only 18 hours old.
-    const tuesday = await buildCheck('2026-12-15T20:00:00Z', '2026-12-15T02:00:00Z');
+    const tuesday = await buildCheck('2026-12-15T20:00:00Z', { updatedAt: '2026-12-15T02:00:00Z' });
     expect(tuesday.ok).toBe(true);
   });
 
@@ -312,9 +384,21 @@ describe('the build-fresh check', () => {
     expect(missing.reason).toBe('build_stale');
     expect(missing.detail).toBe('the file has no build time');
 
-    const junk = await buildCheck('2026-12-13T20:00:00Z', 'yesterday-ish');
+    const junk = await buildCheck('2026-12-13T20:00:00Z', { updatedAt: 'yesterday-ish' });
     expect(junk.ok).toBe(false);
     expect(junk.reason).toBe('build_stale');
+  });
+
+  test('an unreadable stamp falls through to the next source', async () => {
+    // The stamp file that just landed is not JSON: the workflow run still says
+    // the build is healthy, so the check does not go red over a bad file.
+    const check = await buildCheck('2026-12-14T11:00:00Z', {
+      stamp: 'junk',
+      updatedAt: '2026-12-13T09:58:49Z',
+      run: '2026-12-14T01:32:00Z'
+    });
+    expect(check.ok).toBe(true);
+    expect(check.detail).toBe('the update workflow last ran 9 hours ago');
   });
 });
 

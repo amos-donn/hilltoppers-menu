@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 11;
+export const ASSET_VERSION = 12;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -727,6 +727,57 @@ export function servingDaySince(sinceMs, nowMs) {
   return false;
 }
 
+/** The file the menu build writes on every run: when the last build ran, in UTC. */
+export const BUILD_STAMP_PATH = '/menu-build.json';
+/** The update workflow's own last runs, read while no stamp file answers yet. */
+export const BUILD_RUNS_URL =
+  'https://api.github.com/repos/amos-donn/hilltoppers-menu/actions/workflows/update-menu.yml/runs?per_page=1';
+/** More than this since the last build is late: a day, with an hour of slack. */
+export const BUILD_LATE_MS = DAY_MS + HOUR_MS;
+
+/** "25 hours", "1 hour", "under an hour": an age a person can read. */
+function hoursAgo(ms) {
+  const hours = Math.round(Math.max(0, ms) / HOUR_MS);
+  if (hours < 1) return 'under an hour';
+  return hours === 1 ? '1 hour' : `${hours} hours`;
+}
+
+/**
+ * Is the menu build late? The build writes the menu only when the data changed,
+ * so the menu file's own time is the data's time, not the build's: on 14
+ * December 2026 the nightly build ran and found the same data, the file stood at
+ * 25 hours, and this check called a healthy build stale.
+ *
+ * Three answers, in this order, and the first that exists decides:
+ *   - the stamp the build writes on every run (`menu-build.json`);
+ *   - the update workflow's last run, while no stamp file exists yet;
+ *   - the menu file's own write time, as the last resort.
+ * A stamp or a workflow run is late after a flat 26 hours. The file's date is
+ * late only after a Monday-to-Friday day has begun since it was written, because
+ * a weekend brings no new menu for it to hold.
+ */
+export function buildState({ stampMs = NaN, runMs = NaN, updatedAtMs = NaN, nowMs = Date.now() } = {}) {
+  const now = Number(nowMs);
+  if (Number.isFinite(stampMs)) {
+    const age = now - stampMs;
+    return { built: age <= BUILD_LATE_MS, detail: `the build ran ${hoursAgo(age)} ago`, source: 'stamp' };
+  }
+  if (Number.isFinite(runMs)) {
+    const age = now - runMs;
+    return {
+      built: age <= BUILD_LATE_MS,
+      detail: `the update workflow last ran ${hoursAgo(age)} ago`,
+      source: 'workflow',
+    };
+  }
+  if (Number.isFinite(updatedAtMs)) {
+    const age = now - updatedAtMs;
+    const late = age > BUILD_LATE_MS && servingDaySince(updatedAtMs, now);
+    return { built: !late, detail: `the file was written ${hoursAgo(age)} ago`, source: 'file' };
+  }
+  return { built: false, detail: 'the file has no build time', source: 'none' };
+}
+
 const minute = (ms) => new Date(ms).toISOString().slice(0, 16) + 'Z';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -837,6 +888,34 @@ async function probeRoute(def, ctx, at, day) {
   }
 }
 
+async function fetchJson(url, ctx) {
+  try {
+    const result = await fetchText(url, ctx.fetch, ctx.timeoutMs, {
+      accept: 'application/json',
+      'user-agent': ctx.userAgent,
+    });
+    if (result.status < 200 || result.status >= 300) return null;
+    return JSON.parse(result.body);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * When the menu build last ran: the stamp file the build writes on every run,
+ * else the update workflow's own last run. Both are public and need no token.
+ * A missing or unreadable answer is `NaN`, which falls to the next source.
+ */
+async function buildTimes(ctx) {
+  const stamp = await fetchJson(`${SITE_ORIGIN}${BUILD_STAMP_PATH}`, ctx);
+  const stampMs = Date.parse(String((stamp && stamp.builtAt) || ''));
+  if (Number.isFinite(stampMs)) return { stampMs, runMs: NaN };
+  const runs = await fetchJson(BUILD_RUNS_URL, ctx);
+  const newest = runs && Array.isArray(runs.workflow_runs) ? runs.workflow_runs[0] : null;
+  const runMs = Date.parse(String((newest && (newest.created_at || newest.run_started_at)) || ''));
+  return { stampMs: NaN, runMs };
+}
+
 /** The saved menu file: today is in it, and its newest build is not a day old. */
 async function probeFile(def, ctx, at, day, nowMs) {
   const started = Date.now();
@@ -905,15 +984,17 @@ async function probeFile(def, ctx, at, day, nowMs) {
       ? `${day} has lunch on ${lines.length} of 2 lines`
       : `${def.label} has no day for ${day}`;
 
-  // The build writes the file only when the menu changed, and a weekend brings
-  // no new menu, so age alone fired every Saturday: on 13 December 2026 the file
-  // stood at 25 hours with nothing wrong, and it raised build_stale. A build is
-  // late only when it is more than a day old *and* a Monday-to-Friday day has
-  // begun since it wrote. The file's own dates are still read by the check above.
-  const updatedAt = Date.parse(data.updatedAt || '');
-  const ageMs = Number.isFinite(updatedAt) ? now - updatedAt : NaN;
-  const old = Number.isFinite(ageMs) && ageMs > DAY_MS + HOUR_MS;
-  const built = Number.isFinite(ageMs) && (!old || !servingDaySince(updatedAt, now));
+  // The build writes the menu only when the data changed, so the menu file's own
+  // time says when the data was written, not when the build ran. `buildState`
+  // reads the build's stamp first, then the update workflow's last run, and only
+  // then the file's own time. The file's own dates are still read by the check
+  // above, so a file without today is caught there whatever the build says.
+  const times = await buildTimes(ctx);
+  const state = buildState({
+    ...times,
+    updatedAtMs: Date.parse(data.updatedAt || ''),
+    nowMs: now,
+  });
 
   return [
     record('menu-fresh', at, started, fresh, 200, {
@@ -921,11 +1002,9 @@ async function probeFile(def, ctx, at, day, nowMs) {
       ...(fresh ? {} : { content: true, reason: 'menu_stale' }),
       pages: ['menu', 'polls'],
     }),
-    record('build-fresh', at, started, built, 200, {
-      detail: Number.isFinite(updatedAt)
-        ? `the file was written ${Math.round(ageMs / HOUR_MS)} hours ago`
-        : 'the file has no build time',
-      ...(built ? {} : { content: true, reason: 'build_stale', pages: ['menu', 'polls', 'status'] }),
+    record('build-fresh', at, started, state.built, 200, {
+      detail: state.detail,
+      ...(state.built ? {} : { content: true, reason: 'build_stale', pages: ['menu', 'polls', 'status'] }),
     }),
   ];
 }
