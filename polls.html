@@ -1616,10 +1616,13 @@
     <script>
       (function () {
         const API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
-        // The menu is one static file. The page never asks the Worker for a
-        // day: the lists and the nutrition come from here, so a refused D1
-        // read cannot empty them.
-        const MENU_FILE = './menu-all.json';
+        // The menu is one static file, served by the Worker from KV (never
+        // from D1) with the Pages copy as the fallback. A refused D1 read
+        // cannot empty the lists or the nutrition.
+        const MENU_FILES = [
+          API + '/menu-all.json',
+          './menu-all.json'
+        ];
         // One id per browser, shared with the menu page: the vote, the side
         // score and every dish rating carry it, so a person's answers join up.
         const PERSON_KEY = 'hilltoppers.person-id';
@@ -3088,20 +3091,25 @@
         async function readMenuFile() {
           if (menuFile) return menuFile;
           if (!menuFilePromise) {
-            menuFilePromise = fetch(MENU_FILE, { cache: 'no-cache' })
-              .then((res) => {
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                return res.json();
-              })
-              .then((data) => {
-                if (!data || !data.days) throw new Error('missing days');
-                menuFile = data;
-                return data;
-              })
-              .catch((error) => {
-                menuFilePromise = null;
-                throw error;
-              });
+            menuFilePromise = (async () => {
+              let lastError = null;
+              for (const file of MENU_FILES) {
+                try {
+                  const res = await fetch(file, { cache: 'no-cache' });
+                  if (!res.ok) throw new Error('HTTP ' + res.status);
+                  const data = await res.json();
+                  if (!data || !data.days) throw new Error('missing days');
+                  menuFile = data;
+                  return data;
+                } catch (error) {
+                  lastError = error;
+                }
+              }
+              throw lastError || new Error('no menu file');
+            })().catch((error) => {
+              menuFilePromise = null;
+              throw error;
+            });
           }
           return menuFilePromise;
         }

@@ -12,7 +12,7 @@ import { Miniflare } from 'miniflare';
 import worker from './index';
 import { STATUS_KEY, refreshStatus, resetStatusCache, type StatusEnv } from './status';
 import { dispatch } from './dispatch';
-import { CHECKS, CLASSES, RUN_ROWS, SITE_ORIGIN, buildPayload, runChecks } from '../../scripts/status-lib.js';
+import { CHECKS, CLASSES, RUN_ROWS, SITE_ORIGIN, WORKER_ORIGIN, buildPayload, runChecks } from '../../scripts/status-lib.js';
 
 let mf: Miniflare;
 let kv: KVNamespace;
@@ -59,13 +59,15 @@ const TODAY_LUNCH = {
 };
 
 /**
- * The site, stubbed. The keys are paths under SITE_ORIGIN, which itself carries
- * the repository prefix, so the match is on the whole URL.
+ * The site and Worker files, stubbed. The keys are paths under SITE_ORIGIN or
+ * WORKER_ORIGIN, so the match is on the whole URL.
  */
 function siteFetch(routes: Record<string, () => Response> = {}): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input);
-    const path = Object.keys(routes).find((key) => url === `${SITE_ORIGIN}${key}`);
+    const path = Object.keys(routes).find(
+      (key) => url === `${SITE_ORIGIN}${key}` || url === `${WORKER_ORIGIN}${key}`
+    );
     if (path) return routes[path]();
     return new Response('not found', { status: 404 });
   }) as unknown as typeof fetch;

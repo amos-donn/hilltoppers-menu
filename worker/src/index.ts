@@ -4,7 +4,16 @@ import { syncMenu } from './sync';
 import { refreshEarlierVotes, refreshSnapshots } from './snapshots';
 import { resetBudget } from './budget';
 import { handleStatus, refreshStatus, type StatusEnv, type WorkerEnv } from './status';
+import { handleMenuFile, publishMenu } from './menu-source';
 import { json } from './http';
+
+/**
+ * The menu build ticks every five minutes, two minutes after the status tick.
+ * GitHub's scheduler dropped the update workflow, so the Worker reads the
+ * dining source itself and publishes the public menu file to KV. The offset
+ * keeps the build's parse out of the status tick's own free-plan CPU budget.
+ */
+export const MENU_PUBLISH_CRON = '2-57/5 * * * *';
 
 /**
  * The menu sync ticks, twice a day. The pages read `menu-all.json` directly, so
@@ -50,6 +59,10 @@ export default {
     const status = await handleStatus(request, env);
     if (status) return status;
 
+    // The public menu file and its build stamp are also KV-only, never D1.
+    const menuFile = await handleMenuFile(request, env);
+    if (menuFile) return menuFile;
+
     try {
       return await dispatch(request, env);
     } catch (error) {
@@ -70,6 +83,17 @@ export default {
    * GitHub's schedule dropped the 15-minute job this repo used to rely on.
    */
   async scheduled(event: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
+    // The menu build has its own offset tick, so neither job pushes the other
+    // past the free plan's small per-invocation CPU budget.
+    if (event.cron === MENU_PUBLISH_CRON) {
+      ctx.waitUntil(
+        publishMenu(env)
+          .then((result) => console.log('[menu]', JSON.stringify(result)))
+          .catch((error: unknown) => console.error('[menu]', error))
+      );
+      return;
+    }
+
     // A deploy without the KV binding logs an error and leaves the GitHub path
     // as the only writer; it must not stop the cache or menu ticks.
     ctx.waitUntil(

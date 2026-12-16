@@ -2590,8 +2590,11 @@
       // allergens, diet flags, ingredients and portion. No database read is
       // needed to show a menu, so a refused D1 read cannot blank the page.
       // menu.json is only the one-day fallback for a day the build has not
-      // run yet. The reference project's feed is the last resort.
+      // run yet. The reference project's feed is the last resort. The Worker
+      // file is served from KV, never from D1, and the Pages copy is the
+      // fallback if the Worker cannot answer.
       const MENU_URLS = [
+        'https://hilltoppers-menu-ratings.amos-donn.workers.dev/menu-all.json',
         './menu-all.json',
         './menu.json',
         'https://hilltoppers.pages.dev/menu.json'
@@ -2606,8 +2609,9 @@
       // stored in this browser only; set it to the deployed Worker URL to share
       // ratings between everyone.
       const RATINGS_API = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
-      // The menu does not use the Worker at all. The ratings do, and a refused
-      // rating read says so on screen instead of showing a made-up score.
+      // The menu comes from the Worker's KV file, so it needs no database read;
+      // the ratings do use the Worker, and a refused rating read says so on
+      // screen instead of showing a made-up score.
       // One id per browser, shared with the poll page: the vote, the side score
       // and every dish rating carry it, so a person's answers join up.
       const RATER_ID_KEY = 'hilltoppers.person-id';

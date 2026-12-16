@@ -2,6 +2,8 @@
 // `menu.json` fallback. The Worker's cron reads that public file and fills D1
 // with it, so this script has nothing to send and no secret to hold.
 //
+// The live menu build now runs in the Worker's five-minute cron
+// (worker/src/menu-source.ts); this script is the GitHub workflow fallback.
 // Run by .github/workflows/update-menu.yml on a short schedule, and by hand with:
 //   node scripts/fetch-menu.mjs
 //

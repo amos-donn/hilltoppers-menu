@@ -8,8 +8,8 @@ product and API docs.
 - `index.html` — the menu widget **and** the ratings dashboard: one page, two columns, with the widget on the left and the dashboard on the right. It is what GitHub Pages serves at the site root. Must stay iframe-safe — embedded in the extension it collapses to the widget alone (see *One page, two shapes* in `README.md`).
 - `dashboard.html` — a redirect to the site root. The dashboard is now the right-hand column of `index.html`; this page only exists so an old bookmark or link still lands somewhere.
 - `menu.json` — **generated**. Do not hand-edit. Produced by `.github/workflows/update-menu.yml` from the source dining site and changes several times a day. It holds **today only** (names, dish ids, station, meal); the record is D1 (see *The menu lives in D1* below).
-- `menu-build.json` — **generated**. Written by `scripts/menu-build-stamp.mjs` on every run of the update workflow: the UTC time the menu build ran, which is what the status check reads for freshness. It is written even when the menu data did not change.
-- `worker/` — Cloudflare Worker + D1 ratings backend (see `README.md`)
+- `menu-build.json` — **generated**. The UTC time the menu build ran, which is what the status check reads for freshness. The Worker's five-minute menu build writes its own copy to KV and serves it at `/menu-build.json`; `scripts/menu-build-stamp.mjs` writes the Pages/update-workflow copy.
+- `worker/` — Cloudflare Worker + D1 ratings backend (see `README.md`). `src/menu-source.ts` builds the live menu from the dining source on the `2-57/5 * * * *` cron and serves `/menu-all.json` and `/menu-build.json` from KV.
 
 ## Never regress `menu.json`
 
@@ -58,9 +58,10 @@ a read route fetches one row. Keep it that way:
 
 ## The menu is static; D1 keeps ratings only
 
-`menu-all.json` holds every menu day: each day's meals, both serving lines, and every dish's nutrition, allergens, diet flags, ingredients and portion. The pages read that file directly. They make **no** Worker request for the menu, so a refused D1 read cannot blank them and the menu never waits on ratings.
+`menu-all.json` holds every menu day: each day's meals, both serving lines, and every dish's nutrition, allergens, diet flags, ingredients and portion. The pages read the Worker's `/menu-all.json`, served from KV (`STATUS_KV`), never from D1; the Pages copy is the fallback. So a refused D1 read cannot blank them and the menu never waits on ratings.
 
-- `scripts/build-menu-static.mjs` rebuilds the file from `scripts/archive/menu-history.json.gz` plus today's `menu.json`, and writes `menu-all.json` and `menu-all.json.gz`. Safe to run every day: newest day wins, no duplicate days, sorted by date. The update workflow runs it after the scrape.
+- `worker/src/menu-source.ts` is the live menu build, on the Worker's `2-57/5 * * * *` cron (the status tick stays on `*/5` so each fits the free plan's CPU budget). It reads the dining source itself, parses like `scripts/fetch-menu.mjs`, merges today into the all-days file in KV and writes the build stamp every run. The GitHub workflow's schedule dropped most runs and is now only a fallback.
+- `scripts/build-menu-static.mjs` rebuilds the Pages fallback from `scripts/archive/menu-history.json.gz` plus today's `menu.json`, and writes `menu-all.json` and `menu-all.json.gz`. Safe to run every day: newest day wins, no duplicate days, sorted by date. The update workflow runs it after the scrape.
 - D1 (`RATINGS_DB`) keeps only the rows people write: votes, side scores and dish ratings. Nothing about the menu needs a database read.
 - `/api/menu/*` and the `menu_dishes` / `menu_days` tables still exist unchanged for other callers. No page depends on them.
 - A failed rating read must say "Ratings not available right now". Never fall back to a made-up or borrowed score or count.

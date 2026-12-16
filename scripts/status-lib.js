@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 12;
+export const ASSET_VERSION = 13;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -130,7 +130,9 @@ export const CHECKS = [
     kind: 'file',
     group: 'menu',
     label: 'menu-all.json',
-    origin: 'site',
+    // The Worker's five-minute cron builds the menu now; its public file is
+    // served from KV, not from the pages' GitHub Pages copy.
+    origin: 'worker',
     path: '/menu-all.json',
   },
   {
@@ -907,7 +909,7 @@ async function fetchJson(url, ctx) {
  * A missing or unreadable answer is `NaN`, which falls to the next source.
  */
 async function buildTimes(ctx) {
-  const stamp = await fetchJson(`${SITE_ORIGIN}${BUILD_STAMP_PATH}`, ctx);
+  const stamp = await fetchJson(`${WORKER_ORIGIN}${BUILD_STAMP_PATH}`, ctx);
   const stampMs = Date.parse(String((stamp && stamp.builtAt) || ''));
   if (Number.isFinite(stampMs)) return { stampMs, runMs: NaN };
   const runs = await fetchJson(BUILD_RUNS_URL, ctx);
@@ -920,7 +922,8 @@ async function buildTimes(ctx) {
 async function probeFile(def, ctx, at, day, nowMs) {
   const started = Date.now();
   const now = Number.isFinite(nowMs) ? nowMs : started;
-  const url = `${SITE_ORIGIN}${def.path}`;
+  const origin = def.origin === 'worker' ? WORKER_ORIGIN : SITE_ORIGIN;
+  const url = `${origin}${def.path}`;
   let body;
   try {
     const result = await fetchText(url, ctx.fetch, ctx.timeoutMs, {
