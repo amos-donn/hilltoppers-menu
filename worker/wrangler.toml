@@ -8,7 +8,7 @@ workers_dev = true
 #   */5        rebuilds the page numbers, but only when a write has marked them
 #              stale, and runs the status checks. An idle tick reads one row (the
 #              dirty flag), so a quiet day costs nothing.
-#   2-57/5     builds the menu from the dining source and publishes the public
+#   2,7,...57  builds the menu from the dining source and publishes the public
 #              file to KV. Two minutes after the status tick, so each stays in
 #              the free plan's 10 ms CPU budget. GitHub's schedule dropped the
 #              update workflow, so the menu no longer waits on it.
@@ -19,7 +19,7 @@ workers_dev = true
 # The dish strength fit is rebuilt on the first tick of the fixed hours (UTC 10,
 # 15, 17, 23 — before school, lunch, after lunch and the evening in Vermont).
 [triggers]
-crons = ["*/5 * * * *", "2-57/5 * * * *", "15 5 * * *", "15 15 * * *"]
+crons = ["*/5 * * * *", "2,7,12,17,22,27,32,37,42,47,52,57 * * * *", "15 5 * * *", "15 15 * * *"]
 
 # Where the status checks live. The */5 tick below runs the same thirteen checks
 # the Status checks Action runs and writes the result to one small key here,

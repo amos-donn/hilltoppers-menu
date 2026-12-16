@@ -13,7 +13,7 @@ import { json } from './http';
  * dining source itself and publishes the public menu file to KV. The offset
  * keeps the build's parse out of the status tick's own free-plan CPU budget.
  */
-export const MENU_PUBLISH_CRON = '2-57/5 * * * *';
+export const MENU_PUBLISH_CRON = '2,7,12,17,22,27,32,37,42,47,52,57 * * * *';
 
 /**
  * The menu sync ticks, twice a day. The pages read `menu-all.json` directly, so
