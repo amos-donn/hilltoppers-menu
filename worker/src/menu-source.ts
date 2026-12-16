@@ -26,6 +26,8 @@ export const KV_MENU_ALL = 'menu:all';
 export const KV_MENU_BUILD = 'menu:build';
 /** The last source day that was published, so an idle tick compares a few KB. */
 export const KV_MENU_STATE = 'menu:state';
+/** The date last written to D1's menu copy, so the sync runs once per day. */
+export const KV_MENU_SYNCED = 'menu:synced';
 
 export const MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 export const STATIONS = ['classicKitchen', 'globalFare'] as const;
@@ -526,6 +528,42 @@ export async function fetchSourceDay(
 /* ---------- the public file ---------- */
 
 /** The one-day file's shape: today's lines with ids, and served dish detail. */
+/** The published state as the one-day menu.json shape the D1 sync reads. */
+export function menuFileFromState(raw: unknown): Record<string, unknown> | null {
+  if (!isRecord(raw) || typeof raw.date !== 'string' || !DATE_RE.test(raw.date) || !isRecord(raw.day)) {
+    return null;
+  }
+  const dishes = isRecord(raw.dishes) ? raw.dishes : {};
+  const day: Record<string, Record<string, { id: string; name: string }[]>> = {};
+  for (const meal of MEALS) {
+    const entry = raw.day[meal];
+    if (!isRecord(entry)) continue;
+    const stations: Record<string, { id: string; name: string }[]> = {};
+    for (const station of STATIONS) {
+      const items = entry[station];
+      if (!Array.isArray(items)) continue;
+      const list: { id: string; name: string }[] = [];
+      for (const item of items) {
+        const name = typeof item === 'string' ? item.trim() : '';
+        if (!name) continue;
+        const detail = isRecord(dishes[name]) ? dishes[name] : null;
+        const id = detail && typeof detail.id === 'string' && detail.id ? detail.id : name;
+        list.push({ id, name });
+      }
+      if (list.length) stations[station] = list;
+    }
+    if (Object.keys(stations).length) day[meal] = stations;
+  }
+  if (!Object.keys(day).length) return null;
+  return {
+    updatedAt: null,
+    source: 'menus.tenkites.com',
+    menuDate: raw.date,
+    days: { [raw.date]: day },
+    dishes,
+  };
+}
+
 export function buildFallbackFile(day: SourceDay, updatedAt: string | null = null) {
   const menuDay: Record<string, Record<string, { id: string; name: string }[]>> = {};
   const served = new Set<string>();

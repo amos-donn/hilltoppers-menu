@@ -9,13 +9,15 @@ workers_dev = true
 #              numbers (only when a write marked them stale) and run the status
 #              checks; an idle tick reads one row (the dirty flag). Minutes
 #              ending in 2 or 7 build the menu from the dining source and
-#              publish the public menu-all.json and menu-build.json to KV. The
+#              publish the public menu-all.json and menu-build.json to KV.
+#              Minutes ending in 4 or 9 copy a newly published day into D1's
+#              menu copy once per date (two KV reads on a quiet tick). The
 #              offset keeps each job inside the free plan's 10 ms CPU budget.
 #              Other minutes return at once. GitHub's schedule dropped the
 #              update workflow, so the menu no longer waits on it.
-#   15 5/15    the menu sync to D1, twice a day. The pages read the Worker's
-#              KV file (or the Pages fallback), so D1's copy only serves other
-#              callers and does not need a five-minute refresh.
+#   15 5/15    the full menu sync to D1, twice a day, including archive replay.
+#              The pages read the Worker's KV file (or the Pages fallback), so
+#              D1's copy only serves other callers.
 #
 # The dish strength fit is rebuilt on the first tick of the fixed hours (UTC 10,
 # 15, 17, 23 — before school, lunch, after lunch and the evening in Vermont).

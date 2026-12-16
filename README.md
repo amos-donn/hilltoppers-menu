@@ -33,7 +33,7 @@ The menu is a static file on Pages. D1 keeps the ratings only.
 
 1. **The Worker's five-minute cron** (`worker/src/menu-source.ts`, on minutes ending in 2 or 7 of its every-minute trigger) reads the dining source itself, parses the same dishes, nutrition, labels and ingredients as `scripts/fetch-menu.mjs`, and publishes `menu-all.json` and `menu-build.json` to KV. That is the live menu now: GitHub's scheduler dropped almost every scheduled run of the old update workflow, which left the menu a day old.
 2. **`scripts/fetch-menu.mjs`** and **`.github/workflows/update-menu.yml`** remain as a manual or push-triggered fallback. They read the dining site, write the one-day `menu.json` and build the Pages copy of `menu-all.json` (`scripts/build-menu-static.mjs`), and commit when they changed. Every run also writes `menu-build.json`, the UTC time of the build (committed with a menu change, or every three hours).
-3. **The Worker's own cron** (`15 5`, `15 15`, in `worker/wrangler.toml`) still copies the public files into D1 (`menu_dishes`, `menu_days`) for other callers. No page reads them: the menu must not need the database, because a refused read used to blank the site.
+3. **The Worker's own cron** copies the published day into D1 (`menu_dishes`, `menu_days`) once per date (minutes ending in 4 or 9), from the KV state rather than Pages, with the full sync and archive replay at `15 5` and `15 15`. D1's copy serves other callers; no page reads it: the menu must not need the database, because a refused read used to blank the site.
 4. **`index.html`** and **`polls.html`** read the Worker's `/menu-all.json` (served from KV, never D1) for the day, the dishes and the nutrition, with the Pages `menu-all.json` and `menu.json` as fallbacks; they poll while visible and re-read on focus, visibility change and reconnect.
 
 ## Keeping updates fast
@@ -76,7 +76,7 @@ worker/
 
 `worker/src/menu-source.ts` builds the live menu on the five-minute offset cron. It reads the dining source's default page for the date and meal ids, then each meal's page, reusing the default page when it is one of the meals. It parses the same two serving lines and the same dish detail as `scripts/fetch-menu.mjs` (only the station sections are scanned, which keeps the work inside the free plan's CPU budget). The result is merged into the all-days `menu-all.json` in KV (`menu:all`), newest day wins, and a `menu-build.json` stamp (`menu:build`) is written on every successful run. A small state key (`menu:state`) lets an idle tick skip rewriting the 300 KB file. A failed source read leaves the last good file and stamp alone.
 
-`GET /menu-all.json` and `GET /menu-build.json` serve those KV keys with open CORS and no D1 access, so a spent read quota cannot take the menu down. `worker/src/sync.ts` still copies the menu into D1 twice a day for `/api/menu/*`; no page depends on it.
+`GET /menu-all.json` and `GET /menu-build.json` serve those KV keys with open CORS and no D1 access, so a spent read quota cannot take the menu down. `worker/src/sync.ts` copies the published day into D1 once per date (from `menu:state`, with the Pages `menu.json` only as a fallback) and still does its full sync and archive replay twice a day for `/api/menu/*`; no page depends on it. The status tick reads the Worker's menu files in-process because Cloudflare refuses a Worker's fetch to its own `workers.dev` hostname (error 1042).
 
 ### The menu store
 
@@ -367,7 +367,7 @@ and keeps the fixed layout until a valid one arrives.
 
 1. **Set the cron interval.** `.github/workflows/update-menu.yml` runs every 5 minutes. Shorten it if you want tighter latency; it is the single biggest lever on how fast a new menu reaches users.
 2. **Keep the ratings Worker deployed.** `RATINGS_API` in `index.html` points at the deployed Worker (`https://hilltoppers-menu-ratings.amos-donn.workers.dev`). If that Worker is ever removed, clear `RATINGS_API` to fall back to per-browser ratings rather than leaving the widget pointing at a dead URL.
-3. **Nothing to configure for the menu.** The Worker's cron reads `menu.json` from Pages by itself, so there is no secret and no token anywhere. D1 fills within five minutes of the first deploy, archived history included; until then the widget shows the day from `menu.json`, with nutrition.
+3. **Nothing to configure for the menu.** The Worker's cron reads the dining source itself, so there is no secret and no token anywhere. D1's copy fills from the published day and its archive replay runs twice a day; the pages read the Worker's public file.
 4. **Confirm Pages serves from the repository root (`/`).**
 
 ## Development

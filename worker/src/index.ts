@@ -1,18 +1,25 @@
 import { dispatch, type Env } from './dispatch';
 import { refreshLeaderboards } from './leaderboard';
-import { syncMenu } from './sync';
+import { MENU_FILE_URL, syncMenu } from './sync';
 import { refreshEarlierVotes, refreshSnapshots } from './snapshots';
 import { resetBudget } from './budget';
 import { handleStatus, refreshStatus, type StatusEnv, type WorkerEnv } from './status';
-import { handleMenuFile, publishMenu } from './menu-source';
+import {
+  KV_MENU_STATE,
+  KV_MENU_SYNCED,
+  handleMenuFile,
+  menuFileFromState,
+  publishMenu,
+} from './menu-source';
 import { json } from './http';
 
 /**
  * One trigger fires every minute. Minutes divisible by 5 run the status tick;
  * minutes ending in 2 or 7 build the menu from the dining source and publish
- * the public menu file to KV; every other minute returns at once. The offset
- * keeps the build's parse out of the status tick's own free-plan CPU budget
- * without spending an extra cron trigger from the free account's five.
+ * the public menu file to KV; minutes ending in 4 or 9 sync a new menu day
+ * into D1 (a no-op once that day is there); every other minute returns at
+ * once. Each job gets its own invocation and CPU budget, without spending an
+ * extra cron trigger from the free account's five.
  */
 export const MENU_TICK_CRON = '* * * * *';
 
@@ -29,6 +36,45 @@ export const MENU_SYNC_CRONS = ['15 5 * * *', '15 15 * * *'];
  * daylight time that is 6:00, 11:00, 13:00 and 19:00.
  */
 const FIXED_HOURS = [10, 15, 17, 23];
+
+/**
+ * The D1 sync reads today's menu from the Worker's KV state, not from GitHub
+ * Pages, so a dropped GitHub schedule cannot leave D1 behind. The menu.json
+ * URL is intercepted and served from the published state; the archive replay
+ * still reads its public file.
+ */
+function menuFetch(env: WorkerEnv): typeof fetch {
+  return async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (request.url.startsWith(MENU_FILE_URL)) {
+      try {
+        const state = await env.STATUS_KV?.get(KV_MENU_STATE, 'json');
+        const file = menuFileFromState(state);
+        if (file) {
+          return new Response(JSON.stringify(file), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      } catch (error) {
+        console.error('[sync] the published menu state could not be read', error);
+      }
+    }
+    return fetch(request);
+  };
+}
+
+/** Write the published day to D1 once per date; quiet ticks only read two KV keys. */
+async function syncPublishedMenu(env: WorkerEnv): Promise<void> {
+  if (!env.RATINGS_DB || !env.STATUS_KV) return;
+  const state = await env.STATUS_KV.get(KV_MENU_STATE, 'json');
+  const date = state && typeof (state as { date?: unknown }).date === 'string' ? (state as { date: string }).date : null;
+  if (!date) return;
+  if ((await env.STATUS_KV.get(KV_MENU_SYNCED)) === date) return;
+  const result = await syncMenu(env, menuFetch(env));
+  await env.STATUS_KV.put(KV_MENU_SYNCED, date);
+  console.log('[sync-day]', JSON.stringify({ date, ...result }));
+}
 
 /**
  * The cron's cache work. A tick with nothing to rebuild costs one row read (the
@@ -96,6 +142,14 @@ export default {
       );
       return;
     }
+    if (event.cron === MENU_TICK_CRON && (minute % 10 === 4 || minute % 10 === 9)) {
+      ctx.waitUntil(
+        syncPublishedMenu(env)
+          .then(() => undefined)
+          .catch((error: unknown) => console.error('[sync-day]', error))
+      );
+      return;
+    }
     if (event.cron === MENU_TICK_CRON && minute % 5 !== 0) return;
 
     // A deploy without the KV binding logs an error and leaves the GitHub path
@@ -118,7 +172,7 @@ export default {
 
     if (MENU_SYNC_CRONS.includes(event.cron)) {
       ctx.waitUntil(
-        syncMenu(env)
+        syncMenu(env, menuFetch(env))
           .then((result) => console.log('[sync]', JSON.stringify(result)))
           .catch((error: unknown) => console.error('[sync]', error))
       );

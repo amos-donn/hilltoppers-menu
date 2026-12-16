@@ -13,10 +13,12 @@ import {
   PAGES_MENU_ALL_URL,
   SOURCE_MENU_URL,
   handleMenuFile,
+  menuFileFromState,
   parseBaseMeta,
   parseMealPage,
   publishMenu,
 } from './menu-source';
+import { payloadFromFile } from './sync';
 
 const fixture = (name: string) => {
   const file = readFileSync(new URL(`../../scripts/test/fixtures/${name}`, import.meta.url).pathname);
@@ -227,5 +229,21 @@ describe('the public file routes', () => {
       STATUS_KV: kv,
     });
     expect(response?.status).toBe(404);
+  });
+});
+
+describe('the D1 sync input', () => {
+  test('the published state becomes the one-day file, keeping the source dish id', () => {
+    const file = menuFileFromState({
+      date: '2026-12-16',
+      day: { lunch: { classicKitchen: ['Dish A'] } },
+      dishes: { 'Dish A': { name: 'Dish A', id: 'id-a' } },
+    });
+    expect(file).toMatchObject({
+      days: { '2026-12-16': { lunch: { classicKitchen: [{ id: 'id-a', name: 'Dish A' }] } } },
+    });
+    const payload = payloadFromFile(file);
+    expect(payload?.days).toEqual([{ date: '2026-12-16', meals: { lunch: { classicKitchen: ['id-a'] } } }]);
+    expect(payload?.dishes).toMatchObject([{ id: 'id-a', name: 'Dish A' }]);
   });
 });
