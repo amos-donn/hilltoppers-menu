@@ -23,6 +23,7 @@
 import {
   CONFIRM_MS,
   STALE_MS,
+  WORKER_ORIGIN,
   advanceStatus,
   checkFailed,
   runChecks,
@@ -31,6 +32,7 @@ import {
 import { dispatch, type Env } from './dispatch';
 import { readBudget, type BudgetEnv } from './budget';
 import { corsHeaders, json, preflight } from './http';
+import { handleMenuFile } from './menu-source';
 
 /** The tick needs the store. A request may reach a Worker whose deploy predates it. */
 export interface StatusEnv extends Env {
@@ -152,6 +154,21 @@ export async function refreshStatus(
 ): Promise<{ checks: number; failed: number; pending: number; open: string | null }> {
   const call = deps.fetch ?? fetch;
   const route = deps.dispatch ?? dispatch;
+  // A Worker cannot fetch its own workers.dev hostname: Cloudflare refuses the
+  // same-zone loopback (error 1042). Serve the Worker's own public menu files
+  // from the same handler in-process instead, the same way route checks call
+  // dispatch without a network hop. Tests that pass a fetch stub keep it.
+  const checkFetch: typeof fetch = deps.fetch
+    ? call
+    : async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const url = new URL(request.url);
+        if (url.origin === WORKER_ORIGIN && request.method === 'GET') {
+          const file = await handleMenuFile(request, env as StatusEnv);
+          if (file) return file;
+        }
+        return call(request);
+      };
   const log = deps.log ?? ((line: string) => console.log('[status]', line));
   log(`starting at ${minute(nowMs)}`);
 
@@ -162,7 +179,7 @@ export async function refreshStatus(
 
   const { checks } = await runChecks({
     log,
-    fetch: call,
+    fetch: checkFetch,
     route: (request: Request) => route(request, env as Env, { budget }),
     now: nowMs,
     timeoutMs: 8000,
