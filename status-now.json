@@ -1,39 +1,26 @@
 {
-  "lastCheckAt": "2026-12-16T05:47Z",
+  "lastCheckAt": "2026-12-16T06:07Z",
   "open": {
-    "id": "2026-12-16T05:47Z-menu",
-    "title": "The saved menu is stale or missing",
-    "short": "Today's menu did not arrive",
-    "part": "Menu file",
+    "id": "2026-12-16T05:47Z-ratings",
+    "title": "A ratings route answered with the wrong shape",
+    "short": "A ratings answer was not what the page expects",
+    "part": "Ratings",
     "start": "2026-12-16T05:47Z"
   },
   "openPages": {
     "menu": {
-      "id": "2026-12-16T05:47Z-menu",
-      "title": "The saved menu is stale or missing",
-      "short": "Today's menu did not arrive",
-      "stops": "Today's menu",
-      "works": "Ratings and the lunch poll",
-      "part": "Menu file",
+      "id": "2026-12-16T05:47Z-ratings",
+      "title": "A ratings route answered with the wrong shape",
+      "short": "A ratings answer was not what the page expects",
+      "stops": "The part of the page that reads that answer",
+      "works": "The rest of the page",
+      "part": "Ratings",
       "start": "2026-12-16T05:47Z",
       "pages": [
-        "menu",
-        "polls"
+        "menu"
       ]
     },
-    "polls": {
-      "id": "2026-12-16T05:47Z-menu",
-      "title": "The saved menu is stale or missing",
-      "short": "Today's menu did not arrive",
-      "stops": "Today's menu",
-      "works": "Ratings and the lunch poll",
-      "part": "Menu file",
-      "start": "2026-12-16T05:47Z",
-      "pages": [
-        "menu",
-        "polls"
-      ]
-    },
+    "polls": null,
     "status": null,
     "dashboard": null
   }
