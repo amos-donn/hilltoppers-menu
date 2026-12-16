@@ -3,14 +3,15 @@ main = "src/index.ts"
 compatibility_date = "2026-09-17"
 workers_dev = true
 
-# Three kinds of tick:
+# Three triggers (the free account allows five):
 #
-#   */5        rebuilds the page numbers, but only when a write has marked them
-#              stale, and runs the status checks. An idle tick reads one row (the
-#              dirty flag), so a quiet day costs nothing.
-#   2,7,...57  builds the menu from the dining source and publishes the public
-#              file to KV. Two minutes after the status tick, so each stays in
-#              the free plan's 10 ms CPU budget. GitHub's schedule dropped the
+#   * * * * *  dispatches by minute. Minutes divisible by 5 rebuild the page
+#              numbers (only when a write marked them stale) and run the status
+#              checks; an idle tick reads one row (the dirty flag). Minutes
+#              ending in 2 or 7 build the menu from the dining source and
+#              publish the public menu-all.json and menu-build.json to KV. The
+#              offset keeps each job inside the free plan's 10 ms CPU budget.
+#              Other minutes return at once. GitHub's schedule dropped the
 #              update workflow, so the menu no longer waits on it.
 #   15 5/15    the menu sync to D1, twice a day. The pages read the Worker's
 #              KV file (or the Pages fallback), so D1's copy only serves other
@@ -19,7 +20,7 @@ workers_dev = true
 # The dish strength fit is rebuilt on the first tick of the fixed hours (UTC 10,
 # 15, 17, 23 — before school, lunch, after lunch and the evening in Vermont).
 [triggers]
-crons = ["*/5 * * * *", "2,7,12,17,22,27,32,37,42,47,52,57 * * * *", "15 5 * * *", "15 15 * * *"]
+crons = ["* * * * *", "15 5 * * *", "15 15 * * *"]
 
 # Where the status checks live. The */5 tick below runs the same thirteen checks
 # the Status checks Action runs and writes the result to one small key here,

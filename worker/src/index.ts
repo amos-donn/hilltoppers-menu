@@ -8,12 +8,13 @@ import { handleMenuFile, publishMenu } from './menu-source';
 import { json } from './http';
 
 /**
- * The menu build ticks every five minutes, two minutes after the status tick.
- * GitHub's scheduler dropped the update workflow, so the Worker reads the
- * dining source itself and publishes the public menu file to KV. The offset
- * keeps the build's parse out of the status tick's own free-plan CPU budget.
+ * One trigger fires every minute. Minutes divisible by 5 run the status tick;
+ * minutes ending in 2 or 7 build the menu from the dining source and publish
+ * the public menu file to KV; every other minute returns at once. The offset
+ * keeps the build's parse out of the status tick's own free-plan CPU budget
+ * without spending an extra cron trigger from the free account's five.
  */
-export const MENU_PUBLISH_CRON = '2,7,12,17,22,27,32,37,42,47,52,57 * * * *';
+export const MENU_TICK_CRON = '* * * * *';
 
 /**
  * The menu sync ticks, twice a day. The pages read `menu-all.json` directly, so
@@ -83,9 +84,11 @@ export default {
    * GitHub's schedule dropped the 15-minute job this repo used to rely on.
    */
   async scheduled(event: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
-    // The menu build has its own offset tick, so neither job pushes the other
-    // past the free plan's small per-invocation CPU budget.
-    if (event.cron === MENU_PUBLISH_CRON) {
+    // The every-minute trigger splits into the status tick and the menu build
+    // by minute, so neither job pushes the other past the free plan's small
+    // per-invocation CPU budget. Odd minutes with no job return at once.
+    const minute = new Date(event.scheduledTime).getUTCMinutes();
+    if (event.cron === MENU_TICK_CRON && (minute % 10 === 2 || minute % 10 === 7)) {
       ctx.waitUntil(
         publishMenu(env)
           .then((result) => console.log('[menu]', JSON.stringify(result)))
@@ -93,6 +96,7 @@ export default {
       );
       return;
     }
+    if (event.cron === MENU_TICK_CRON && minute % 5 !== 0) return;
 
     // A deploy without the KV binding logs an error and leaves the GitHub path
     // as the only writer; it must not stop the cache or menu ticks.
