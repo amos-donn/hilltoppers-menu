@@ -1,25 +1,8 @@
 {
-  "lastCheckAt": "2026-12-16T06:07Z",
-  "open": {
-    "id": "2026-12-16T05:47Z-ratings",
-    "title": "A ratings route answered with the wrong shape",
-    "short": "A ratings answer was not what the page expects",
-    "part": "Ratings",
-    "start": "2026-12-16T05:47Z"
-  },
+  "lastCheckAt": "2026-12-16T17:02Z",
+  "open": null,
   "openPages": {
-    "menu": {
-      "id": "2026-12-16T05:47Z-ratings",
-      "title": "A ratings route answered with the wrong shape",
-      "short": "A ratings answer was not what the page expects",
-      "stops": "The part of the page that reads that answer",
-      "works": "The rest of the page",
-      "part": "Ratings",
-      "start": "2026-12-16T05:47Z",
-      "pages": [
-        "menu"
-      ]
-    },
+    "menu": null,
     "polls": null,
     "status": null,
     "dashboard": null
