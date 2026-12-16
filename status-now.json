@@ -1,9 +1,39 @@
 {
-  "lastCheckAt": "2026-12-15T12:42Z",
-  "open": null,
+  "lastCheckAt": "2026-12-16T05:47Z",
+  "open": {
+    "id": "2026-12-16T05:47Z-menu",
+    "title": "The saved menu is stale or missing",
+    "short": "Today's menu did not arrive",
+    "part": "Menu file",
+    "start": "2026-12-16T05:47Z"
+  },
   "openPages": {
-    "menu": null,
-    "polls": null,
+    "menu": {
+      "id": "2026-12-16T05:47Z-menu",
+      "title": "The saved menu is stale or missing",
+      "short": "Today's menu did not arrive",
+      "stops": "Today's menu",
+      "works": "Ratings and the lunch poll",
+      "part": "Menu file",
+      "start": "2026-12-16T05:47Z",
+      "pages": [
+        "menu",
+        "polls"
+      ]
+    },
+    "polls": {
+      "id": "2026-12-16T05:47Z-menu",
+      "title": "The saved menu is stale or missing",
+      "short": "Today's menu did not arrive",
+      "stops": "Today's menu",
+      "works": "Ratings and the lunch poll",
+      "part": "Menu file",
+      "start": "2026-12-16T05:47Z",
+      "pages": [
+        "menu",
+        "polls"
+      ]
+    },
     "status": null,
     "dashboard": null
   }
