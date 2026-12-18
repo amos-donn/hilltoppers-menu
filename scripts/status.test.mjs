@@ -27,6 +27,8 @@ import {
   hourCard,
   hourLabel,
   incidentSpan,
+  inMenuRollover,
+  schoolDayStartMs,
   incidentsFor,
   incidentsInHour,
   renderStatusHtml,
@@ -284,6 +286,116 @@ test('(e) a page, a missing menu day and missing scores are their own classes', 
   assert.match(scores[0].evidence, /none carried a score/);
 });
 
+test('(l) the daily menu rollover is pending, not an incident, inside its window', () => {
+  const rolloverAt = '2026-12-18T05:00Z';
+  const nowMs = Date.parse('2026-12-18T05:00:00Z');
+  const now = new Date(nowMs);
+  assert.equal(schoolDayStartMs(nowMs), nowMs, 'the hall midnight is 05:00Z in December');
+  assert.equal(inMenuRollover(nowMs), true);
+  assert.equal(inMenuRollover(Date.parse('2026-12-18T04:59:00Z')), false);
+  assert.equal(inMenuRollover(Date.parse('2026-12-18T06:29:00Z')), true);
+  assert.equal(inMenuRollover(Date.parse('2026-12-18T06:30:00Z')), false);
+
+  const checks = run(
+    {
+      'menu-fresh': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'menu_stale',
+        detail: 'menu-all.json has no day for 2026-12-18',
+      },
+      'menu-day': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'bad_shape',
+        detail: 'GET /api/menu/day answered 200 but the menu has no day for 2026-12-18',
+      },
+    },
+    rolloverAt
+  );
+  const page = payloadOf(checks, [], now);
+  assert.equal(page.incidents.length, 0, 'the rollover opens no menu or ratings incident');
+  assert.equal(page.open, null);
+  assert.equal(bannerHtml(page, now, 'menu'), '', 'no false alarm bar at rollover');
+});
+
+test('(l) the same stale menu outside the rollover window is still red, and other bad shapes stay red', () => {
+  const stale = run(
+    {
+      'menu-fresh': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'menu_stale',
+        detail: 'menu-all.json has no day for 2026-12-18',
+      },
+      'menu-day': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'bad_shape',
+        detail: 'GET /api/menu/day answered 200 but the menu has no day for 2026-12-18',
+      },
+    },
+    '2026-12-18T06:30Z'
+  );
+  const red = payloadOf(stale, [], new Date('2026-12-18T06:30:00Z'));
+  assert.deepEqual(
+    red.incidents.map((incident) => incident.class).sort(),
+    ['bad_shape', 'menu_stale'],
+    'after the window the stale menu is a real incident again'
+  );
+
+  const otherShape = run(
+    {
+      stats: {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'bad_shape',
+        detail: 'GET /api/stats answered 200 but no totalRatings',
+      },
+    },
+    '2026-12-18T05:00Z'
+  );
+  const other = payloadOf(otherShape, [], new Date('2026-12-18T05:00:00Z'));
+  assert.equal(other.incidents.length, 1);
+  assert.equal(other.incidents[0].class, 'bad_shape', 'another bad_shape is not suppressed at rollover');
+});
+
+test('(l) a menu already stale before the rollover keeps its open incident', () => {
+  const before = run(
+    {
+      'menu-fresh': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'menu_stale',
+        detail: 'menu-all.json has no day for 2026-12-17',
+      },
+    },
+    '2026-12-18T04:55Z'
+  );
+  const atRollover = run(
+    {
+      'menu-fresh': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'menu_stale',
+        detail: 'menu-all.json has no day for 2026-12-18',
+      },
+    },
+    '2026-12-18T05:00Z'
+  );
+  const page = payloadOf([...before, ...atRollover], [], new Date('2026-12-18T05:00:00Z'));
+  const open = page.incidents.find((incident) => incident.class === 'menu_stale' && !incident.end);
+  assert.ok(open, 'the earlier incident stays open through the rollover');
+  assert.equal(open.start, '2026-12-18T04:55Z');
+});
+
 test('slow checks are amber and never an incident', () => {
   const page = payloadOf(fixtures.slow);
   assert.equal(page.incidents.length, 0);
@@ -471,7 +583,7 @@ test('(d) the checks no longer wait on GitHub, and the GitHub path stays a secon
   // The Worker does the checks on a tick that is already there, keeps the result
   // in KV and serves it as JSON. Nothing in that path needs a key.
   const config = await readText('worker/wrangler.toml');
-  assert.match(config, /crons = \["\*\/5 \* \* \* \*"/, 'a five-minute tick already exists');
+  assert.match(config, /crons = \["\* \* \* \* \*"/, 'the every-minute tick dispatches the five-minute status run');
   assert.match(config, /binding = "STATUS_KV"/, 'the status state has its own store');
 
   const index = await readText('worker/src/index.ts');

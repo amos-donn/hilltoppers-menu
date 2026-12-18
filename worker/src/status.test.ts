@@ -404,6 +404,83 @@ describe('the build-fresh check', () => {
   });
 });
 
+describe('the daily menu rollover', () => {
+  const at = '2026-12-18T05:00Z';
+  const now = Date.parse(at);
+  const day = '2026-12-18';
+
+  const routeMissingToday = (async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/menu/day') {
+      return jsonResponse({ date: day, days: {}, dishes: {} });
+    }
+    return jsonResponse({ error: 'not found' }, 404);
+  }) as unknown as typeof dispatch;
+
+  async function rolloverRun(whenMs: number, menuDays: Record<string, unknown>) {
+    const site = siteFetch({
+      '/menu-all.json': () =>
+        jsonResponse({
+          updatedAt: '2026-12-17T12:00:00Z',
+          days: menuDays
+        }),
+      '/menu-build.json': () =>
+        jsonResponse({
+          builtAt: new Date(whenMs - 5 * 60_000).toISOString(),
+          date: schoolDay(whenMs),
+          source: 'worker'
+        })
+    });
+    return runChecks({
+      now: whenMs,
+      only: ['menu-fresh', 'menu-day'],
+      confirmGapMs: 0,
+      fetch: site,
+      route: routeMissingToday
+    });
+  }
+
+  test('the missing new day is pending, not an incident, inside the window', async () => {
+    const { checks, day: checkedDay } = await rolloverRun(now, { '2026-12-17': TODAY_LUNCH });
+    expect(checkedDay).toBe(day);
+    const found = checks as any[];
+    const menuFresh = found.find((check) => check.name === 'menu-fresh');
+    const buildFresh = found.find((check) => check.name === 'build-fresh');
+    const menuDay = found.find((check) => check.name === 'menu-day');
+    expect(menuFresh).toMatchObject({ ok: false, confirmed: false, rollover: true });
+    expect(buildFresh.ok).toBe(true);
+    expect(menuDay).toMatchObject({
+      ok: false,
+      reason: 'bad_shape',
+      confirmed: false,
+      rollover: true
+    });
+
+    const page = buildPayload({ schema: 3, checks, incidents: [] }, new Date(now));
+    expect(page.incidents).toEqual([]);
+    expect(page.open).toBeNull();
+  });
+
+  test('the same failures after 06:30Z open the red incidents', async () => {
+    const later = Date.parse('2026-12-18T06:35:00Z');
+    const { checks } = await rolloverRun(later, { '2026-12-17': TODAY_LUNCH });
+    const page = buildPayload({ schema: 3, checks, incidents: [] }, new Date(later));
+    expect(page.incidents.map((incident: any) => incident.class).sort()).toEqual([
+      'bad_shape',
+      'menu_stale'
+    ]);
+  });
+
+  test('a menu stale since the day before is still an incident at the rollover', async () => {
+    const { checks } = await rolloverRun(now, { '2026-12-16': TODAY_LUNCH });
+    const page = buildPayload({ schema: 3, checks, incidents: [] }, new Date(now));
+    expect(page.incidents.map((incident: any) => incident.class).sort()).toEqual([
+      'bad_shape',
+      'menu_stale'
+    ]);
+  });
+});
+
 describe('the five-minute tick', () => {
   // No waiting in tests: the two gaps are what the tick sleeps for.
   const quick = { gapMs: 0, confirmGapMs: 0 };

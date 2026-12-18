@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 13;
+export const ASSET_VERSION = 14;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -557,6 +557,31 @@ export function checkPending(check) {
   return checkFailed(check) && check && check.confirmed === false;
 }
 
+/**
+ * A rollover failure: menu-all.json still holds yesterday or /api/menu/day has
+ * no day for today, inside the rollover window. It is pending, not an incident,
+ * while the new day's first scrape and D1 copy land.
+ */
+export function rolloverPendingCheck(check, run = null) {
+  if (!check || !checkFailed(check)) return false;
+  const at = atMs(check);
+  if (!Number.isFinite(at) || !inMenuRollover(at)) return false;
+  if (check.rollover === false) return false;
+  const key = classifyCheck(check);
+  const detail = String(check.detail || check.body || '');
+  if (key === 'menu_stale') {
+    return check.name === 'menu-fresh' && /has no day for|has lunch on \d+ of 2 lines/i.test(detail);
+  }
+  if (key === 'bad_shape' && check.name === 'menu-day' && /no day for/i.test(detail)) {
+    if (check.rollover === true) return true;
+    const file = Array.isArray(run) ? run.find((entry) => entry.name === 'menu-fresh') : null;
+    if (!file) return true;
+    if (checkOk(file)) return true;
+    return rolloverPendingCheck(file, run);
+  }
+  return false;
+}
+
 export function checkLabel(name) {
   const def = CHECKS.find((c) => c.name === name);
   return def ? def.label : String(name);
@@ -700,8 +725,65 @@ export function checkShape(shape, data, day) {
 // --- the run --------------------------------------------------------------
 
 /** The hall is in Vermont, so "today" is the school's day, not the UTC day. */
+export const SCHOOL_TZ = 'America/New_York';
 export function schoolDay(nowMs) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(nowMs));
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SCHOOL_TZ }).format(new Date(nowMs));
+}
+
+/** New York's wall-clock fields read as if they were UTC, for offset math. */
+function schoolWallMs(ms) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: SCHOOL_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ms));
+  const read = (type) => Number((parts.find((part) => part.type === type) || {}).value);
+  return Date.UTC(read('year'), read('month') - 1, read('day'), read('hour'), read('minute'), read('second'));
+}
+
+/** The UTC instant of the hall's midnight that starts the day holding `nowMs`. */
+export function schoolDayStartMs(nowMs) {
+  const day = schoolDay(nowMs);
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  if (!Number.isFinite(midnight)) return NaN;
+  let at = midnight;
+  for (let step = 0; step < 2; step += 1) at = midnight - (schoolWallMs(at) - at);
+  return at;
+}
+
+/**
+ * The daily rollover window. The dated checks switch to the new school day at
+ * the hall's midnight, while the first scrape and the D1 copy for that day are
+ * still a few minutes away. In December this runs from 05:00Z to 06:30Z.
+ */
+export const ROLLOVER_GRACE_MS = 90 * MIN_MS;
+export function inMenuRollover(nowMs) {
+  const now = Number(nowMs);
+  const start = schoolDayStartMs(now);
+  return Number.isFinite(now) && Number.isFinite(start) && now >= start && now < start + ROLLOVER_GRACE_MS;
+}
+
+/** One calendar step on a YYYY-MM-DD school date. */
+function shiftDay(day, delta) {
+  const at = Date.parse(`${day}T12:00:00Z`);
+  if (!Number.isFinite(at)) return '';
+  return new Date(at + delta * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The last weekday before `day`: Monday's previous serving day is Friday. */
+function previousServingDay(day) {
+  let prev = shiftDay(day, -1);
+  for (let step = 0; step < 4; step += 1) {
+    const weekday = new Date(`${prev}T12:00:00Z`).getUTCDay();
+    if (weekday >= 1 && weekday <= 5) return prev;
+    prev = shiftDay(prev, -1);
+  }
+  return prev;
 }
 
 /**
@@ -922,6 +1004,7 @@ async function buildTimes(ctx) {
 async function probeFile(def, ctx, at, day, nowMs) {
   const started = Date.now();
   const now = Number.isFinite(nowMs) ? nowMs : started;
+  const rollover = inMenuRollover(now);
   const origin = def.origin === 'worker' ? WORKER_ORIGIN : SITE_ORIGIN;
   const url = `${origin}${def.path}`;
   let body;
@@ -937,12 +1020,14 @@ async function probeFile(def, ctx, at, day, nowMs) {
           content: true,
           reason: 'menu_stale',
           detail,
+          ...(rollover ? { rollover: false } : {}),
           pages: ['menu', 'polls'],
         }),
         record('build-fresh', at, started, false, result.status, {
           content: true,
           reason: 'menu_stale',
           detail,
+          ...(rollover ? { rollover: false } : {}),
           pages: ['menu', 'polls'],
         }),
       ];
@@ -951,8 +1036,20 @@ async function probeFile(def, ctx, at, day, nowMs) {
   } catch (error) {
     const detail = `${def.label} could not be read: ${reasonOf(error)}`;
     return [
-      record('menu-fresh', at, started, false, 0, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
-      record('build-fresh', at, started, false, 0, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
+      record('menu-fresh', at, started, false, 0, {
+        content: true,
+        reason: 'menu_stale',
+        detail,
+        ...(rollover ? { rollover: false } : {}),
+        pages: ['menu', 'polls'],
+      }),
+      record('build-fresh', at, started, false, 0, {
+        content: true,
+        reason: 'menu_stale',
+        detail,
+        ...(rollover ? { rollover: false } : {}),
+        pages: ['menu', 'polls'],
+      }),
     ];
   }
 
@@ -965,20 +1062,38 @@ async function probeFile(def, ctx, at, day, nowMs) {
   if (!data || typeof data !== 'object' || !data.days) {
     const detail = `${def.label} is not the menu file`;
     return [
-      record('menu-fresh', at, started, false, 200, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
-      record('build-fresh', at, started, false, 200, { content: true, reason: 'menu_stale', detail, pages: ['menu', 'polls'] }),
+      record('menu-fresh', at, started, false, 200, {
+        content: true,
+        reason: 'menu_stale',
+        detail,
+        ...(rollover ? { rollover: false } : {}),
+        pages: ['menu', 'polls'],
+      }),
+      record('build-fresh', at, started, false, 200, {
+        content: true,
+        reason: 'menu_stale',
+        detail,
+        ...(rollover ? { rollover: false } : {}),
+        pages: ['menu', 'polls'],
+      }),
     ];
   }
 
+  const lunchLines = (entry) => {
+    const lunch = entry && entry.lunch ? entry.lunch : null;
+    return lunch
+      ? [lunch.classicKitchen, lunch.globalFare].filter((line) => Array.isArray(line) && line.length > 0)
+      : [];
+  };
   const today = data.days[day] || null;
-  const lunch = today && today.lunch ? today.lunch : null;
-  const lines = lunch
-    ? [lunch.classicKitchen, lunch.globalFare].filter((line) => Array.isArray(line) && line.length > 0)
-    : [];
+  const lines = lunchLines(today);
   const weekend = [0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
   // A weekend is not a serving day, so a missing day there is not stale. A
   // weekday without its menu is: that is the file the pages fall back to.
   const fresh = weekend ? true : Boolean(today && lines.length === 2);
+  const prevDay = previousServingDay(day);
+  const freshDayBefore = Boolean(data.days[prevDay] && lunchLines(data.days[prevDay]).length === 2);
+  const rolloverHit = rollover && !fresh && freshDayBefore;
   const freshDetail = fresh
     ? weekend && !today
       ? `${day} is not a serving day, and the file holds the days around it`
@@ -1002,7 +1117,7 @@ async function probeFile(def, ctx, at, day, nowMs) {
   return [
     record('menu-fresh', at, started, fresh, 200, {
       detail: freshDetail,
-      ...(fresh ? {} : { content: true, reason: 'menu_stale' }),
+      ...(fresh ? {} : { content: true, reason: 'menu_stale', ...(rollover ? { rollover: rolloverHit } : {}) }),
       pages: ['menu', 'polls'],
     }),
     record('build-fresh', at, started, state.built, 200, {
@@ -1195,6 +1310,31 @@ export async function runChecks(options = {}) {
       }
     }
     checks = [...byName.values()];
+  }
+
+  // The rollover makes the old menu look stale until the first scrape lands.
+  // Mark that missing-day pair as pending (one failed look), never an incident;
+  // a real stale menu outside the window or from an unhealthy prior day stays red.
+  const menuFreshCheck = checks.find((check) => check.name === 'menu-fresh');
+  for (const check of checks) {
+    if (!checkFailed(check)) continue;
+    const when = atMs(check);
+    if (!Number.isFinite(when) || !inMenuRollover(when)) continue;
+    const key = classifyCheck(check);
+    const detail = String(check.detail || check.body || '');
+    let eligible = false;
+    if (key === 'menu_stale' && check.name === 'menu-fresh' && /has no day for|has lunch on \d+ of 2 lines/i.test(detail)) {
+      eligible = check.rollover === true || check.rollover === undefined;
+    } else if (key === 'bad_shape' && check.name === 'menu-day' && /no day for/i.test(detail)) {
+      const fileOk = !menuFreshCheck || checkOk(menuFreshCheck) || menuFreshCheck.rollover === true;
+      eligible = check.rollover === true || (check.rollover === undefined && fileOk);
+    }
+    if (eligible) {
+      check.confirmed = false;
+      check.rollover = true;
+    } else if (check.rollover === undefined && key === 'bad_shape' && check.name === 'menu-day') {
+      check.rollover = false;
+    }
   }
 
   return { checks, day };
@@ -1511,6 +1651,7 @@ export function deriveIncidents(checks) {
     const failing = new Map();
     for (const check of run.checks) {
       if (check.confirmed === false) continue;
+      if (rolloverPendingCheck(check, run.checks)) continue;
       const key = classifyCheck(check);
       if (!key || key === 'slow') continue;
       const group = groupOf(check.name);
@@ -1887,6 +2028,7 @@ export function advanceIncidents(incidents, runChecks, at) {
   const failing = new Map();
   for (const check of checks) {
     if (check.confirmed === false) continue;
+    if (rolloverPendingCheck(check, checks)) continue;
     const key = classifyCheck(check);
     if (!key || key === 'slow') continue;
     const group = groupOf(check.name);
