@@ -1,53 +1,10 @@
 {
-  "lastCheckAt": "2026-12-19T23:25Z",
-  "open": {
-    "id": "2026-12-19T13:35Z-menu",
-    "title": "The saved menu is stale or missing",
-    "short": "Today's menu did not arrive",
-    "part": "Menu file",
-    "start": "2026-12-19T13:35Z"
-  },
+  "lastCheckAt": "2026-12-20T02:02Z",
+  "open": null,
   "openPages": {
-    "menu": {
-      "id": "2026-12-19T13:35Z-menu",
-      "title": "The saved menu is stale or missing",
-      "short": "Today's menu did not arrive",
-      "stops": "Today's menu",
-      "works": "Ratings and the lunch poll",
-      "part": "Menu file",
-      "start": "2026-12-19T13:35Z",
-      "pages": [
-        "menu",
-        "polls"
-      ]
-    },
-    "polls": {
-      "id": "2026-12-19T13:35Z-menu",
-      "title": "The saved menu is stale or missing",
-      "short": "Today's menu did not arrive",
-      "stops": "Today's menu",
-      "works": "Ratings and the lunch poll",
-      "part": "Menu file",
-      "start": "2026-12-19T13:35Z",
-      "pages": [
-        "menu",
-        "polls"
-      ]
-    },
+    "menu": null,
+    "polls": null,
     "status": null,
-    "dashboard": {
-      "id": "2026-12-19T13:35Z-ratings",
-      "title": "The ratings database returned an error",
-      "short": "Ratings database error",
-      "stops": "Dish ratings and the lunch poll",
-      "works": "The menu, with every dish and its nutrition",
-      "part": "Ratings database",
-      "start": "2026-12-19T13:35Z",
-      "pages": [
-        "menu",
-        "polls",
-        "dashboard"
-      ]
-    }
+    "dashboard": null
   }
 }
