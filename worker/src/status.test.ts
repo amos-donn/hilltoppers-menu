@@ -481,6 +481,79 @@ describe('the daily menu rollover', () => {
   });
 });
 
+describe('a closed day at the source', () => {
+  const day = '2026-12-21';
+  const at = '2026-12-21T06:05Z';
+  const now = Date.parse(at);
+  const detail = `${day} is closed: the dining hall serves no lunch`;
+
+  function closedFetch(menuFile: Record<string, unknown>): typeof fetch {
+    return siteFetch({
+      '/menu-all.json': () => jsonResponse(menuFile),
+      '/menu-build.json': () =>
+        jsonResponse({ builtAt: new Date(now - 5 * 60_000).toISOString(), date: day, source: 'worker' })
+    });
+  }
+
+  const routeNoDay = (async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/menu/day') return jsonResponse({ date: day, days: {}, dishes: {} });
+    return jsonResponse({ error: 'not found' }, 404);
+  }) as unknown as typeof dispatch;
+
+  test('menu-fresh, build-fresh and menu-day pass with a closed detail', async () => {
+    const { checks } = await runChecks({
+      now,
+      only: ['menu-fresh', 'menu-day'],
+      confirmGapMs: 0,
+      fetch: closedFetch({
+        updatedAt: '2026-12-20T05:02:59.911Z',
+        closedDays: [day],
+        days: { '2026-12-20': TODAY_LUNCH }
+      }),
+      route: routeNoDay
+    });
+    const found = checks as any[];
+    const menuFresh = found.find((check) => check.name === 'menu-fresh');
+    const buildFresh = found.find((check) => check.name === 'build-fresh');
+    const menuDay = found.find((check) => check.name === 'menu-day');
+    expect(menuFresh).toMatchObject({ ok: true, closed: true, detail });
+    expect(menuFresh.content).toBeUndefined();
+    expect(buildFresh).toMatchObject({ ok: true, closed: true, detail });
+    expect(menuDay).toMatchObject({ ok: true, closed: true, detail });
+
+    const page = buildPayload({ schema: 3, checks, incidents: [] }, new Date(now));
+    expect(page.incidents).toEqual([]);
+    expect(page.open).toBeNull();
+    expect(page.notes.pending).toBeNull();
+    expect(page.notes.closed).toBe(detail);
+    expect(page.rows[0].cells[6]).toMatchObject({ state: 'green' });
+  });
+
+  test('a genuinely missing weekday still fails as menu_stale and bad_shape', async () => {
+    const { checks } = await runChecks({
+      now,
+      only: ['menu-fresh', 'menu-day'],
+      confirmGapMs: 0,
+      fetch: closedFetch({
+        updatedAt: '2026-12-20T05:02:59.911Z',
+        closedDays: [],
+        days: { '2026-12-20': TODAY_LUNCH }
+      }),
+      route: routeNoDay
+    });
+    const found = checks as any[];
+    expect(found.find((check) => check.name === 'menu-fresh')).toMatchObject({
+      ok: false,
+      reason: 'menu_stale'
+    });
+    expect(found.find((check) => check.name === 'menu-day')).toMatchObject({
+      ok: false,
+      reason: 'bad_shape'
+    });
+  });
+});
+
 describe('the five-minute tick', () => {
   // No waiting in tests: the two gaps are what the tick sleeps for.
   const quick = { gapMs: 0, confirmGapMs: 0 };

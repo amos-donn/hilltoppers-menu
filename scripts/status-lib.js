@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 14;
+export const ASSET_VERSION = 15;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -958,6 +958,15 @@ async function probeRoute(def, ctx, at, day) {
     }
     const said = checkShape(def.shape, parsed, day);
     if (said) {
+      // The menu file records a day the source reported as closed. The menu
+      // route has no D1 row for it, and that is correct, not a bad shape.
+      if (def.shape === 'menuDay' && ctx.menuClosed === day && said === `the menu has no day for ${day}`) {
+        return record(def.name, at, started, true, status, {
+          closed: true,
+          detail: `${day} is closed: the dining hall serves no lunch`,
+          pages,
+        });
+      }
       const contentMiss = def.shape === 'scored' && said === 'no dish carries a score';
       return record(def.name, at, started, false, status, {
         reason: contentMiss ? 'no_ratings' : 'bad_shape',
@@ -1087,41 +1096,53 @@ async function probeFile(def, ctx, at, day, nowMs) {
   };
   const today = data.days[day] || null;
   const lines = lunchLines(today);
+  // The scrape records a day with no menu at the source. That is a closed
+  // day, not a stale menu: it passes with a closed detail and no content fail.
+  const closedDays = Array.isArray(data.closedDays) ? data.closedDays : [];
+  const closed = lines.length === 0 && closedDays.includes(day);
+  ctx.menuClosed = closed ? day : null;
+  const closedDetail = `${day} is closed: the dining hall serves no lunch`;
   const weekend = [0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
   // A weekend is not a serving day, so a missing day there is not stale. A
   // weekday without its menu is: that is the file the pages fall back to.
-  const fresh = weekend ? true : Boolean(today && lines.length === 2);
+  const fresh = weekend || closed ? true : Boolean(today && lines.length === 2);
   const prevDay = previousServingDay(day);
   const freshDayBefore = Boolean(data.days[prevDay] && lunchLines(data.days[prevDay]).length === 2);
   const rolloverHit = rollover && !fresh && freshDayBefore;
-  const freshDetail = fresh
-    ? weekend && !today
-      ? `${day} is not a serving day, and the file holds the days around it`
-      : `${day}, lunch on both lines`
-    : today
-      ? `${day} has lunch on ${lines.length} of 2 lines`
-      : `${def.label} has no day for ${day}`;
+  const freshDetail = closed
+    ? closedDetail
+    : fresh
+      ? weekend && !today
+        ? `${day} is not a serving day, and the file holds the days around it`
+        : `${day}, lunch on both lines`
+      : today
+        ? `${day} has lunch on ${lines.length} of 2 lines`
+        : `${def.label} has no day for ${day}`;
 
   // The build writes the menu only when the data changed, so the menu file's own
   // time says when the data was written, not when the build ran. `buildState`
   // reads the build's stamp first, then the update workflow's last run, and only
   // then the file's own time. The file's own dates are still read by the check
   // above, so a file without today is caught there whatever the build says.
-  const times = await buildTimes(ctx);
-  const state = buildState({
-    ...times,
-    updatedAtMs: Date.parse(data.updatedAt || ''),
-    nowMs: now,
-  });
+  const times = closed ? { stampMs: NaN, runMs: NaN } : await buildTimes(ctx);
+  const state = closed
+    ? { built: true, detail: closedDetail }
+    : buildState({
+        ...times,
+        updatedAtMs: Date.parse(data.updatedAt || ''),
+        nowMs: now,
+      });
 
   return [
     record('menu-fresh', at, started, fresh, 200, {
       detail: freshDetail,
+      ...(closed ? { closed: true } : {}),
       ...(fresh ? {} : { content: true, reason: 'menu_stale', ...(rollover ? { rollover: rolloverHit } : {}) }),
       pages: ['menu', 'polls'],
     }),
     record('build-fresh', at, started, state.built, 200, {
       detail: state.detail,
+      ...(closed ? { closed: true } : {}),
       ...(state.built ? {} : { content: true, reason: 'build_stale', pages: ['menu', 'polls', 'status'] }),
     }),
   ];
@@ -1259,6 +1280,7 @@ export async function runChecks(options = {}) {
     route: options.route || null,
     timeoutMs: options.timeoutMs || 8000,
     userAgent: options.userAgent || 'hilltoppers-status-check (+https://github.com/amos-donn/hilltoppers-menu)',
+    menuClosed: null,
   };
   const nowMs = options.now || Date.now();
   const day = options.day || schoolDay(nowMs);
@@ -1984,12 +2006,16 @@ export function buildPayload(data, now = new Date()) {
   }
 
   const pending = [...new Set(checks.filter(checkPending).map((check) => checkLabel(check.name)))];
+  const lastAt = checks.length ? checks[checks.length - 1].at : null;
+  const closedCheck = checks.find(
+    (check) => check.at === lastAt && checkOk(check) && check.closed && check.name === 'menu-fresh'
+  );
 
   return {
     schema: SCHEMA,
     generatedAt: new Date(nowMs).toISOString(),
     firstCheckAt,
-    lastCheckAt: checks.length ? checks[checks.length - 1].at : null,
+    lastCheckAt: lastAt,
     archiveStart: ARCHIVE_START,
     windows,
     rows,
@@ -1999,6 +2025,7 @@ export function buildPayload(data, now = new Date()) {
       trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
       open: open ? open.id : null,
       pending: pending.length ? pending.join(', ') : null,
+      closed: closedCheck ? closedCheck.detail : null,
       runRows: RUN_ROWS,
     },
     // The banner reads this, so one file answers for the card and the bar.
@@ -2235,6 +2262,9 @@ export function advanceStatus(state, run, now = new Date()) {
   }
 
   const pending = [...new Set(checks.filter(checkPending).map((check) => checkLabel(check.name)))];
+  const closedCheck = checks.find(
+    (check) => checkOk(check) && check.closed && check.name === 'menu-fresh'
+  );
 
   return {
     schema: SCHEMA,
@@ -2250,6 +2280,7 @@ export function advanceStatus(state, run, now = new Date()) {
       trend: trend ? `${trend.label} took ${trend.first} ms, then ${trend.second} ms` : null,
       open: open ? open.id : null,
       pending: pending.length ? pending.join(', ') : null,
+      closed: closedCheck ? closedCheck.detail : null,
       runRows: RUN_ROWS,
     },
     open,

@@ -1671,6 +1671,7 @@
         const footEl = document.getElementById('foot');
 
         let state = null; // the day's poll state from the Worker
+        let closedDay = null; // today's date when the menu file records it closed
         let history = null; // the days already voted, for the graph and yesterday
         let cachedLineup = null; // the two lists painted before the network answers
         let shown = null; // the day whose lineups are on screen
@@ -2987,6 +2988,27 @@
           if (!data) return;
           paintVoteProgress(voteCount);
 
+          if (closedDay) {
+            choicesEl.hidden = true;
+            questionEl.hidden = false;
+            saidEl.hidden = true;
+            saidDetailEl.hidden = true;
+            sideScoreEl.hidden = true;
+            whyEl.hidden = false;
+            calloutEl.hidden = true;
+            statsEl.hidden = true;
+            yesterdayEl.hidden = true;
+            pctEl.hidden = true;
+            pctKey = null;
+            questionEl.textContent = 'Lunch is not served on ' + humanDate(closedDay) + '.';
+            stemEl.textContent = 'The poll opens again on the next serving day.';
+            noteEl.textContent = data.total && data.date !== closedDay
+              ? humanDate(data.date) + ': ' + votesLabel(data.total) + ' · ' + splitLine(data)
+              : '';
+            footEl.textContent = '';
+            return;
+          }
+
           if (data.open) {
             const mine = data.mine;
             // The buttons stay for the whole day: a person can change their
@@ -3187,8 +3209,35 @@
 
           state = day;
           votesDown = false;
+          try {
+            const menu = await readMenuFile();
+            const today = nyToday();
+            closedDay = Array.isArray(menu.closedDays) && menu.closedDays.includes(today) ? today : null;
+          } catch (error) {
+            closedDay = null;
+          }
           render();
           loadVoteProgress();
+
+          // Today is recorded closed: say lunch is not served and keep the
+          // newest day the menu file has, with its result if one is stored.
+          if (closedDay) {
+            const last = await lastClosedDay();
+            if (last && state.date !== last) {
+              try {
+                const closed = await get('/api/votes/day?date=' + encodeURIComponent(last));
+                state = { ...closed, open: false, reason: 'closed' };
+              } catch (error) {
+                // Keep today's state; the closed line still shows.
+              }
+              if (!cachedLineup || cachedLineup.date !== last) await loadMenu(last);
+            } else if (!cachedLineup) {
+              await loadMenu(closedDay);
+            }
+            render();
+            writeCache();
+            return;
+          }
 
           if (state.open) {
             // The lists bring the nutrition with them, so a cache without it is

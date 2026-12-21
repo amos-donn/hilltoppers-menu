@@ -396,6 +396,33 @@ test('(l) a menu already stale before the rollover keeps its open incident', () 
   assert.equal(open.start, '2026-12-18T04:55Z');
 });
 
+test('(m) a recorded closed day passes as closed, with a green hour and no incident', () => {
+  const at = '2026-12-21T06:05Z';
+  const now = new Date('2026-12-21T06:05:00Z');
+  const detail = '2026-12-21 is closed: the dining hall serves no lunch';
+  const checks = run(
+    {
+      'menu-fresh': { ok: true, status: 200, closed: true, detail },
+      'build-fresh': { ok: true, status: 200, closed: true, detail },
+    },
+    at
+  );
+  const page = payloadOf(checks, [], now);
+  assert.equal(page.incidents.length, 0, 'a closed day opens no incident');
+  assert.equal(page.open, null);
+  assert.equal(page.notes.pending, null);
+  assert.equal(page.notes.closed, detail);
+  assert.equal(page.rows[0].cells[6].state, 'green', 'the closed hour is green');
+  assert.equal(bannerHtml(page, now, 'menu'), '', 'no banner on a closed day');
+});
+
+test('(m) a weekday with no menu and no closed record still fails as before', () => {
+  const page = payloadOf(fixtures.menuStale);
+  assert.equal(page.incidents.length, 1);
+  assert.equal(page.incidents[0].class, 'menu_stale');
+  assert.equal(page.notes.closed, null);
+});
+
 test('slow checks are amber and never an incident', () => {
   const page = payloadOf(fixtures.slow);
   assert.equal(page.incidents.length, 0);

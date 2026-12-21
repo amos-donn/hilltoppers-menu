@@ -38,6 +38,7 @@ export const STATION_SECTIONS = {
 } as const;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ZERO_GUID = '00000000-0000-0000-0000-000000000000';
 const FETCH_TIMEOUT_MS = 20_000;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const MENU_CACHE = { 'Cache-Control': 'public, max-age=60' };
@@ -69,6 +70,8 @@ export interface SourceDay {
   date: string;
   meals: Record<string, SourceMeal>;
   details: Map<string, SourceDish>;
+  /** True when the source page says the hall serves no menu that day. */
+  closed?: boolean;
 }
 
 export interface ParsedMealPage {
@@ -84,6 +87,8 @@ export interface MenuAllFile {
   menuDates: string[];
   days: Record<string, unknown>;
   dishes: Record<string, unknown>;
+  /** Dates the source reported as having no menu. No day or dish is invented. */
+  closedDays: string[];
 }
 
 export interface PublishEnv {
@@ -103,6 +108,7 @@ export interface PublishResult {
   changed: boolean;
   days: number;
   dishes: number;
+  closed?: boolean;
   error?: string;
 }
 
@@ -494,6 +500,27 @@ async function fetchHtml(call: typeof fetch, url: string): Promise<string> {
   }
 }
 
+/**
+ * The source's own closed-day page: the date is real, every menu identifier is
+ * the zero GUID (or absent), there are no courses or recipes, and the page says
+ * no menu is available. A page that fails one of these checks is not closure;
+ * the scrape fails as before.
+ */
+export function sourcePageClosed(html: string, meta: SourceMeta): boolean {
+  if (!DATE_RE.test(meta.date)) return false;
+  const mealIds = Object.values(meta.mealIds).filter((id) => id && id !== ZERO_GUID);
+  if (mealIds.length) return false;
+  const tagged = html.match(/data-menu-identifier\s*=\s*["'][^"']*["']/gi) || [];
+  const real = tagged.some((attr) => {
+    const raw = attr.slice(attr.indexOf('=') + 1).trim();
+    const value = raw.replace(/^["']|["']$/g, '').trim();
+    return Boolean(value) && value !== ZERO_GUID;
+  });
+  if (real) return false;
+  if (html.includes('k10-recipe_menu-item') || html.includes('k10-course_level_1')) return false;
+  return /no menu/i.test(html);
+}
+
 /** One day from the dining source, the same read the update workflow made. */
 export async function fetchSourceDay(
   call: typeof fetch,
@@ -501,8 +528,11 @@ export async function fetchSourceDay(
 ): Promise<SourceDay> {
   const baseHtml = await fetchHtml(call, baseUrl);
   const meta = parseBaseMeta(baseHtml);
-  const meals = emptyMeals();
   const details = new Map<string, SourceDish>();
+  if (sourcePageClosed(baseHtml, meta)) {
+    return { date: meta.date, meals: emptyMeals(), details, closed: true };
+  }
+  const meals = emptyMeals();
 
   for (const meal of MEALS) {
     const menuGuid = meta.mealIds[meal];
@@ -660,6 +690,9 @@ export function mergeMenuAll(
   const base = isRecord(existing) ? existing : {};
   const baseDays = isRecord(base.days) ? base.days : {};
   const baseDishes = isRecord(base.dishes) ? base.dishes : {};
+  const baseClosed = Array.isArray(base.closedDays)
+    ? base.closedDays.filter((key): key is string => typeof key === 'string' && DATE_RE.test(key))
+    : [];
 
   const days: Record<string, unknown> = {};
   for (const date of Object.keys(baseDays).filter((key) => DATE_RE.test(key)).sort()) {
@@ -669,21 +702,30 @@ export function mergeMenuAll(
   for (const name of Object.keys(baseDishes).sort()) {
     dishes[name] = baseDishes[name];
   }
-  const before = JSON.stringify({ days, dishes });
+  const closed = new Set(baseClosed);
+  const before = JSON.stringify({ days, dishes, closedDays: [...closed].sort() });
 
-  const fallback = buildFallbackFile(day, nowIso);
-  const normalized = normalizeDay(fallback.days[day.date]);
-  if (Object.keys(normalized).length) days[day.date] = normalized;
-  for (const [name, raw] of Object.entries(fallback.dishes)) {
-    dishes[name] = normalizeDish(name, raw);
+  if (day.closed) {
+    // A closed day is only a date. Never add a day entry, a dish or a menu.
+    if (!days[day.date]) closed.add(day.date);
+  } else {
+    closed.delete(day.date);
+    const fallback = buildFallbackFile(day, nowIso);
+    const normalized = normalizeDay(fallback.days[day.date]);
+    if (Object.keys(normalized).length) days[day.date] = normalized;
+    for (const [name, raw] of Object.entries(fallback.dishes)) {
+      dishes[name] = normalizeDish(name, raw);
+    }
   }
 
   const sortedDays: Record<string, unknown> = {};
   for (const date of Object.keys(days).sort()) sortedDays[date] = days[date];
   const sortedDishes: Record<string, unknown> = {};
   for (const name of Object.keys(dishes).sort()) sortedDishes[name] = dishes[name];
+  const sortedClosed = [...closed].sort();
 
-  const changed = JSON.stringify({ days: sortedDays, dishes: sortedDishes }) !== before;
+  const changed =
+    JSON.stringify({ days: sortedDays, dishes: sortedDishes, closedDays: sortedClosed }) !== before;
   const previousUpdatedAt =
     typeof base.updatedAt === 'string' && base.updatedAt ? base.updatedAt : null;
   const file: MenuAllFile = {
@@ -692,6 +734,7 @@ export function mergeMenuAll(
     menuDates: Object.keys(sortedDays),
     days: sortedDays,
     dishes: sortedDishes,
+    closedDays: sortedClosed,
   };
   return { file, changed };
 }
@@ -743,12 +786,15 @@ export async function publishMenu(
   const fallback = buildFallbackFile(day, null);
   const stateJson = JSON.stringify({
     date: day.date,
-    day: normalizeDay(fallback.days[day.date]),
-    dishes: Object.fromEntries(
-      Object.keys(fallback.dishes)
-        .sort()
-        .map((name) => [name, normalizeDish(name, fallback.dishes[name])])
-    ),
+    closed: Boolean(day.closed),
+    day: day.closed ? {} : normalizeDay(fallback.days[day.date]),
+    dishes: day.closed
+      ? {}
+      : Object.fromEntries(
+          Object.keys(fallback.dishes)
+            .sort()
+            .map((name) => [name, normalizeDish(name, fallback.dishes[name])])
+        ),
   });
   const stamp = JSON.stringify({ builtAt: nowIso, date: day.date, source: 'worker' });
 
@@ -763,6 +809,7 @@ export async function publishMenu(
       changed: false,
       days: countItems(day.meals),
       dishes: Object.keys(fallback.dishes).length,
+      closed: Boolean(day.closed),
     };
   }
 
@@ -792,6 +839,7 @@ export async function publishMenu(
     changed: merged.changed || !hadKv,
     days: countItems(day.meals),
     dishes: Object.keys(merged.file.dishes).length,
+    closed: Boolean(day.closed),
   };
 }
 

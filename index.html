@@ -143,6 +143,10 @@
         text-align: center;
       }
 
+      .dining-note[hidden] {
+        display: none;
+      }
+
       .dining-column {
         border: 1px solid rgba(17, 17, 17, 0.1);
         border-radius: 6px;
@@ -2405,6 +2409,8 @@
             <button class="dining-tab" type="button" data-period="Dinner" role="tab" aria-selected="false">Dinner</button>
           </div>
 
+          <p class="dining-note" id="closedNote" hidden></p>
+
           <div id="menuDisplay">
             <p class="dining-loading">
               <span class="dining-spinner"></span>
@@ -2662,6 +2668,7 @@
       const ratingsById = new Map();
 
       const menuDisplay = document.getElementById('menuDisplay');
+      const closedNoteEl = document.getElementById('closedNote');
       const dayPickerEl = document.getElementById('dayPicker');
       const refreshInfoEl = document.getElementById('refreshInfo');
       const sourceLinkEl = document.getElementById('sourceLink');
@@ -2722,6 +2729,23 @@
           month: '2-digit',
           day: '2-digit'
         }).format(new Date());
+      }
+
+      function closedToday() {
+        const closed = Array.isArray(menuData && menuData.closedDays) ? menuData.closedDays : [];
+        const today = todayKey();
+        return closed.includes(today) ? today : null;
+      }
+
+      function updateClosedNote() {
+        const closed = closedToday();
+        if (!closed) {
+          closedNoteEl.hidden = true;
+          closedNoteEl.textContent = '';
+          return;
+        }
+        closedNoteEl.textContent = `Lunch is not served on ${formatDateLabel(closed)}.`;
+        closedNoteEl.hidden = false;
       }
 
       function schoolMinutesNow() {
@@ -3919,7 +3943,8 @@
         sourceLinkEl.href = url;
         renderDayPicker();
         updateRefreshInfo();
-        renderedKey = `${selectedDate}|${selectedPeriod}|${menuData.updatedAt || ''}`;
+        updateClosedNote();
+        renderedKey = `${selectedDate}|${selectedPeriod}|${menuData.updatedAt || ''}|${closedToday() || ''}`;
       }
 
       /* ---------- data loading ---------- */
@@ -3960,6 +3985,11 @@
         if (payload.dishes && typeof payload.dishes === 'object') {
           Object.assign(menuData.dishes, payload.dishes);
         }
+        if (Array.isArray(payload.closedDays)) {
+          menuData.closedDays = payload.closedDays
+            .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+            .sort();
+        }
         if (payload.updatedAt) menuData.updatedAt = payload.updatedAt;
         return true;
       }
@@ -3983,6 +4013,7 @@
 
           const dates = new Set(listDates(menuData));
           availableDates = [...dates].sort();
+          updateClosedNote();
 
           if (!availableDates.length) {
             menuDisplay.innerHTML = '<p class="dining-error"><svg class="dining-error-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M8 8l8 8M16 8l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>No menu dates available</span></p>';
@@ -4008,7 +4039,7 @@
 
           // Only rebuild the DOM when something visible actually changed, so a
           // background poll never makes the widget flicker.
-          const nextKey = `${selectedDate}|${selectedPeriod}|${menuData.updatedAt || ''}`;
+          const nextKey = `${selectedDate}|${selectedPeriod}|${menuData.updatedAt || ''}|${closedToday() || ''}`;
           if (nextKey !== renderedKey) {
             renderMenu({ allowPeriodFallback: true });
             catalogDishes();

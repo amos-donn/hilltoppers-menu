@@ -186,6 +186,68 @@ describe('publishing the menu', () => {
     expect(JSON.parse(store.get(KV_MENU_BUILD)!).builtAt).toBe('2026-12-16T05:05:00.000Z');
   });
 
+  const closedPage = (date: string) => `<!doctype html><html><body>
+<script>
+k10.settings.menu.guid = '00000000-0000-0000-0000-000000000000';
+k10.settings.menu.date = '${date}';
+k10.settings.menu.location.guid = 'c93edff8-53e4-46df-bc63-2702d0bbffe5';
+</script>
+<section data-menu-identifier="00000000-0000-0000-0000-000000000000"></section>
+<div class="k10-course__message"><p>We apologize for the inconvenience, but at this time there is no menu currently available</p></div>
+</body></html>`;
+
+  test('a closed day at the source is recorded as closed and adds no menu or dish', async () => {
+    const { kv, store } = memoryKv({
+      [KV_MENU_ALL]: JSON.stringify({
+        updatedAt: '2026-12-20T05:00:00.000Z',
+        source: 'menus.tenkites.com',
+        menuDates: ['2026-12-20'],
+        days: { '2026-12-20': { lunch: { classicKitchen: ['Soup'], globalFare: ['Rice'] } } },
+        dishes: { Soup: { name: 'Soup', id: 'soup-id' } },
+      }),
+    });
+    const now = Date.parse('2026-12-21T05:02:00Z');
+    const call = (async (input: RequestInfo | URL) =>
+      new Response(closedPage('2026-12-21'), { status: 200 })) as unknown as typeof fetch;
+
+    const result = await publishMenu({ STATUS_KV: kv }, { now, fetch: call });
+    expect(result).toMatchObject({ ok: true, date: '2026-12-21', changed: true, closed: true, days: 0 });
+    const file = JSON.parse(store.get(KV_MENU_ALL)!);
+    expect(file.closedDays).toEqual(['2026-12-21']);
+    expect(file.days['2026-12-21']).toBeUndefined();
+    expect(file.menuDates).toEqual(['2026-12-20']);
+    expect(Object.keys(file.dishes)).toEqual(['Soup']);
+    expect(file.updatedAt).toBe('2026-12-21T05:02:00.000Z');
+    expect(JSON.parse(store.get(KV_MENU_BUILD)!).builtAt).toBe('2026-12-21T05:02:00.000Z');
+
+    const again = await publishMenu({ STATUS_KV: kv }, { now: now + 5 * 60_000, fetch: call });
+    expect(again).toMatchObject({ ok: true, changed: false, closed: true });
+    expect(JSON.parse(store.get(KV_MENU_ALL)!).updatedAt).toBe('2026-12-21T05:02:00.000Z');
+    expect(JSON.parse(store.get(KV_MENU_BUILD)!).builtAt).toBe('2026-12-21T05:07:00.000Z');
+  });
+
+  test('a real menu for a date clears its closed record', async () => {
+    const meta = parseBaseMeta(basePage);
+    const { kv, store } = memoryKv({
+      [KV_MENU_ALL]: JSON.stringify({
+        updatedAt: '2026-12-15T05:00:00.000Z',
+        source: 'menus.tenkites.com',
+        menuDates: [],
+        days: {},
+        dishes: {},
+        closedDays: [meta.date],
+      }),
+    });
+    const result = await publishMenu(
+      { STATUS_KV: kv },
+      { now: Date.parse('2026-12-16T05:30:00Z'), fetch: sourceFetch() }
+    );
+    expect(result).toMatchObject({ ok: true, date: meta.date, closed: false });
+    const file = JSON.parse(store.get(KV_MENU_ALL)!);
+    expect(file.closedDays).toEqual([]);
+    expect(file.days[meta.date]).toBeTruthy();
+  });
+
   test('a failed source read leaves the last good file alone and writes no stamp', async () => {
     const { kv, store } = memoryKv();
     await publishMenu({ STATUS_KV: kv }, { now: Date.parse('2026-12-16T05:00:00Z'), fetch: sourceFetch() });
