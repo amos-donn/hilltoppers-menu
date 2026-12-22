@@ -554,6 +554,168 @@ describe('a closed day at the source', () => {
   });
 });
 
+describe('a closure day at the rollover', () => {
+  const routeNoDay = (async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/menu/day') {
+      return jsonResponse({
+        date: url.searchParams.get('date') || '',
+        days: {},
+        dishes: {}
+      });
+    }
+    return jsonResponse({ error: 'not found' }, 404);
+  }) as unknown as typeof dispatch;
+
+  async function closureRun(
+    whenIso: string,
+    menuFile: Record<string, unknown>,
+    builtAt: string
+  ) {
+    const when = Date.parse(whenIso);
+    const site = siteFetch({
+      '/menu-all.json': () => jsonResponse(menuFile),
+      '/menu-build.json': () =>
+        jsonResponse({ builtAt, date: schoolDay(when), source: 'worker' })
+    });
+    const { checks } = await runChecks({
+      now: when,
+      only: ['menu-fresh', 'menu-day'],
+      confirmGapMs: 0,
+      fetch: site,
+      route: routeNoDay
+    });
+    return { checks, page: buildPayload({ schema: 3, checks, incidents: [] }, new Date(when)) };
+  }
+
+  test('the first closure day is pending until the scrape records it, then passes closed', async () => {
+    const day = '2026-12-21';
+    const detail = `${day} is closed: the dining hall serves no lunch`;
+    const days = { '2026-12-20': TODAY_LUNCH };
+
+    const before = await closureRun(
+      '2026-12-21T05:00:00Z',
+      { updatedAt: '2026-12-20T05:02:59.911Z', closedDays: [], days },
+      '2026-12-21T04:57:00Z'
+    );
+    const pending = before.checks as any[];
+    expect(pending.find((check) => check.name === 'menu-fresh')).toMatchObject({
+      ok: false,
+      confirmed: false,
+      rollover: true
+    });
+    expect(pending.find((check) => check.name === 'menu-day')).toMatchObject({
+      ok: false,
+      reason: 'bad_shape',
+      confirmed: false,
+      rollover: true
+    });
+    expect(before.page.incidents).toEqual([]);
+    expect(before.page.open).toBeNull();
+
+    const after = await closureRun(
+      '2026-12-21T05:05:00Z',
+      { updatedAt: '2026-12-21T05:02:59.911Z', closedDays: [day], days },
+      '2026-12-21T05:02:59.911Z'
+    );
+    const passed = after.checks as any[];
+    expect(passed.find((check) => check.name === 'menu-fresh')).toMatchObject({
+      ok: true,
+      closed: true,
+      detail
+    });
+    expect(passed.find((check) => check.name === 'menu-day')).toMatchObject({
+      ok: true,
+      closed: true,
+      detail
+    });
+    expect(after.page.incidents).toEqual([]);
+    expect(after.page.notes.pending).toBeNull();
+    expect(after.page.notes.closed).toBe(detail);
+    expect(after.page.rows[0].cells[5]).toMatchObject({ state: 'green' });
+  });
+
+  test('a two-day closure streak is pending at the first check and passes closed after the scrape', async () => {
+    const day = '2026-12-22';
+    const detail = `${day} is closed: the dining hall serves no lunch`;
+    const days = { '2026-12-20': TODAY_LUNCH };
+    const staleFile = {
+      updatedAt: '2026-12-21T05:02:59.911Z',
+      closedDays: ['2026-12-21'],
+      days
+    };
+
+    const before = await closureRun('2026-12-22T05:00:00Z', staleFile, '2026-12-22T04:57:00Z');
+    const pending = before.checks as any[];
+    expect(pending.find((check) => check.name === 'menu-fresh')).toMatchObject({
+      ok: false,
+      confirmed: false,
+      rollover: true
+    });
+    expect(pending.find((check) => check.name === 'menu-day')).toMatchObject({
+      ok: false,
+      reason: 'bad_shape',
+      confirmed: false,
+      rollover: true
+    });
+    expect(before.page.incidents).toEqual([]);
+    expect(before.page.open).toBeNull();
+
+    const after = await closureRun(
+      '2026-12-22T05:05:00Z',
+      {
+        updatedAt: '2026-12-22T05:02:59.873Z',
+        closedDays: ['2026-12-21', day],
+        days
+      },
+      '2026-12-22T05:02:59.873Z'
+    );
+    expect((after.checks as any[]).find((check) => check.name === 'menu-fresh')).toMatchObject({
+      ok: true,
+      closed: true,
+      detail
+    });
+    expect(after.page.incidents).toEqual([]);
+    expect(after.page.notes.pending).toBeNull();
+    expect(after.page.notes.closed).toBe(detail);
+    expect(after.page.rows[0].cells[5]).toMatchObject({ state: 'green' });
+
+    const late = await closureRun('2026-12-22T06:35:00Z', staleFile, '2026-12-22T04:57:00Z');
+    expect(late.page.incidents.map((incident: any) => incident.class).sort()).toEqual([
+      'bad_shape',
+      'menu_stale'
+    ]);
+  });
+
+  test('after a scrape, a missing weekday with no closed record still fails', async () => {
+    const day = '2026-12-22';
+    const after = await closureRun(
+      '2026-12-22T05:05:00Z',
+      {
+        updatedAt: '2026-12-21T05:02:59.911Z',
+        closedDays: ['2026-12-21'],
+        days: { '2026-12-20': TODAY_LUNCH }
+      },
+      '2026-12-22T05:02:59.873Z'
+    );
+    const found = after.checks as any[];
+    expect(found.find((check) => check.name === 'menu-fresh')).toMatchObject({
+      ok: false,
+      reason: 'menu_stale',
+      rollover: false
+    });
+    expect(found.find((check) => check.name === 'menu-day')).toMatchObject({
+      ok: false,
+      reason: 'bad_shape',
+      rollover: false
+    });
+    expect(after.page.incidents.map((incident: any) => incident.class).sort()).toEqual([
+      'bad_shape',
+      'menu_stale'
+    ]);
+  });
+});
+
 describe('the five-minute tick', () => {
   // No waiting in tests: the two gaps are what the tick sleeps for.
   const quick = { gapMs: 0, confirmGapMs: 0 };

@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 15;
+export const ASSET_VERSION = 16;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -1106,9 +1106,44 @@ async function probeFile(def, ctx, at, day, nowMs) {
   // A weekend is not a serving day, so a missing day there is not stale. A
   // weekday without its menu is: that is the file the pages fall back to.
   const fresh = weekend || closed ? true : Boolean(today && lines.length === 2);
-  const prevDay = previousServingDay(day);
-  const freshDayBefore = Boolean(data.days[prevDay] && lunchLines(data.days[prevDay]).length === 2);
-  const rolloverHit = rollover && !fresh && freshDayBefore;
+  // A closure can leave the newest serving day several days back. During the
+  // rollover window a gap of up to four days, or a closed previous day, waits
+  // for the first scrape. Every day in that gap must be a weekend or recorded
+  // closed: an unrecorded missing weekday stays an incident.
+  const prevClosed = closedDays.includes(shiftDay(day, -1));
+  const servingDays = Object.keys(data.days || {})
+    .filter(
+      (key) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+        key < day &&
+        lunchLines(data.days[key]).length === 2
+    )
+    .sort();
+  const newestServing = servingDays[servingDays.length - 1] || '';
+  let recentGap = false;
+  let gapAccounted = false;
+  if (newestServing) {
+    const gap = Math.round(
+      (Date.parse(`${day}T12:00:00Z`) - Date.parse(`${newestServing}T12:00:00Z`)) / DAY_MS
+    );
+    recentGap = gap >= 1 && gap <= 4;
+    gapAccounted = true;
+    for (let step = 1; step < gap; step += 1) {
+      const missing = shiftDay(newestServing, step);
+      const weekday = new Date(`${missing}T12:00:00Z`).getUTCDay();
+      if (weekday !== 0 && weekday !== 6 && !closedDays.includes(missing)) {
+        gapAccounted = false;
+        break;
+      }
+    }
+  }
+  // The menu build stamp moves on every successful scrape. Once a scrape has
+  // landed after the rollover, the normal rule decides; pending is only for
+  // the moment before today's status has been recorded.
+  const times = closed ? { stampMs: NaN, runMs: NaN } : await buildTimes(ctx);
+  const scrapeLanded =
+    Number.isFinite(times.stampMs) && times.stampMs >= schoolDayStartMs(now);
+  const rolloverHit = rollover && !fresh && (recentGap || prevClosed) && gapAccounted && !scrapeLanded;
   const freshDetail = closed
     ? closedDetail
     : fresh
@@ -1124,7 +1159,6 @@ async function probeFile(def, ctx, at, day, nowMs) {
   // reads the build's stamp first, then the update workflow's last run, and only
   // then the file's own time. The file's own dates are still read by the check
   // above, so a file without today is caught there whatever the build says.
-  const times = closed ? { stampMs: NaN, runMs: NaN } : await buildTimes(ctx);
   const state = closed
     ? { built: true, detail: closedDetail }
     : buildState({
