@@ -456,9 +456,12 @@ describe('the daily menu rollover', () => {
       rollover: true
     });
 
-    const page = buildPayload({ schema: 3, checks, incidents: [] }, new Date(now));
+    const page = buildPayload({ schema: 3, checks, incidents: [] }, new Date(now + 60_000));
     expect(page.incidents).toEqual([]);
     expect(page.open).toBeNull();
+    expect(page.rows[0].failed).toBe(0);
+    expect(page.rows[0].hard).toBe(0);
+    expect(page.rows[0].cells[5]).toMatchObject({ state: 'green' });
   });
 
   test('the same failures after 06:30Z open the red incidents', async () => {
@@ -527,6 +530,8 @@ describe('a closed day at the source', () => {
     expect(page.open).toBeNull();
     expect(page.notes.pending).toBeNull();
     expect(page.notes.closed).toBe(detail);
+    expect(page.rows[0].failed).toBe(0);
+    expect(page.rows[0].hard).toBe(0);
     expect(page.rows[0].cells[6]).toMatchObject({ state: 'green' });
   });
 
@@ -585,7 +590,7 @@ describe('a closure day at the rollover', () => {
       fetch: site,
       route: routeNoDay
     });
-    return { checks, page: buildPayload({ schema: 3, checks, incidents: [] }, new Date(when)) };
+    return { checks, page: buildPayload({ schema: 3, checks, incidents: [] }, new Date(when + 60_000)) };
   }
 
   test('the first closure day is pending until the scrape records it, then passes closed', async () => {
@@ -612,6 +617,9 @@ describe('a closure day at the rollover', () => {
     });
     expect(before.page.incidents).toEqual([]);
     expect(before.page.open).toBeNull();
+    expect(before.page.rows[0].failed).toBe(0);
+    expect(before.page.rows[0].hard).toBe(0);
+    expect(before.page.rows[0].cells[5]).toMatchObject({ state: 'green' });
 
     const after = await closureRun(
       '2026-12-21T05:05:00Z',
@@ -632,6 +640,8 @@ describe('a closure day at the rollover', () => {
     expect(after.page.incidents).toEqual([]);
     expect(after.page.notes.pending).toBeNull();
     expect(after.page.notes.closed).toBe(detail);
+    expect(after.page.rows[0].failed).toBe(0);
+    expect(after.page.rows[0].hard).toBe(0);
     expect(after.page.rows[0].cells[5]).toMatchObject({ state: 'green' });
   });
 
@@ -660,6 +670,9 @@ describe('a closure day at the rollover', () => {
     });
     expect(before.page.incidents).toEqual([]);
     expect(before.page.open).toBeNull();
+    expect(before.page.rows[0].failed).toBe(0);
+    expect(before.page.rows[0].hard).toBe(0);
+    expect(before.page.rows[0].cells[5]).toMatchObject({ state: 'green' });
 
     const after = await closureRun(
       '2026-12-22T05:05:00Z',
@@ -713,6 +726,9 @@ describe('a closure day at the rollover', () => {
       'bad_shape',
       'menu_stale'
     ]);
+    expect(after.page.rows[0].failed).toBeGreaterThan(0);
+    expect(after.page.rows[0].hard).toBeGreaterThan(0);
+    expect(after.page.rows[0].cells[5]).toMatchObject({ state: 'red', reason: 'failed' });
   });
 });
 

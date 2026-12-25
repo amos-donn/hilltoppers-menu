@@ -45,7 +45,7 @@ export const ARCHIVE_START = '2026-09-25';
 /** Written into both data files, so a reader can tell the shapes apart. */
 export const SCHEMA = 3;
 /** The version status.html and the banner script ask for. Bump with any change. */
-export const ASSET_VERSION = 16;
+export const ASSET_VERSION = 17;
 
 export const SITE_ORIGIN = 'https://amos-donn.github.io/hilltoppers-menu';
 export const WORKER_ORIGIN = 'https://hilltoppers-menu-ratings.amos-donn.workers.dev';
@@ -1838,14 +1838,17 @@ function incidentCovers(incident, from, to, nowMs) {
  * real and repeated: two slow checks, or the rising second sample the trend
  * catches. One slow answer in an hour of good ones is not a fault.
  */
-function stateFromChecks(checksInHour) {
-  const classes = checksInHour.map(classifyCheck).filter(Boolean);
+function stateFromChecks(checksInHour, run = checksInHour) {
+  // A rollover failure waiting for today's first scrape is pending, not a red
+  // hour. Every real failure in the same hour still turns it red.
+  const counted = checksInHour.filter((check) => !rolloverPendingCheck(check, run));
+  const classes = counted.map(classifyCheck).filter(Boolean);
   if (classes.some((key) => key !== 'slow' && key !== 'no_ratings')) {
     return { state: 'red', reason: 'failed' };
   }
   if (classes.includes('no_ratings')) return { state: 'amber', reason: 'content' };
   const slow = classes.filter((key) => key === 'slow').length;
-  if (slow >= SLOW_REPEATS || slowTrend(checksInHour)) return { state: 'amber', reason: 'slow' };
+  if (slow >= SLOW_REPEATS || slowTrend(counted)) return { state: 'amber', reason: 'slow' };
   return { state: 'green' };
 }
 
@@ -1908,7 +1911,7 @@ function figureWindow(label, checks, from, to) {
     const t = atMs(check);
     if (t < from || t > to) continue;
     made += 1;
-    if (checkFailed(check)) failed += 1;
+    if (checkFailed(check) && !rolloverPendingCheck(check, checks)) failed += 1;
   }
   return { label, made, failed };
 }
@@ -1944,7 +1947,8 @@ export function buildPayload(data, now = new Date()) {
       return t >= dayStart && t < dayEnd;
     });
     const made = dayChecks.length;
-    const failed = dayChecks.filter(checkFailed).length;
+    const counted = dayChecks.filter((check) => !rolloverPendingCheck(check, checks));
+    const failed = counted.filter(checkFailed).length;
     const slow = dayChecks.filter(checkSlow).length;
 
     const cells = [];
@@ -1963,7 +1967,7 @@ export function buildPayload(data, now = new Date()) {
         return t >= from && t < to;
       });
       if (inHour.length) {
-        cells.push({ ...stateFromChecks(inHour), checked: true });
+        cells.push({ ...stateFromChecks(inHour, checks), checked: true });
         continue;
       }
 
@@ -1987,8 +1991,9 @@ export function buildPayload(data, now = new Date()) {
     }
 
     // A content failure counts, but it does not paint the day red: the routes
-    // answered, so the day is amber with the real made/failed numbers.
-    const content = dayChecks.filter(
+    // answered, so the day is amber with the real made/failed numbers. A
+    // rollover wait is neither: it is out of the failed and hard counts.
+    const content = counted.filter(
       (check) => checkFailed(check) && classifyCheck(check) === 'no_ratings'
     ).length;
     // Slowness colours the day only when it is repeated, the same rule the hour
@@ -2169,12 +2174,16 @@ export function advanceStatus(state, run, now = new Date()) {
   }
 
   const made = checks.length;
-  const failed = checks.filter(checkFailed).length;
+  // A rollover failure waiting for today's first scrape stays pending: it is
+  // not in the hour's failed count, not in hard, and it cannot paint an hour
+  // red. A real failure in the same run still counts and still goes red.
+  const counted = checks.filter((check) => !rolloverPendingCheck(check, checks));
+  const failed = counted.filter(checkFailed).length;
   const slow = checks.filter(checkSlow).length;
   const trend = slowTrend(checks);
   // A failed content check is a real failure in the counts, but it is not the
   // site being down: it gets an amber hour, not a red one.
-  const content = checks.filter(
+  const content = counted.filter(
     (check) => checkFailed(check) && classifyCheck(check) === 'no_ratings'
   ).length;
   const hard = failed - content;

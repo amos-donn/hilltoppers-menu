@@ -396,6 +396,88 @@ test('(l) a menu already stale before the rollover keeps its open incident', () 
   assert.equal(open.start, '2026-12-18T04:55Z');
 });
 
+test('(l) a rollover wait is pending in the hour and day counts, not a red hour', () => {
+  const rolloverAt = '2026-12-18T05:00Z';
+  const now = new Date('2026-12-18T05:01:00Z');
+  const checks = run(
+    {
+      'menu-fresh': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'menu_stale',
+        detail: 'menu-all.json has no day for 2026-12-18',
+        rollover: true,
+        confirmed: false,
+      },
+      'menu-day': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'bad_shape',
+        detail: 'GET /api/menu/day answered 200 but the menu has no day for 2026-12-18',
+        rollover: true,
+        confirmed: false,
+      },
+    },
+    rolloverAt
+  );
+  const page = payloadOf(checks, [], now);
+  assert.equal(page.rows[0].failed, 0, 'the pending rollover does not count as failed');
+  assert.equal(page.rows[0].hard, 0, 'nor as a hard failure');
+  assert.equal(page.rows[0].cells[5].state, 'green', 'the 05:00Z hour stays green');
+  assert.equal(page.rows[0].state, 'ok');
+  assert.equal(page.windows[0].failed, 0);
+  assert.equal(page.incidents.length, 0);
+
+  const base = payloadOf(run({}, '2026-12-18T04:55Z'), [], new Date('2026-12-18T04:55:00Z'));
+  const next = advanceStatus(base, { at: rolloverAt, checks }, now);
+  const today = next.rows.find((row) => row.day === '2026-12-18');
+  assert.equal(today.failed, 0, 'the live tick bucket drops the pending failure');
+  assert.equal(today.hard, 0);
+  assert.equal(today.cells[5].state, 'green');
+  assert.equal(next.hours['2026-12-18T05'].failed, 0);
+  assert.equal(next.incidents.length, 0);
+});
+
+test('(l) a real fault inside the rollover window still goes red and opens an incident', () => {
+  const rolloverAt = '2026-12-18T05:00Z';
+  const now = new Date('2026-12-18T05:01:00Z');
+  const checks = run(
+    {
+      'menu-fresh': {
+        ok: false,
+        status: 200,
+        content: true,
+        reason: 'menu_stale',
+        detail: 'menu-all.json has no day for 2026-12-18',
+        rollover: false,
+      },
+      stats: { ok: false, status: 500, body: 'Internal error' },
+    },
+    rolloverAt
+  );
+  const page = payloadOf(checks, [], now);
+  assert.equal(page.rows[0].failed, 2, 'the stale menu and the 500 both count');
+  assert.equal(page.rows[0].hard, 2);
+  assert.equal(page.rows[0].cells[5].state, 'red');
+  assert.equal(page.rows[0].state, 'bad');
+  assert.deepEqual(
+    page.incidents.map((incident) => incident.class).sort(),
+    ['d1_error', 'menu_stale'],
+    'a real fault opens its incidents at the rollover too'
+  );
+
+  const base = payloadOf(run({}, '2026-12-18T04:55Z'), [], new Date('2026-12-18T04:55:00Z'));
+  const next = advanceStatus(base, { at: rolloverAt, checks }, now);
+  const today = next.rows.find((row) => row.day === '2026-12-18');
+  assert.equal(today.failed, 2, 'the live tick still counts a real fault');
+  assert.equal(today.hard, 2);
+  assert.equal(today.cells[5].state, 'red');
+  assert.equal(next.hours['2026-12-18T05'].failed, 2);
+  assert.ok(next.incidents.some((incident) => incident.class === 'menu_stale'));
+});
+
 test('(m) a recorded closed day passes as closed, with a green hour and no incident', () => {
   const at = '2026-12-21T06:05Z';
   const now = new Date('2026-12-21T06:05:00Z');
